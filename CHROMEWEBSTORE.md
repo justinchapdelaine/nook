@@ -30,14 +30,14 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `tabs` | optional_permissions | Not granted at install. Asked for the first time the user runs a tab tool. Nook reads the addresses and titles of the tabs in the current window to find tabs showing the same page and to group tabs by site or by topic. Addresses are compared, and titles sorted into topics by the on-device model, on the device; neither is sent anywhere. |
 | `activeTab` | permissions | When the user picks Translate selection from the page's right-click menu or presses its shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation under it. Nook has no access to pages otherwise. |
 | `scripting` | permissions | Translate selection adds Nook's translator to the page the user is on, only after the user picks Translate selection there. Nothing is added to pages in advance. |
-| `offscreen` | permissions | The translation model runs in a hidden extension page, which keeps it loaded between translations. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
-| `unlimitedStorage` | permissions | The translation model is a file of about 1.1 GB (0.45 GB for the lighter model), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
+| `offscreen` | permissions | The on-device language model, used for translation and for grouping tabs by topic, runs in a hidden extension page, which keeps it loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
+| `unlimitedStorage` | permissions | The language model is a file of about 1.1 GB (0.45 GB for the lighter model), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
 
 ## Privacy and data use (draft)
 
 **Does the extension collect user data?** No. Tab addresses and titles are read on the device only to run the tab tool the user picked (titles go to the on-device model when grouping by topic), and are kept, for undo, only until the browser closes. Text the user selects to translate is read only after they pick Translate selection, is translated on the device by a model running on its graphics card, and is never stored or sent anywhere. There is no analytics or remote code.
 
-**Network use.** The only network request Nook makes is downloading the translation model's weights from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. The model's code ships inside the extension package; only its weights are downloaded. No page text, tab title, address or setting is ever sent.
+**Network use.** The only network request Nook makes is downloading the language model's weights from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. The model's code ships inside the extension package; only its weights are downloaded. No page text, tab title, address or setting is ever sent.
 
 The privacy policy URL is to be added in phase 6.
 
