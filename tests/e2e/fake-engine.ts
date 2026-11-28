@@ -67,9 +67,8 @@ function fakeGrouping(prompt: string, temperature: number): string {
   if (/badjson/i.test(prompt)) return "{ not json";
   const groups = new Map<string, number[]>();
   for (const [, n, rest] of prompt.matchAll(/^(\d+)\. (.*)$/gm)) {
-    // "site, 3 tabs: Title; Title" for a site's tabs that stay together, else "Title (site)".
-    const title = rest?.replace(/^[^,]+, \d+ tabs: /, "") ?? "";
-    const word = title.match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
+    // "Title (site)", or "Title; Title (site, 2 tabs)" for a site's tabs that stay together.
+    const word = (rest ?? "").match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
     const name = word[0]?.toUpperCase() + word.slice(1).toLowerCase();
     groups.set(name, [...(groups.get(name) ?? []), Number(n)]);
   }

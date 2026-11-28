@@ -43,7 +43,8 @@ function itemLine(item: TabItem, n: number): string {
   if (titles.length === 1) return `${n}. ${titles[0]} (${item.site})`;
   const shown = titles.slice(0, TITLES_PER_SITE).join("; ");
   const more = titles.length > TITLES_PER_SITE ? "; …" : "";
-  return `${n}. ${item.site}, ${titles.length} tabs: ${shown}${more}`;
+  // Titles first, so the model reads what the tabs are about before where they are.
+  return `${n}. ${shown}${more} (${item.site}, ${titles.length} tabs)`;
 }
 
 export function groupingPrompt(items: readonly TabItem[], existing: readonly string[]): ChatMessage[] {
@@ -53,10 +54,12 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
     {
       role: "system",
       content:
-        "You sort browser tabs into groups by topic, such as a trip, a project or a subject. " +
+        "You sort browser tabs into groups by topic, such as a trip, a project, shopping, news or a subject. " +
         "Each numbered line is one tab, or several tabs from one site that belong together. " +
-        "Put every number in exactly one group. Name each group in one to three words that say what its tabs are about. " +
-        "To add tabs to an existing group, use its name exactly. A tab that fits nothing else gets a group of its own. " +
+        "Put every number in exactly one group. Make as few groups as make sense: put a line with others whenever it is " +
+        "related to them, even when the sites differ, and give a line a group of its own only when it fits nothing else. " +
+        "Name each group in one to three words for what its tabs are about, such as Lisbon trip or Kitchen shopping, " +
+        "not for the website they are on. To add tabs to an existing group, use its name exactly. " +
         'Reply with JSON only, in this shape: {"groups":[{"name":"Short name","tabs":[1,2]}]}',
     },
     {
@@ -187,6 +190,8 @@ export async function groupByTopic(
       finishReason === "length"
         ? { problem: "cut off at the length limit" }
         : parseGrouping(reply, items.length, existing);
+    // Verbose level, hidden unless asked for: the prompt and reply, for judging the model's groupings.
+    console.debug("Nook: tab grouping", { prompt: messages[1]?.content, reply });
     if (Array.isArray(result)) return result;
     problem = result.problem;
     console.warn(`Nook: the model's tab grouping didn't check out (${problem})`, reply);

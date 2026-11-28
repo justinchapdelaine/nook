@@ -17,7 +17,7 @@ test("the prompt numbers each tab, shows a site's tabs on one line, and names ex
       "",
       "Tabs:",
       "1. Lentil soup recipe (bbcgoodfood.com)",
-      "2. github.com, 4 tabs: PR #1; PR #2; Issues; …",
+      "2. PR #1; PR #2; Issues; … (github.com, 4 tabs)",
       "3. Untitled (example.org)",
     ].join("\n"),
   );
