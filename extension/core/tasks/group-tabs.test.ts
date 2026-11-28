@@ -36,7 +36,7 @@ test("the schema allows only the numbers in the prompt", () => {
 
 test("the token limit grows with the tabs and stays capped", () => {
   expect(maxTokensForGrouping(10)).toBeGreaterThan(maxTokensForGrouping(2));
-  expect(maxTokensForGrouping(1000)).toBe(2048);
+  expect(maxTokensForGrouping(1000)).toBe(3072);
 });
 
 test("a valid reply becomes groups of indexes from 0, without empty groups", () => {
@@ -85,4 +85,10 @@ test("a name matching an existing group as the prompt showed it comes back as th
     ],
   });
   expect(parseGrouping(reply, 1, [long, "Travel"])).toEqual([{ name: long, items: [0] }]);
+});
+
+test("shortening never splits a character made of two code units, such as an emoji", () => {
+  const name = `${"a".repeat(38)}🍲🍲`;
+  const [group] = parseGrouping(JSON.stringify({ groups: [{ name: `${name}x`, tabs: [1] }] }), 1) as { name: string }[];
+  expect(group?.name).toBe(`${"a".repeat(38)}🍲…`);
 });

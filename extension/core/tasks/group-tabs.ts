@@ -28,9 +28,10 @@ const MAX_TITLE_CHARS = 80;
 const TITLES_PER_SITE = 3;
 export const MAX_NAME_CHARS = 40;
 
+/** Text on one line, cut to `max` characters (counted by code point, so an emoji is never split). */
 const oneLine = (text: string, max: number) => {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  const chars = [...text.replace(/\s+/g, " ").trim()];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 };
 
 /** A group name as the prompt shows it and a reply's names come back: on one line, cut to MAX_NAME_CHARS. */
@@ -76,7 +77,7 @@ export function groupingSchema(count: number): string {
         items: {
           type: "object",
           properties: {
-            name: { type: "string" },
+            name: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
             tabs: { type: "array", items: { type: "integer", enum: numbers } },
           },
           required: ["name", "tabs"],
@@ -89,8 +90,13 @@ export function groupingSchema(count: number): string {
   });
 }
 
-/** Enough tokens for every item in a group of its own, which is the longest sensible reply. */
-export const maxTokensForGrouping = (count: number) => Math.min(2048, 32 + count * 20);
+/**
+ * Enough tokens for every item in a group of its own, which is the longest
+ * sensible reply, even when the model spreads the JSON over indented lines
+ * (the grammar allows whitespace between elements). With the largest prompt,
+ * this still fits the 8K window.
+ */
+export const maxTokensForGrouping = (count: number) => Math.min(3072, 64 + count * 32);
 
 /**
  * Checks a reply and turns it into groups, or returns why it doesn't check

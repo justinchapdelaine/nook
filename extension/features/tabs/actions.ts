@@ -27,14 +27,26 @@ function siteOf(hostname: string): string {
  * which takes a few seconds. Returns how many tabs moved, and how.
  */
 export async function groupTabs(windowId: number, onAsking: () => void): Promise<{ count: number; by: GroupedBy }> {
+  let window = await readWindow(windowId);
+  const prepared = prepareTopics(window.tabs, window.groups, siteOf);
+  if (worthAsking(prepared)) {
+    const topics = await askForTopics(prepared, onAsking);
+    if (topics)
+      return { count: await applyPlan(windowId, planTopicGroups(prepared, topics, window.groups)), by: "topic" };
+    // Asking can take a while; group by site from the window as it is now, tabs and groups made meanwhile included.
+    window = await readWindow(windowId);
+  }
+  return { count: await applyPlan(windowId, planSiteGroups(window.tabs, window.groups, siteOf)), by: "site" };
+}
+
+async function readWindow(windowId: number) {
   const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowId }), chrome.tabGroups.query({ windowId })]);
-  const candidates = tabs.flatMap((t) =>
-    t.id === undefined ? [] : [{ id: t.id, url: t.url, title: t.title, pinned: t.pinned, groupId: t.groupId }],
-  );
-  const prepared = prepareTopics(candidates, groups, siteOf);
-  const topics = worthAsking(prepared) ? await askForTopics(prepared, onAsking) : undefined;
-  if (topics) return { count: await applyPlan(windowId, planTopicGroups(prepared, topics, groups)), by: "topic" };
-  return { count: await applyPlan(windowId, planSiteGroups(candidates, groups, siteOf)), by: "site" };
+  return {
+    tabs: tabs.flatMap((t) =>
+      t.id === undefined ? [] : [{ id: t.id, url: t.url, title: t.title, pinned: t.pinned, groupId: t.groupId }],
+    ),
+    groups,
+  };
 }
 
 /** The model's groups, or undefined when it can't give any, so the rules decide alone. */
