@@ -47,6 +47,12 @@ export function isMovable<T extends GroupCandidate>(tab: T): tab is T & { url: s
   return !tab.pinned && tab.groupId === NO_GROUP && isWebUrl(tab.url);
 }
 
+/** The site a web or file page belongs to, as group titles name it: its registrable domain, or "Files". */
+export function siteLabel(url: string, siteOf: (hostname: string) => string): string {
+  const parsed = new URL(url);
+  return parsed.protocol === "file:" ? "Files" : siteOf(parsed.hostname);
+}
+
 /** A stable colour per site, so a site keeps its colour from one run to the next. */
 export function colorFor(title: string): GroupColor {
   let hash = 0;
@@ -67,10 +73,7 @@ export function planSiteGroups(
   siteOf: (hostname: string) => string,
 ): PlannedGroup[] {
   const movable = tabs.filter(isMovable);
-  const bySite = Map.groupBy(movable, (tab) => {
-    const url = new URL(tab.url);
-    return url.protocol === "file:" ? "Files" : siteOf(url.hostname);
-  });
+  const bySite = Map.groupBy(movable, (tab) => siteLabel(tab.url, siteOf));
   const plan: PlannedGroup[] = [];
   for (const [title, siteTabs] of bySite) {
     const tabIds = siteTabs.map((tab) => tab.id);

@@ -13,6 +13,7 @@ import { closeOffscreen, ensureOffscreen } from "../core/offscreen";
 import { TABS_PERMISSION } from "../core/permissions";
 import type { EnsureResult, OffscreenMessage } from "../core/runtime/protocol";
 import { getSettings, isExcluded } from "../core/settings";
+import { openHostWith } from "../core/tasks/host";
 import { closeDuplicates, groupTabs, undoLast } from "../features/tabs/actions";
 
 const TAB_MENUS: { id: TabAction; title: string }[] = [
@@ -144,6 +145,7 @@ const openSetup = () => chrome.tabs.create({ url: chrome.runtime.getURL("/option
 export default defineBackground({
   type: "module",
   main() {
+    openHostWith(ensureOffscreen);
     clearBadge().catch((error: unknown) => console.error("Nook: badge reset failed", error));
 
     chrome.runtime.onInstalled.addListener(async () => {

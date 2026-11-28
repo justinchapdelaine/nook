@@ -2,7 +2,7 @@
 // (tests/e2e/fake-engine.ts), which "translates" by upper-casing the text.
 import type { Page } from "@playwright/test";
 import { expect, nookTest as test } from "./fixtures";
-import { bubble, pickTranslateSelection, settings, translateOn } from "./translate-helpers";
+import { bubble, downloadModel, pickTranslateSelection, settings, translateOn } from "./translate-helpers";
 
 async function openSettings(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
@@ -11,8 +11,7 @@ async function openSettings(page: Page, extensionId: string) {
 
 async function download(page: Page, extensionId: string) {
   await openSettings(page, extensionId);
-  await page.getByRole("button", { name: /^Download Qwen3\.5 2B/ }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await downloadModel(page);
 }
 
 test.beforeEach(async ({ serviceWorker }) => {

@@ -3,9 +3,10 @@
 // grouping by topic, the model; this file reads the window, saves the undo
 // record, then makes the change.
 
+import type { GroupedBy } from "../../core/messages";
 import { getSettings } from "../../core/settings";
 import type { TopicGroup } from "../../core/tasks/group-tabs";
-import { groupTabs as askModel } from "../../core/tasks/group-tabs";
+import { groupByTopic } from "../../core/tasks/group-tabs";
 import { TaskError } from "../../core/tasks/host";
 import { findDuplicates } from "./duplicates";
 import type { PlannedGroup } from "./group-by-site";
@@ -20,15 +21,12 @@ function siteOf(hostname: string): string {
   return chrome.publicSuffix.getDomain(hostname, { allowIPAddress: true, encoding: "display" }) ?? hostname;
 }
 
-/** How a grouping was decided: by the model, or by site alone (no model downloaded, or its answer didn't work). */
-export type GroupedBy = "topic" | "site";
-
 /**
  * Groups the window's ungrouped tabs: by topic with the model when one is
  * downloaded, else by site. `onAsking` is called before the model is asked,
  * which takes a few seconds. Returns how many tabs moved, and how.
  */
-export async function groupTabs(windowId: number, onAsking?: () => void): Promise<{ count: number; by: GroupedBy }> {
+export async function groupTabs(windowId: number, onAsking: () => void): Promise<{ count: number; by: GroupedBy }> {
   const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowId }), chrome.tabGroups.query({ windowId })]);
   const candidates = tabs.flatMap((t) =>
     t.id === undefined ? [] : [{ id: t.id, url: t.url, title: t.title, pinned: t.pinned, groupId: t.groupId }],
@@ -40,12 +38,11 @@ export async function groupTabs(windowId: number, onAsking?: () => void): Promis
 }
 
 /** The model's groups, or undefined when it can't give any, so the rules decide alone. */
-async function askForTopics(prepared: PreparedTopics, onAsking?: () => void): Promise<TopicGroup[] | undefined> {
-  onAsking?.();
+async function askForTopics(prepared: PreparedTopics, onAsking: () => void): Promise<TopicGroup[] | undefined> {
+  onAsking();
   try {
     const { model } = await getSettings();
-    const items = prepared.items.map(({ titles, site }) => ({ titles, site }));
-    return await askModel(items, prepared.existing, { family: model });
+    return await groupByTopic(prepared.items, prepared.existing, { family: model });
   } catch (error) {
     // With no model downloaded or no WebGPU, grouping by site is the expected result, not a failure.
     const reason = error instanceof TaskError ? error.reason : undefined;

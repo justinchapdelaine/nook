@@ -3,11 +3,7 @@
 import type { Page } from "@playwright/test";
 import { expect, nookTest as test } from "./fixtures";
 import { badge, closeLastTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
-
-async function downloadModel(page: Page) {
-  await page.getByRole("button", { name: /^Download Qwen3\.5 2B/ }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
-}
+import { downloadModel } from "./translate-helpers";
 
 /** The window's groups, by title, each with its tabs' URLs. */
 async function groupsOf(page: Page) {

@@ -5,9 +5,18 @@ import { HostClient, HostRequestError } from "../runtime/client";
 import type { HostErrorCode } from "../runtime/protocol";
 
 let client: HostClient | undefined;
+let openHost: (() => Promise<void>) | undefined;
+
+/**
+ * For the service worker, which opens the offscreen document itself: its own
+ * messages never reach its listener. Call it before any task runs.
+ */
+export function openHostWith(open: () => Promise<void>): void {
+  openHost = open;
+}
 
 export function hostClient(): HostClient {
-  client ??= new HostClient();
+  client ??= new HostClient(openHost);
   return client;
 }
 

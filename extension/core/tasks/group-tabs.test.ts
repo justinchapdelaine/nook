@@ -72,3 +72,17 @@ test.each([
 ])("rejects %s", (reply, problem) => {
   expect(parseGrouping(reply, 2)).toEqual({ problem });
 });
+
+test("a name matching an existing group as the prompt showed it comes back as the group's full title", () => {
+  const long = "Research for the kitchen renovation and its budget";
+  const [, user] = groupingPrompt([{ titles: ["Tiles"], site: "a.com" }], [long]);
+  const shown = user?.content.match(/^Existing groups: (.*)$/m)?.[1] ?? "";
+  expect(shown).toHaveLength(MAX_NAME_CHARS);
+  const reply = JSON.stringify({
+    groups: [
+      { name: shown.toUpperCase(), tabs: [1] },
+      { name: "Other", tabs: [] },
+    ],
+  });
+  expect(parseGrouping(reply, 1, [long, "Travel"])).toEqual([{ name: long, items: [0] }]);
+});

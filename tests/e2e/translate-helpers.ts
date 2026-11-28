@@ -2,6 +2,7 @@
 // and running Translate selection on a test page.
 import type { Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
+import { expect } from "./fixtures";
 
 type Node = { nodeType: number; nodeValue: string; attributes?: string[]; children?: Node[]; shadowRoots?: Node[] };
 
@@ -43,6 +44,12 @@ export async function settings(serviceWorker: Worker, change: Partial<Settings>)
     },
     [SETTINGS_KEY, change] as const,
   );
+}
+
+/** On an open settings page, downloads the default model (the fake engine's takes a moment). */
+export async function downloadModel(page: Page) {
+  await page.getByRole("button", { name: /^Download Qwen3\.5 2B/ }).click();
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
 }
 
 /** Opens a test page, selects its paragraph and picks Translate selection, as the page menu would. */

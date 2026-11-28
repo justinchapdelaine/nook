@@ -5,12 +5,12 @@
 // 1. prepareTopics() runs the site rules. A site's tabs that would join an
 //    existing group named after the site stay a rule decision. A new site
 //    group, and every tab left over, becomes one numbered item for the model.
-// 2. The model puts items into named groups (core/tasks/group-tabs.ts).
+// 2. The model puts items into named groups (groupByTopic in core/tasks/group-tabs.ts).
 // 3. planTopicGroups() turns that answer into groups to make or add to.
 import type { TabItem, TopicGroup } from "../../core/tasks/group-tabs";
-import { MAX_ITEMS, shortName } from "../../core/tasks/group-tabs";
+import { MAX_ITEMS } from "../../core/tasks/group-tabs";
 import type { ExistingGroup, GroupCandidate, PlannedGroup } from "./group-by-site";
-import { colorFor, isMovable, planSiteGroups } from "./group-by-site";
+import { colorFor, isMovable, planSiteGroups, siteLabel } from "./group-by-site";
 
 /** An item for the model, with the tabs it stands for. A site group from the rules is one item. */
 export interface TopicItem extends TabItem {
@@ -28,12 +28,6 @@ export interface PreparedTopics {
   existing: string[];
 }
 
-/** The site shown beside a single tab: its hostname without "www.", or "file" for a file. */
-function siteLabel(url: string): string {
-  const parsed = new URL(url);
-  return parsed.protocol === "file:" ? "file" : parsed.hostname.replace(/^www\./, "");
-}
-
 export function prepareTopics(
   tabs: readonly GroupCandidate[],
   groups: readonly ExistingGroup[],
@@ -44,16 +38,17 @@ export function prepareTopics(
   const newSiteGroups = sitePlan.filter((group) => group.groupId === undefined);
   const placed = new Set(ruled.flatMap((group) => group.tabIds));
   const siteGroupOf = new Map(newSiteGroups.flatMap((group) => group.tabIds.map((id) => [id, group] as const)));
+  const titleOf = new Map(tabs.map((tab) => [tab.id, tab.title ?? ""]));
   const items: TopicItem[] = [];
   const seen = new Set<PlannedGroup>();
   for (const tab of tabs.filter(isMovable)) {
     if (placed.has(tab.id)) continue;
     const siteGroup = siteGroupOf.get(tab.id);
     if (!siteGroup) {
-      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url), tabIds: [tab.id] });
+      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url, siteOf), tabIds: [tab.id] });
     } else if (!seen.has(siteGroup)) {
       seen.add(siteGroup);
-      const titles = siteGroup.tabIds.map((id) => tabs.find((t) => t.id === id)?.title ?? "");
+      const titles = siteGroup.tabIds.map((id) => titleOf.get(id) ?? "");
       items.push({ titles, site: siteGroup.title, tabIds: siteGroup.tabIds, siteGroup });
     }
   }
@@ -80,8 +75,7 @@ export function planTopicGroups(
   topics: readonly TopicGroup[],
   groups: readonly ExistingGroup[],
 ): PlannedGroup[] {
-  // The prompt and the reply carry names cut short, so compare titles that way too.
-  const key = (name: string) => shortName(name).toLowerCase();
+  const key = (name: string) => name.trim().toLowerCase();
   const byName = new Map<string, { name: string; tabIds: number[] }>();
   const used = new Set<number>();
   for (const topic of topics) {
@@ -96,7 +90,7 @@ export function planTopicGroups(
   }
   const plan = [...prepared.ruled];
   for (const [name, { name: title, tabIds }] of byName) {
-    const existing = groups.find((group) => group.title !== undefined && key(group.title) === name);
+    const existing = groups.find((group) => key(group.title ?? "") === name);
     if (existing && tabIds.length > 0)
       plan.push({ title: existing.title ?? title, color: colorFor(title), tabIds, groupId: existing.id });
     else if (tabIds.length >= 2) plan.push({ title, color: colorFor(title), tabIds });

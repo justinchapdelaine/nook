@@ -1,4 +1,4 @@
-// groupTabs(): asks the model to sort tabs into named groups by topic, with
+// groupByTopic(): asks the model to sort tabs into named groups by topic, with
 // the reply held to a JSON schema, and checks the answer. Features call this
 // and never see the model, the prompt or the host.
 import type { ChatMessage } from "../runtime/protocol";
@@ -33,13 +33,10 @@ const oneLine = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
-/**
- * A group name as the prompt shows it and a reply's names come back: on one
- * line, cut to MAX_NAME_CHARS. Compare an existing group's title in this form,
- * since a long one reaches the model, and comes back, cut short.
- */
-export const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);
+/** A group name as the prompt shows it and a reply's names come back: on one line, cut to MAX_NAME_CHARS. */
+const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);
 
+// The end-to-end tests' fake engine (tests/e2e/fake-engine.ts) reads these lines, so keep the two in step.
 function itemLine(item: TabItem, n: number): string {
   const titles = item.titles.map((title) => oneLine(title, MAX_TITLE_CHARS) || "Untitled");
   if (titles.length === 1) return `${n}. ${titles[0]} (${item.site})`;
@@ -99,8 +96,16 @@ export const maxTokensForGrouping = (count: number) => Math.min(2048, 32 + count
  * Checks a reply and turns it into groups, or returns why it doesn't check
  * out. Every name must be non-empty and every number known and used at most
  * once. A number the reply leaves out is fine: that item stays where it was.
+ * A name that matches an existing group as the prompt showed it (ignoring
+ * case) comes back as that group's full title.
  */
-export function parseGrouping(reply: string, count: number): TopicGroup[] | { problem: string } {
+export function parseGrouping(
+  reply: string,
+  count: number,
+  existing: readonly string[] = [],
+): TopicGroup[] | { problem: string } {
+  const key = (name: string) => shortName(name).toLowerCase();
+  const titles = new Map(existing.map((title) => [key(title), title]));
   let parsed: unknown;
   try {
     parsed = JSON.parse(reply);
@@ -122,12 +127,12 @@ export function parseGrouping(reply: string, count: number): TopicGroup[] | { pr
       used.add(n);
       items.push(n - 1);
     }
-    if (items.length > 0) result.push({ name, items });
+    if (items.length > 0) result.push({ name: titles.get(key(name)) ?? name, items });
   }
   return result;
 }
 
-export interface GroupTabsOptions {
+export interface GroupByTopicOptions {
   family: string;
 }
 
@@ -137,10 +142,10 @@ export interface GroupTabsOptions {
  * check out is asked for once more, with some randomness so it can differ;
  * a second failure throws TaskError, as does any host failure.
  */
-export async function groupTabs(
+export async function groupByTopic(
   items: readonly TabItem[],
   existing: readonly string[],
-  options: GroupTabsOptions,
+  options: GroupByTopicOptions,
 ): Promise<TopicGroup[]> {
   if (items.length > MAX_ITEMS) throw new TaskError(`Can't group more than ${MAX_ITEMS} items at once`);
   const messages = groupingPrompt(items, existing);
@@ -169,14 +174,13 @@ export async function groupTabs(
         },
       },
     );
-    let finishReason: string | null;
-    try {
-      ({ finishReason } = await request.result);
-    } catch (error) {
+    const { finishReason } = await request.result.catch((error: unknown) => {
       throw toTaskError(error);
-    }
+    });
     const result =
-      finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply, items.length);
+      finishReason === "length"
+        ? { problem: "cut off at the length limit" }
+        : parseGrouping(reply, items.length, existing);
     if (Array.isArray(result)) return result;
     problem = result.problem;
     console.warn(`Nook: the model's tab grouping didn't check out (${problem})`, reply);
