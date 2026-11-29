@@ -72,3 +72,16 @@ test("model experiments skip models that are not downloaded, and results survive
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   expect((await results(page)).e2.models).toEqual({});
 });
+
+test("E8: the grouping run skips models that are not downloaded and lists its windows", async ({
+  page,
+  extensionId,
+}) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e8"]');
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
+  await expect.poll(async () => (await results(page)).e8?.models).toEqual({});
+  expect((await results(page)).e8.windows).toEqual({ trip: 18, work: 20, shopping: 22, streaming: 18, mixed: 25 });
+});

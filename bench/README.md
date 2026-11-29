@@ -1,6 +1,6 @@
 # Nook Bench
 
-A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E7, plus a package check (E0). The real extension's architecture comes later and need not follow this code.
+A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E8, plus a package check (E0). The real extension's architecture comes later and need not follow this code.
 
 ## Install in Helium
 
@@ -27,6 +27,7 @@ GPU memory can't be read from JavaScript, so with the toggle on, the page pauses
 | E5 | offscreen | chrF against FLORES-200 references, English to and from ten languages, 2B and 0.8B. |
 | E6 | offscreen | Marker survival for three inline marker formats (retry once at temperature 0); time per block and chrF for batches of 1, 4 and 8, with and without page context. |
 | E7 | page | Tab and toolbar menus, tab groups, language detection, `publicSuffix`, closed-tab restore, optional `tabs` permission, a content script talking to the offscreen host, and the permission list. Partly manual. |
+| E8 | offscreen | Tab grouping quality: Nook's shipped grouping prompt and three variants on five made-up windows, several runs each. Scores agreement with an answer key, replies that check out, agreement between runs, group names and time per reply. See [Tab grouping quality](#tab-grouping-quality-e8). |
 
 All generation uses temperature 0 unless the results say otherwise. The q4f16 models run only on GPUs with `shader-f16`; the page picks q4f32 otherwise.
 
@@ -34,13 +35,22 @@ All generation uses temperature 0 unless the results say otherwise. The q4f16 mo
 
 - Both hosts run the same code ([lib/host.ts](lib/host.ts)): one WebLLM engine that serves requests over a runtime port named `host:sw` or `host:offscreen`. The offscreen document relays its port to a dedicated worker, so inference stays off the document's main thread.
 - The bench loads the models Nook ships, from [models/models.json](../models/models.json), plus its own extras in [models.json](models.json). Model libraries are not committed: `npm run bench:fetch:libs` downloads them into `public/model-libs/` and checks each against its pinned SHA-256, and the build packages them. Only weights are fetched at run time.
-- Fixtures ship in the package: [fixtures/flores.json](fixtures/flores.json) (24 FLORES-200 devtest sentences in 11 languages, CC BY-SA 4.0, made by `scripts/make-flores-fixture.ts`), [fixtures/screens.json](fixtures/screens.json) (article text written for this) and [fixtures/tabs.json](fixtures/tabs.json) (made-up tabs).
+- Fixtures ship in the package: [fixtures/flores.json](fixtures/flores.json) (24 FLORES-200 devtest sentences in 11 languages, CC BY-SA 4.0, made by `scripts/make-flores-fixture.ts`), [fixtures/screens.json](fixtures/screens.json) (article text written for this) [fixtures/tabs.json](fixtures/tabs.json) (made-up tabs) and [fixtures/windows.json](fixtures/windows.json) (made-up windows with an answer key, for E8).
 
 Three things learned while building it, worth keeping for the real extension:
 
 - `chrome.offscreen.createDocument` can resolve before the document's script has added its `runtime.onConnect` listener, and a port opened in that gap never reaches it. The document now sends a ready message and the service worker waits for it.
 - A port opened with `runtime.connect` reaches every extension context with a listener, including the service worker. If the service worker disconnects a port meant for the offscreen document, the port closes for everyone, so it must ignore it instead. That also means a client gets no disconnect when the offscreen document closes, so it checks `runtime.getContexts` before reusing a port.
 - For the same reason, a client gets no disconnect when Chrome stops the service worker in the middle of a request (seen in Helium during E1). Each host sends an "alive" message every 5 seconds per open request, and the client fails its requests after 60 seconds of silence. The heartbeat shows the host is alive, not that a request is moving: a generation stuck inside a live host would still wait forever, which has not been seen so far.
+
+## Tab grouping quality (E8)
+
+E8 measures the grouping Nook ships, not a bench copy of it: it imports the prompt, the reply schema, the reply check and the step that turns a reply into groups from `extension/`, and only swaps sentences in the system prompt for the variants ([lib/grouping-quality.ts](lib/grouping-quality.ts)). A variant whose sentence no longer matches the shipped prompt fails at once rather than quietly testing the shipped one.
+
+- **Windows.** Five made-up windows of 18 to 25 tabs: a trip, a work project, shopping at many stores for three different purposes, streaming (one streamer followed across Twitch, Throne, Linktree, YouTube and X, a TV series, music), and a mixed window with many small topics. Each tab has a topic in the fixture; a tab with no topic fits no group.
+- **Variants.** `shipped`; `plainNames` (folder-style names, never a page title, site, store or brand); `merge` (look over the groups and merge any about the same subject, person, show or activity); and both together. Their examples avoid the fixtures' own topics, so a variant can't score by echoing an example. The shipped prompt's "Lisbon trip" example does match the trip window, which flatters `shipped` there a little.
+- **Runs.** Temperature 0, as Nook's first try, with the reply held to the schema. At temperature 0 the same prompt always gets the same reply, so run 1 uses the fixture's tab order and each later run a fixed shuffle (the same on every machine). Retries are not made: a reply that doesn't check out is counted.
+- **Scores.** The groups are what Nook would make: groups with the same name join, and a group of one tab is not made. Agreement with the key is pair F1: over every pair of tabs, precision is the share of pairs grouped together that the key also puts together (low when unrelated tabs merge), recall the share of the key's pairs that are grouped together (low when a topic is split or left out). `consistency` is the same F1 between every two runs of a window. `exactKeyGroups` counts key groups reproduced exactly. `siteNames` counts names that contain one of their tabs' site names ("Twitch streams"), and `titleCopies` names of three or more words copied from a tab title ("Staples Next-Day Shipping"); both are rough hints, so the results also list every name.
 
 ## Commands
 
@@ -52,4 +62,4 @@ npm run test:e2e     # build Nook and the bench, then load both in headless Chro
 npm run check        # Biome and TypeScript
 ```
 
-The cloud test environment has no GPU (WebGPU there is SwiftShader, without `shader-f16`), so the automated bench tests cover the package check, the page, the E7 automatic checks and skipping of missing models, but no model ever loads there.
+The cloud test environment has no GPU (WebGPU there is SwiftShader, without `shader-f16`), so the automated bench tests cover the package check, the page, the E7 automatic checks and skipping of missing models, but no model ever loads there. E8's scoring runs in the unit tests against a fake model.

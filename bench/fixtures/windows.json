@@ -1,0 +1,514 @@
+{
+  "$comment": "Made-up browser windows for the tab grouping quality run (E8). Each tab's topic is the answer key: tabs with the same topic belong in one group, and a null topic is a tab that fits no group. Names, people and stores are invented or generic.",
+  "windows": [
+    {
+      "id": "trip",
+      "about": "Planning a Lisbon trip, with some shoe shopping, news and email",
+      "tabs": [
+        {
+          "title": "Montreal to Lisbon flights - Google Flights",
+          "url": "https://www.google.com/travel/flights?q=flights%20to%20lisbon%20from%20montreal",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Inbox (3) - j.doe@gmail.com - Gmail",
+          "url": "https://mail.google.com/mail/u/0/#inbox",
+          "topic": null
+        },
+        {
+          "title": "Book a flight | Air Transat",
+          "url": "https://www.airtransat.com/en-CA/book-a-flight",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Hotel Alfama Lisboa, Lisbon – Updated 2026 Prices",
+          "url": "https://www.booking.com/hotel/pt/alfama-lisboa.en-gb.html",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Sunny loft near Baixa with river view - Airbnb",
+          "url": "https://www.airbnb.ca/rooms/48213377",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Pegasus 41 Men's Road Running Shoes. Nike CA",
+          "url": "https://www.nike.com/ca/t/pegasus-41-mens-road-running-shoes-5Fb0Zt",
+          "topic": "Running shoes"
+        },
+        {
+          "title": "Lisbon in 3 days: the perfect itinerary - Lonely Planet",
+          "url": "https://www.lonelyplanet.com/articles/lisbon-itinerary",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "PASTÉIS DE BELÉM, Lisbon - Restaurant Reviews - Tripadvisor",
+          "url": "https://www.tripadvisor.ca/Restaurant_Review-g189158-d1009356-Reviews-Pasteis_de_Belem-Lisbon.html",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Brooks Ghost 16 | Running Room",
+          "url": "https://www.runningroom.com/ca/inside.php?id=40112",
+          "topic": "Running shoes"
+        },
+        { "title": "Lisbon - Wikipedia", "url": "https://en.wikipedia.org/wiki/Lisbon", "topic": "Lisbon trip" },
+        {
+          "title": "Lisbon, Portugal 14 day extended forecast",
+          "url": "https://www.timeanddate.com/weather/portugal/lisbon/ext",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Bank of Canada holds key rate at 2.25% | CBC News",
+          "url": "https://www.cbc.ca/news/business/bank-of-canada-rate-decision-1.7712345",
+          "topic": "News"
+        },
+        {
+          "title": "Travel advice and advisories for Portugal",
+          "url": "https://travel.gc.ca/destinations/portugal",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Lisbon to Sintra by train, bus, taxi or car - Rome2Rio",
+          "url": "https://www.rome2rio.com/s/Lisbon/Sintra",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "The 9 best running shoes of 2026 | RunRepeat",
+          "url": "https://runrepeat.com/guides/best-running-shoes",
+          "topic": "Running shoes"
+        },
+        {
+          "title": "Fares - Metropolitano de Lisboa",
+          "url": "https://www.metrolisboa.pt/en/travel/fares/",
+          "topic": "Lisbon trip"
+        },
+        {
+          "title": "Storm warning issued for the east coast this weekend - Reuters",
+          "url": "https://www.reuters.com/world/americas/storm-warning-east-coast-2026-11-28/",
+          "topic": "News"
+        },
+        {
+          "title": "What to pack for Portugal in December",
+          "url": "https://www.travelandleisure.com/what-to-pack-portugal-winter-8712345",
+          "topic": "Lisbon trip"
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "about": "A developer's window: one web app project, general reference pages, a team offsite and two personal tabs",
+      "tabs": [
+        {
+          "title": "Fix chart tooltip overflow by mlee · Pull Request #214 · acme/atlas-dashboard",
+          "url": "https://github.com/acme/atlas-dashboard/pull/214",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "Issues · acme/atlas-dashboard",
+          "url": "https://github.com/acme/atlas-dashboard/issues",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "CI · acme/atlas-dashboard@4c1e9b2",
+          "url": "https://github.com/acme/atlas-dashboard/actions/runs/11873420",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "Array.prototype.toSorted() - JavaScript | MDN",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted",
+          "topic": "Dev reference"
+        },
+        {
+          "title": "ATL-482 Export dashboard as PDF – Linear",
+          "url": "https://linear.app/acme/issue/ATL-482/export-dashboard-as-pdf",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "Atlas dashboard v2 – Figma",
+          "url": "https://www.figma.com/design/k3J8aQ/Atlas-dashboard-v2",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "Team offsite agenda - Google Docs",
+          "url": "https://docs.google.com/document/d/1x9Fq2LmZ/edit",
+          "topic": "Team offsite"
+        },
+        {
+          "title": "How do I debounce a function in TypeScript? - Stack Overflow",
+          "url": "https://stackoverflow.com/questions/59104425/how-do-i-debounce-a-function-in-typescript",
+          "topic": "Dev reference"
+        },
+        { "title": "Atlas Dashboard", "url": "http://localhost:5173/reports", "topic": "Atlas project" },
+        {
+          "title": "atlas-dashboard – Deployment preview – Vercel",
+          "url": "https://vercel.com/acme/atlas-dashboard/8hT3kd9Wq",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "Lo-fi Beats | Spotify Playlist",
+          "url": "https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn",
+          "topic": null
+        },
+        {
+          "title": "TypeError: Cannot read properties of undefined (reading 'map') - atlas-dashboard - Sentry",
+          "url": "https://acme.sentry.io/issues/5123987/",
+          "topic": "Atlas project"
+        },
+        { "title": "Features | Vite", "url": "https://vite.dev/guide/features", "topic": "Dev reference" },
+        {
+          "title": "Offsite lodging options - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/1qP7rTn0/edit",
+          "topic": "Team offsite"
+        },
+        {
+          "title": "TypeScript: Documentation - Narrowing",
+          "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html",
+          "topic": "Dev reference"
+        },
+        {
+          "title": "Atlas dashboard: Q1 roadmap - Notion",
+          "url": "https://www.notion.so/acme/Atlas-dashboard-Q1-roadmap-9f2c1d",
+          "topic": "Atlas project"
+        },
+        {
+          "title": "Things to do in Mont-Tremblant in winter",
+          "url": "https://www.tremblant.ca/things-to-do/winter-activities",
+          "topic": "Team offsite"
+        },
+        {
+          "title": "\"container queries\" | Can I use... Support tables for HTML5, CSS3, etc",
+          "url": "https://caniuse.com/?search=container%20queries",
+          "topic": "Dev reference"
+        },
+        { "title": "Uber Eats | Food delivery and takeout", "url": "https://www.ubereats.com/ca/feed", "topic": null },
+        {
+          "title": "Atlas standup notes - Google Docs",
+          "url": "https://docs.google.com/document/d/1aT8sNm4/edit",
+          "topic": "Atlas project"
+        }
+      ]
+    },
+    {
+      "id": "shopping",
+      "about": "Shopping across many stores for three different things: a home office, groceries and a birthday gift",
+      "tabs": [
+        {
+          "title": "Staples Hyken Mesh Task Chair, Black | Staples.ca",
+          "url": "https://www.staples.ca/products/2843172-en-staples-hyken-mesh-task-chair-black",
+          "topic": "Home office"
+        },
+        {
+          "title": "Staples Next-Day Shipping | Staples.ca",
+          "url": "https://www.staples.ca/pages/next-day-delivery",
+          "topic": "Home office"
+        },
+        {
+          "title": "Amazon.ca: Monitor arm, single, gas spring",
+          "url": "https://www.amazon.ca/s?k=monitor+arm+gas+spring",
+          "topic": "Home office"
+        },
+        { "title": "Weekly flyer | Metro", "url": "https://www.metro.ca/en/flyer", "topic": "Groceries" },
+        {
+          "title": "Dell 27 USB-C Hub Monitor - U2724DE | Best Buy Canada",
+          "url": "https://www.bestbuy.ca/en-ca/product/dell-27-usb-c-hub-monitor-u2724de/17312345",
+          "topic": "Home office"
+        },
+        {
+          "title": "LEGO Icons Orchid 10311 | LEGO Shop CA",
+          "url": "https://www.lego.com/en-ca/product/orchid-10311",
+          "topic": "Birthday gift"
+        },
+        {
+          "title": "MALM Desk, white, 140x65 cm - IKEA CA",
+          "url": "https://www.ikea.com/ca/en/p/malm-desk-white-80214159/",
+          "topic": "Home office"
+        },
+        {
+          "title": "Dell U2724DE review - RTINGS.com",
+          "url": "https://www.rtings.com/monitor/reviews/dell/u2724de",
+          "topic": "Home office"
+        },
+        {
+          "title": "Online grocery shopping | IGA",
+          "url": "https://www.iga.net/en/online_grocery",
+          "topic": "Groceries"
+        },
+        {
+          "title": "The best gifts for 8-year-olds | Wirecutter",
+          "url": "https://www.nytimes.com/wirecutter/gifts/best-gifts-for-8-year-olds/",
+          "topic": "Birthday gift"
+        },
+        {
+          "title": "My account - Hydro-Québec",
+          "url": "https://session.hydroquebec.com/portail/en/web/clientele/espace-client",
+          "topic": null
+        },
+        {
+          "title": "Kirkland Signature Organic Eggs, 24-count | Costco",
+          "url": "https://www.costco.ca/kirkland-signature-organic-eggs.product.100412345.html",
+          "topic": "Groceries"
+        },
+        {
+          "title": "Brightech Sparq LED desk lamp | Wayfair.ca",
+          "url": "https://www.wayfair.ca/lighting/pdp/brightech-sparq-led-desk-lamp-btch1234.html",
+          "topic": "Home office"
+        },
+        {
+          "title": "Kids' books ages 6 to 8 | Indigo",
+          "url": "https://www.indigo.ca/en-ca/books/kids/ages-6-8/",
+          "topic": "Birthday gift"
+        },
+        {
+          "title": "How to assemble the IKEA MALM desk - YouTube",
+          "url": "https://www.youtube.com/watch?v=Xq4p9Lk2m8s",
+          "topic": "Home office"
+        },
+        {
+          "title": "Montréal, QC weather forecast",
+          "url": "https://weather.gc.ca/en/location/index.html?coords=45.529,-73.562",
+          "topic": null
+        },
+        {
+          "title": "Party supplies and balloons | Party City",
+          "url": "https://www.partycity.ca/en/birthday-party-supplies.html",
+          "topic": "Birthday gift"
+        },
+        {
+          "title": "Logitech MX Keys S Wireless Keyboard | Logitech",
+          "url": "https://www.logitech.com/en-ca/products/keyboards/mx-keys-s.920-011406.html",
+          "topic": "Home office"
+        },
+        {
+          "title": "Meal plan for the week: easy dinners - Budget Bytes",
+          "url": "https://www.budgetbytes.com/category/extra-bytes/budget-friendly-meal-prep/",
+          "topic": "Groceries"
+        },
+        {
+          "title": "Return policy | Staples.ca",
+          "url": "https://www.staples.ca/pages/return-policy",
+          "topic": "Home office"
+        },
+        {
+          "title": "LEGO Friends birthday party ideas - Pinterest",
+          "url": "https://www.pinterest.ca/search/pins/?q=lego%20friends%20birthday%20party",
+          "topic": "Birthday gift"
+        },
+        {
+          "title": "Ergonomic home office setup checklist - Mayo Clinic",
+          "url": "https://www.mayoclinic.org/healthy-lifestyle/adult-health/in-depth/office-ergonomics/art-20046169",
+          "topic": "Home office"
+        }
+      ]
+    },
+    {
+      "id": "streaming",
+      "about": "Watching and listening: a streamer followed across sites, a TV series, and music",
+      "tabs": [
+        { "title": "Pixelmoth - Twitch", "url": "https://www.twitch.tv/pixelmoth", "topic": "Pixelmoth streams" },
+        {
+          "title": "Pixelmoth's Wishlist | Throne",
+          "url": "https://throne.com/pixelmoth",
+          "topic": "Pixelmoth streams"
+        },
+        {
+          "title": "The Last Harbour | Netflix",
+          "url": "https://www.netflix.com/watch/81723456",
+          "topic": "The Last Harbour"
+        },
+        { "title": "pixelmoth | Linktree", "url": "https://linktr.ee/pixelmoth", "topic": "Pixelmoth streams" },
+        {
+          "title": "Daily Mix 1 | Spotify",
+          "url": "https://open.spotify.com/playlist/37i9dQZF1E39vTG3GurFPW",
+          "topic": "Music"
+        },
+        {
+          "title": "Pixelmoth - YouTube",
+          "url": "https://www.youtube.com/@pixelmoth/videos",
+          "topic": "Pixelmoth streams"
+        },
+        {
+          "title": "The Last Harbour season 2 review: slower, sadder, better | The Guardian",
+          "url": "https://www.theguardian.com/tv-and-radio/2026/nov/20/the-last-harbour-season-2-review",
+          "topic": "The Last Harbour"
+        },
+        { "title": "Pixelmoth (@pixelmoth) / X", "url": "https://x.com/pixelmoth", "topic": "Pixelmoth streams" },
+        {
+          "title": "lofi hip hop radio 📚 beats to relax/study to - YouTube",
+          "url": "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+          "topic": "Music"
+        },
+        {
+          "title": "The Last Harbour (TV Series 2024– ) - IMDb",
+          "url": "https://www.imdb.com/title/tt21345678/",
+          "topic": "The Last Harbour"
+        },
+        { "title": "Inbox (12) - Outlook", "url": "https://outlook.live.com/mail/0/", "topic": null },
+        {
+          "title": "Where to watch The Last Harbour season 1 | JustWatch",
+          "url": "https://www.justwatch.com/ca/tv-show/the-last-harbour",
+          "topic": "The Last Harbour"
+        },
+        {
+          "title": "Pixelmoth - Stream schedule",
+          "url": "https://www.twitch.tv/pixelmoth/schedule",
+          "topic": "Pixelmoth streams"
+        },
+        {
+          "title": "Night Swim | Coral Echo | Bandcamp",
+          "url": "https://coralecho.bandcamp.com/album/night-swim",
+          "topic": "Music"
+        },
+        {
+          "title": "r/TheLastHarbour - Episode 4 discussion thread",
+          "url": "https://www.reddit.com/r/TheLastHarbour/comments/1h2x3y4/episode_4_discussion/",
+          "topic": "The Last Harbour"
+        },
+        {
+          "title": "Pixelmoth clips: best of November - Twitch",
+          "url": "https://www.twitch.tv/pixelmoth/clips?range=30d",
+          "topic": "Pixelmoth streams"
+        },
+        {
+          "title": "Canadiens vs Maple Leafs - Game summary | NHL.com",
+          "url": "https://www.nhl.com/gamecenter/mtl-vs-tor/2026/11/28/2026020345",
+          "topic": null
+        },
+        {
+          "title": "Coral Echo tour dates 2026 | Songkick",
+          "url": "https://www.songkick.com/artists/10234567-coral-echo",
+          "topic": "Music"
+        }
+      ]
+    },
+    {
+      "id": "mixed",
+      "about": "A long-lived window with many small topics side by side",
+      "tabs": [
+        {
+          "title": "Easy weeknight red lentil soup",
+          "url": "https://www.bbcgoodfood.com/recipes/red-lentil-soup",
+          "topic": "Cooking"
+        },
+        {
+          "title": "Duolingo - The world's best way to learn Spanish",
+          "url": "https://www.duolingo.com/learn",
+          "topic": "Learning Spanish"
+        },
+        {
+          "title": "2026 Honda Civic review, pricing and specs | Car and Driver",
+          "url": "https://www.caranddriver.com/honda/civic-2026",
+          "topic": "Buying a car"
+        },
+        {
+          "title": "Election results: live updates | CBC News",
+          "url": "https://www.cbc.ca/news/politics/election-live-updates-1.7719876",
+          "topic": "News"
+        },
+        {
+          "title": "My Account for individuals - Canada Revenue Agency",
+          "url": "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-individuals/account-individuals.html",
+          "topic": "Taxes"
+        },
+        {
+          "title": "Sourdough starter troubleshooting guide | King Arthur Baking",
+          "url": "https://www.kingarthurbaking.com/blog/2025/03/sourdough-starter-troubleshooting",
+          "topic": "Cooking"
+        },
+        {
+          "title": "ser vs estar | SpanishDict",
+          "url": "https://www.spanishdict.com/guide/ser-vs-estar",
+          "topic": "Learning Spanish"
+        },
+        {
+          "title": "Used Honda Civic for sale in Montréal | AutoTrader.ca",
+          "url": "https://www.autotrader.ca/cars/honda/civic/qc/montreal/",
+          "topic": "Buying a car"
+        },
+        {
+          "title": "Book an appointment - Clinique dentaire Plateau",
+          "url": "https://cliniquedentaireplateau.ca/en/book-online",
+          "topic": "Health"
+        },
+        {
+          "title": "RRSP contribution limit for 2026 - Wealthsimple",
+          "url": "https://www.wealthsimple.com/en-ca/learn/rrsp-limit",
+          "topic": "Taxes"
+        },
+        {
+          "title": "How to sharpen a kitchen knife with a whetstone | Serious Eats",
+          "url": "https://www.seriouseats.com/how-to-sharpen-a-knife",
+          "topic": "Cooking"
+        },
+        {
+          "title": "Strep throat - Symptoms and causes - Mayo Clinic",
+          "url": "https://www.mayoclinic.org/diseases-conditions/strep-throat/symptoms-causes/syc-20350338",
+          "topic": "Health"
+        },
+        {
+          "title": "Car insurance quote | Desjardins",
+          "url": "https://www.desjardins.com/qc/en/insurance/auto/quote.html",
+          "topic": "Buying a car"
+        },
+        {
+          "title": "Coffee Break Spanish podcast - Episode 12",
+          "url": "https://coffeebreaklanguages.com/coffeebreakspanish/episode-12/",
+          "topic": "Learning Spanish"
+        },
+        {
+          "title": "Markets close higher as tech rallies - Reuters",
+          "url": "https://www.reuters.com/markets/us/markets-close-higher-tech-rally-2026-11-27/",
+          "topic": "News"
+        },
+        {
+          "title": "TurboTax Canada: file your taxes online",
+          "url": "https://turbotax.intuit.ca/tax-software/index.jsp",
+          "topic": "Taxes"
+        },
+        {
+          "title": "Inbox (7) - j.doe@gmail.com - Gmail",
+          "url": "https://mail.google.com/mail/u/0/#inbox",
+          "topic": null
+        },
+        {
+          "title": "2026-2027 school calendar - Centre de services scolaire de Montréal",
+          "url": "https://www.cssdm.gouv.qc.ca/en/school-calendar/",
+          "topic": "Kids"
+        },
+        {
+          "title": "Cast iron skillet care: seasoning and cleaning | Lodge",
+          "url": "https://www.lodgecastiron.com/discover/care-and-use",
+          "topic": "Cooking"
+        },
+        {
+          "title": "Winter soccer registration, ages 6 to 9 | Soccer Montréal",
+          "url": "https://soccermontreal.ca/en/registration/winter",
+          "topic": "Kids"
+        },
+        {
+          "title": "Pharmacy prescription refill | Jean Coutu",
+          "url": "https://www.jeancoutu.com/en/pharmacy/prescription-renewal/",
+          "topic": "Health"
+        },
+        {
+          "title": "Toyota Corolla vs Honda Civic: which compact should you buy? | Edmunds",
+          "url": "https://www.edmunds.com/car-comparisons/toyota-corolla-vs-honda-civic/",
+          "topic": "Buying a car"
+        },
+        {
+          "title": "City council approves new bike lanes downtown | Montreal Gazette",
+          "url": "https://montrealgazette.com/news/local-news/city-council-bike-lanes-2026",
+          "topic": "News"
+        },
+        {
+          "title": "my cat discovered the printer : r/aww",
+          "url": "https://www.reddit.com/r/aww/comments/1h1abcd/my_cat_discovered_the_printer/",
+          "topic": null
+        },
+        {
+          "title": "Montréal, QC 7 day forecast - The Weather Network",
+          "url": "https://www.theweathernetwork.com/en/city/ca/quebec/montreal/7-days",
+          "topic": null
+        }
+      ]
+    }
+  ]
+}

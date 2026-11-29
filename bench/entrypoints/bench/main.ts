@@ -16,6 +16,7 @@ import { runContext } from "../../suites/e4-context";
 import { runQuality } from "../../suites/e5-quality";
 import { runMarkers } from "../../suites/e6-markers";
 import { runHeliumChecks } from "../../suites/e7-helium";
+import { runGroupingQuality } from "../../suites/e8-grouping";
 
 const SUITES: Record<string, (ctx: RunContext) => Promise<unknown>> = {
   e0: runPackageCheck,
@@ -26,6 +27,7 @@ const SUITES: Record<string, (ctx: RunContext) => Promise<unknown>> = {
   e5: runQuality,
   e6: runMarkers,
   e7: runHeliumChecks,
+  e8: runGroupingQuality,
 };
 const EVENT_KEYS = [KEYS.menus, KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe];
 
