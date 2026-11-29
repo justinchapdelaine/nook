@@ -49,3 +49,41 @@ export function normalizeUrl(url: string): string {
   parsed.search = new URLSearchParams(kept).toString();
   return parsed.href;
 }
+
+/**
+ * Query parameters that say what a page shows, such as a search's words.
+ * Others can hold ids, tokens or one-time codes, so they are left out.
+ */
+const CONTENT_PARAMS = new Set(["q", "query", "search", "search_query", "keyword", "keywords", "term"]);
+
+/**
+ * A web address as words, for tab grouping to show the model next to the
+ * title: the host without `www.`, the path, decoded, and only the query
+ * parameters in CONTENT_PARAMS, such as `en.wikipedia.org/wiki/Lisbon` or
+ * `google.com/search?q=lisbon hotels`. Empty for a file and an address that
+ * does not parse.
+ */
+export function pageAddress(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "";
+  }
+  if (!/^https?:$/.test(parsed.protocol)) return "";
+  const decode = (text: string) => {
+    try {
+      return decodeURIComponent(text);
+    } catch {
+      return text;
+    }
+  };
+  const host = parsed.hostname.replace(/^www\./, "");
+  // Decoded a segment at a time, so one bad escape leaves only its own segment encoded.
+  const path = parsed.pathname === "/" ? "" : parsed.pathname.split("/").map(decode).join("/");
+  const query = [...parsed.searchParams]
+    .filter(([name, value]) => value && CONTENT_PARAMS.has(name.toLowerCase()))
+    .map(([name, value]) => `${name}=${value}`)
+    .join("&");
+  return `${host}${query ? `${path || "/"}?${query}` : path}`;
+}

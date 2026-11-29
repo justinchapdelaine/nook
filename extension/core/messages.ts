@@ -9,6 +9,9 @@ export function isTabAction(value: unknown): value is TabAction {
   return (TAB_ACTIONS as readonly unknown[]).includes(value);
 }
 
+/** How Group tabs decided: by topic with the model, or by site alone (no model downloaded, or its answer didn't work). */
+export type GroupedBy = "topic" | "site";
+
 /**
  * What a tab action did. `count` is the number of tabs grouped, closed or
  * restored; 0 means there was nothing to do. `error` is set when the action
@@ -17,6 +20,8 @@ export function isTabAction(value: unknown): value is TabAction {
 export interface TabActionResult {
   action: TabAction;
   count: number;
+  /** For group-tabs: whether the model grouped by topic, or the rules by site. */
+  by?: GroupedBy;
   error?: "no-permission" | (string & {});
 }
 

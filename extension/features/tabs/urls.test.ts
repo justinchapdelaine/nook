@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isWebUrl, normalizeUrl } from "./urls";
+import { isWebUrl, normalizeUrl, pageAddress } from "./urls";
 
 describe("normalizeUrl", () => {
   test("drops the fragment", () => {
@@ -43,4 +43,18 @@ test("isWebUrl accepts web and file pages only", () => {
   expect(isWebUrl("chrome://newtab/")).toBe(false);
   expect(isWebUrl("about:blank")).toBe(false);
   expect(isWebUrl(undefined)).toBe(false);
+});
+
+test.each([
+  ["https://en.wikipedia.org/wiki/Lisbon#History", "en.wikipedia.org/wiki/Lisbon"],
+  ["https://www.google.com/search?q=lisbon+hotels&utm_source=x&gclid=1", "google.com/search?q=lisbon hotels"],
+  ["https://docs.google.com/document/d/abc/edit?tab=t.0", "docs.google.com/document/d/abc/edit"],
+  ["https://app.example.com/callback?code=SECRET&state=x", "app.example.com/callback"],
+  ["https://example.com/caf%C3%A9/men%u", "example.com/café/men%u"],
+  ["https://example.com/?q=tiles", "example.com/?q=tiles"],
+  ["https://example.com/", "example.com"],
+  ["file:///home/me/notes.txt", ""],
+  ["not a url", ""],
+])("pageAddress(%s) is %j", (url, address) => {
+  expect(pageAddress(url)).toBe(address);
 });

@@ -11,6 +11,15 @@ let clearTimer: ReturnType<typeof setTimeout> | undefined;
  * icon's tooltip for the same time, so the result can also be read in full.
  */
 export async function flashBadge(text: string, tone: keyof typeof COLORS, title: string): Promise<void> {
+  await showBadge(text, title, tone);
+  // A timer is enough here: the service worker stays alive well past a few
+  // seconds after an event, and if it stops first the badge is cleared on the
+  // next start (see clearBadge).
+  clearTimer = setTimeout(() => void clearBadge(), SHOW_MS);
+}
+
+/** Shows `text` until the next flashBadge or clearBadge, for work that takes a few seconds. */
+export async function showBadge(text: string, title: string, tone: keyof typeof COLORS = "info"): Promise<void> {
   clearTimeout(clearTimer);
   await Promise.all([
     chrome.action.setBadgeBackgroundColor({ color: COLORS[tone] }),
@@ -18,10 +27,6 @@ export async function flashBadge(text: string, tone: keyof typeof COLORS, title:
     chrome.action.setBadgeText({ text }),
     chrome.action.setTitle({ title: `Nook: ${title}` }),
   ]);
-  // A timer is enough here: the service worker stays alive well past a few
-  // seconds after an event, and if it stops first the badge is cleared on the
-  // next start (see clearBadge).
-  clearTimer = setTimeout(() => void clearBadge(), SHOW_MS);
 }
 
 export async function clearBadge(): Promise<void> {

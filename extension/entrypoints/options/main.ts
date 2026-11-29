@@ -151,10 +151,12 @@ async function downloadModel(family: string): Promise<void> {
       client.request(
         { type: "download", family },
         {
-          onProgress: (text, fraction) => {
+          // The bar moves with every update, but the status, a live region that screen readers
+          // read out, changes only every 10%, and no tooltip changes while hovered.
+          onProgress: (_text, fraction) => {
             progress.value = fraction;
-            modelStatus.textContent = `Downloading: ${Math.round(fraction * 100)}%. It keeps going if you close this page.`;
-            progress.title = text;
+            const status = `Downloading: ${Math.floor(fraction * 10) * 10}%. It keeps going if you close this page.`;
+            if (modelStatus.textContent !== status) modelStatus.textContent = status;
           },
         },
       ).result,
