@@ -69,8 +69,7 @@ describe("variants", () => {
     // Each edit throws when the shipped prompt no longer has its sentence.
     for (const variant of VARIANTS.slice(1)) expect(applyVariant(variant, shipped)[1]).toEqual(shipped[1]);
     const reworded = [{ role: "system" as const, content: "Group tabs." }, ...shipped.slice(1)];
-    for (const variant of VARIANTS.filter((v) => v.edit))
-      expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
+    for (const variant of VARIANTS.slice(1)) expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
     const both = applyVariant(VARIANTS.find((v) => v.id === "plainNamesMerge") as Variant, shipped)[0]?.content;
     expect(both).toContain("label a folder");
     expect(both).toContain("last resort");
@@ -212,6 +211,7 @@ describe("the per-tab format", () => {
       { name: "Lisbon trip", items: [0, 2] },
       { name: "Shoes", items: [3, 4] },
     ]);
+    expect(parsePerTab('{"topics":["Others.","Misc","A","A"]}', "stop", 4)).toEqual([{ name: "A", items: [2, 3] }]);
     expect(parsePerTab('{"topics":["A"]}', "stop", 2)).toEqual({ problem: "not one topic per tab" });
     expect(parsePerTab('{"topics":[', "length", 2)).toEqual({ problem: "cut off at the length limit" });
   });

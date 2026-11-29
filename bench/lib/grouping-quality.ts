@@ -52,10 +52,12 @@ export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMes
   if (!edit && !perTab) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
-  return [
-    { role: "system", content: perTab ? PER_TAB_SYSTEM : (edit as (s: string) => string)(system.content) },
-    ...rest,
-  ];
+  if (perTab) {
+    // The per-tab message repeats the shipped sentence on how a tab is shown, so the tab lines must still match it.
+    replaceIn(system.content, TAB_LINES, TAB_LINES);
+    return [{ role: "system", content: PER_TAB_SYSTEM }, ...rest];
+  }
+  return [{ role: "system", content: (edit as (s: string) => string)(system.content) }, ...rest];
 }
 
 /** Replaces `from` in `text`, failing loudly when the shipped prompt no longer has it. */
@@ -80,11 +82,22 @@ export type Variant = { id: string; about: string; edit?: (system: string) => st
 
 /** The topic a per-tab reply gives a tab that fits nothing else; such a tab stays in no group. */
 const OTHER = "Other";
+/** Catch-all labels a small model may write for "Other". */
+const isOther = (topic: string) =>
+  /^(others?|misc|miscellaneous|other tabs|none|uncategori[sz]ed)$/.test(
+    topic
+      .toLowerCase()
+      .replace(/[^\p{L} ]/gu, "")
+      .trim(),
+  );
 
 /** The system message of the per-tab format; the tab lines are the shipped prompt's. */
+/** The shipped prompt's sentence on how each tab is shown, which the per-tab message repeats. */
+const TAB_LINES = "Each numbered line is one tab: its title, then its address in brackets. ";
+
 const PER_TAB_SYSTEM =
   "You sort browser tabs by topic, such as a trip, a project, shopping, news or a subject. " +
-  "Each numbered line is one tab: its title, then its address in brackets. " +
+  TAB_LINES +
   "For every tab, in order, write the topic it belongs to in one to three plain words, such as Paris trip, Kitchen remodel or Learning Japanese. " +
   "Tabs about the same thing get exactly the same topic, even when their sites differ, so use as few topics as make sense. " +
   "Never name a topic after a website, store or brand. " +
@@ -108,13 +121,10 @@ export function perTabSchema(count: number): string {
   });
 }
 
-/** Room for every topic at its longest, plus the JSON around them. */
-const perTabMaxTokens = (count: number) => 32 + count * 16;
-
 /**
  * Turns a per-tab reply into groups as parseGrouping returns them: tabs with
  * the same topic (ignoring case) form one group, named as the topic first
- * appears; "Other" tabs are in none.
+ * appears; tabs marked "Other", or a catch-all like it, are in none.
  */
 export function parsePerTab(
   reply: string,
@@ -134,7 +144,7 @@ export function parsePerTab(
   for (const [i, topic] of (topics as string[]).entries()) {
     const name = topic.replace(/\s+/g, " ").trim();
     const key = name.toLowerCase();
-    if (key === OTHER.toLowerCase()) continue;
+    if (isOther(key)) continue;
     const group = groups.get(key) ?? { name, items: [] };
     group.items.push(i);
     groups.set(key, group);
@@ -217,7 +227,8 @@ export async function groupWindow(
   const reply = await generate({
     messages: applyVariant(variant, groupingPrompt(prepared.items, [])),
     jsonSchema: variant.perTab ? perTabSchema(count) : groupingSchema(count),
-    maxTokens: variant.perTab ? perTabMaxTokens(count) : maxTokensForGrouping(count),
+    // The shipped budget: room for one name per tab even in indented JSON, so neither format is cut short sooner.
+    maxTokens: maxTokensForGrouping(count),
   });
   const base = { reply: reply.text, ms: reply.totalMs, tokens: reply.completionTokens };
   const parsed = variant.perTab
