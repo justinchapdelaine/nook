@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { GroupingReply, GroupingRequest, TestWindow } from "../../bench/lib/grouping-quality";
+import type { TestWindow } from "../../bench/lib/fixtures";
+import { WINDOWS } from "../../bench/lib/fixtures";
+import type { GroupingReply, GroupingRequest, Variant } from "../../bench/lib/grouping-quality";
 import {
+  applyVariant,
   consistency,
   copiesTitle,
   exactGroups,
@@ -8,11 +11,10 @@ import {
   keyPartition,
   namesSite,
   pairScore,
+  scoreVariant,
   tabOrder,
   VARIANTS,
-  WINDOWS,
 } from "../../bench/lib/grouping-quality";
-import { scoreVariant } from "../../bench/suites/e8-grouping";
 import { groupingPrompt } from "../../extension/core/tasks/group-tabs";
 
 const reply = (text: string, finishReason = "stop"): GroupingReply => ({
@@ -38,7 +40,8 @@ async function perfect(request: GroupingRequest): Promise<GroupingReply> {
   for (const line of lines) {
     const n = Number(line.slice(0, line.indexOf(".")));
     const tab = window.tabs.find((t) => line.includes(t.title.slice(0, 40)));
-    groups.set(tab?.topic ?? `alone ${n}`, [...(groups.get(tab?.topic ?? `alone ${n}`) ?? []), n]);
+    const topic = tab?.topic ?? `alone ${n}`;
+    groups.set(topic, [...(groups.get(topic) ?? []), n]);
   }
   return reply(JSON.stringify({ groups: [...groups].map(([name, tabs]) => ({ name, tabs })) }));
 }
@@ -61,13 +64,10 @@ describe("variants", () => {
   it("change only the system message of the shipped prompt", () => {
     // The real prompt, so a change to its wording that a variant relies on fails here.
     const shipped = groupingPrompt([{ title: "Lisbon - Wikipedia", address: "en.wikipedia.org/wiki/Lisbon" }], []);
-    expect(VARIANTS[0]?.apply(shipped)).toEqual(shipped);
-    for (const variant of VARIANTS.slice(1)) {
-      const [system, user] = variant.apply(shipped);
-      expect(system?.content, variant.id).not.toBe(shipped[0]?.content);
-      expect(user).toEqual(shipped[1]);
-    }
-    const both = VARIANTS.find((v) => v.id === "plainNamesMerge")?.apply(shipped)[0]?.content;
+    expect(applyVariant(VARIANTS[0] as Variant, shipped)).toEqual(shipped);
+    // applyVariant throws when an edit no longer finds its sentence.
+    for (const variant of VARIANTS.slice(1)) expect(applyVariant(variant, shipped)[1]).toEqual(shipped[1]);
+    const both = applyVariant(VARIANTS.find((v) => v.id === "plainNamesMerge") as Variant, shipped)[0]?.content;
     expect(both).toContain("label a folder");
     expect(both).toContain("last resort");
   });
@@ -115,7 +115,7 @@ describe("pairScore", () => {
     expect(
       exactGroups(
         [
-          [1, 0],
+          [0, 1],
           [2, 3, 4],
         ],
         key,
@@ -145,7 +145,7 @@ describe("name checks", () => {
 
 describe("groupWindow", () => {
   const window = WINDOWS[0] as TestWindow;
-  const shipped = VARIANTS[0] as (typeof VARIANTS)[0];
+  const shipped = VARIANTS[0] as Variant;
 
   it("sends the shipped prompt and schema, and maps numbers back to fixture tabs", async () => {
     const order = tabOrder(window.tabs.length, 1);
@@ -172,7 +172,7 @@ describe("groupWindow", () => {
 
 describe("scoreVariant", () => {
   it("scores a model that knows the key as perfect, in every order", async () => {
-    const result = await scoreVariant(VARIANTS[0] as (typeof VARIANTS)[0], 3, perfect);
+    const result = await scoreVariant(VARIANTS[0] as Variant, 3, perfect);
     expect(result.summary).toMatchObject({ f1: 1, consistency: 1, valid: "15/15", siteNames: expect.any(String) });
     const [done, total] = result.summary.exactKeyGroups.split("/");
     expect(done).toBe(total);
@@ -180,7 +180,7 @@ describe("scoreVariant", () => {
 
   it("counts failed replies and keeps going", async () => {
     let calls = 0;
-    const result = await scoreVariant(VARIANTS[1] as (typeof VARIANTS)[0], 2, async (request) => {
+    const result = await scoreVariant(VARIANTS[1] as Variant, 2, async (request) => {
       calls++;
       if (calls === 1) throw new Error("host gone");
       return calls === 2 ? reply("not json") : perfect(request);

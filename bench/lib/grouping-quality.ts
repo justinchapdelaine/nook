@@ -3,23 +3,19 @@
 // the shipped grouping code (prompt, schema, reply check and plan) so the
 // scores describe what Nook does; only the system prompt changes between
 // variants. Pure, so the unit tests run it in Node.
-import type { TopicGroup } from "../../extension/core/tasks/group-tabs";
 import {
+  checkReply,
   groupingPrompt,
   groupingSchema,
   maxTokensForGrouping,
-  parseGrouping,
 } from "../../extension/core/tasks/group-tabs";
 import { NO_GROUP } from "../../extension/features/tabs/group-by-site";
 import { planTopicGroups, prepareTopics } from "../../extension/features/tabs/group-by-topic";
-import windows from "../fixtures/windows.json";
+import type { TestWindow, WindowTab } from "./fixtures";
+import { WINDOWS } from "./fixtures";
 import type { ChatMessage } from "./protocol";
 
-export type WindowTab = { title: string; url: string; topic: string | null };
-export type TestWindow = { id: string; about: string; tabs: WindowTab[] };
-export const WINDOWS: TestWindow[] = windows.windows;
-
-/** A group as tab numbers: indexes, from 0, into the window's tabs as the fixture lists them. */
+/** Groups as tab numbers: indexes, from 0, into the window's tabs as the fixture lists them, ascending in each group. */
 export type Partition = number[][];
 
 /** The answer key: one group per topic, in fixture order. Tabs with no topic are in no group. */
@@ -46,7 +42,10 @@ const MERGE =
   " Before you reply, look over your groups: when two are about the same subject, person, show or activity, make them one, " +
   "even when their sites differ. A group of one tab is a last resort.";
 
-function withSystem(messages: ChatMessage[], edit: (system: string) => string): ChatMessage[] {
+/** The prompt with a variant's edit made to its system message. */
+export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMessage[] {
+  const { edit } = variant;
+  if (!edit) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
   const content = edit(system.content);
@@ -59,25 +58,14 @@ const plainNames = (system: string) => system.replace(SHIPPED_NAMING, PLAIN_NAMI
 // After the sentence on existing groups, before the reply shape.
 const mergeMore = (system: string) => system.replace(/(use its name exactly\.)/, `$1${MERGE}`);
 
-export type Variant = { id: string; about: string; apply: (messages: ChatMessage[]) => ChatMessage[] };
+/** A prompt under test: the shipped one, or it with `edit` made to the system message. */
+export type Variant = { id: string; about: string; edit?: (system: string) => string };
 
 export const VARIANTS: Variant[] = [
-  { id: "shipped", about: "the prompt Nook ships", apply: (messages) => messages },
-  {
-    id: "plainNames",
-    about: "folder-style names; never a page title or a site",
-    apply: (messages) => withSystem(messages, plainNames),
-  },
-  {
-    id: "merge",
-    about: "asks to merge groups about the same subject, person, show or activity",
-    apply: (messages) => withSystem(messages, mergeMore),
-  },
-  {
-    id: "plainNamesMerge",
-    about: "both changes",
-    apply: (messages) => withSystem(messages, (system) => mergeMore(plainNames(system))),
-  },
+  { id: "shipped", about: "the prompt Nook ships" },
+  { id: "plainNames", about: "folder-style names; never a page title or a site", edit: plainNames },
+  { id: "merge", about: "asks to merge groups about the same subject, person, show or activity", edit: mergeMore },
+  { id: "plainNamesMerge", about: "both changes", edit: (system) => mergeMore(plainNames(system)) },
 ];
 
 // ---- One run ----
@@ -126,7 +114,8 @@ export type RunResult = {
  * Asks for one grouping of `window`, its tabs in `order`, the way Nook does
  * on its first try (temperature 0, the reply held to the schema), and turns
  * the reply into the groups Nook would make: names that match become one
- * group, and a group of one tab is not made.
+ * group, and a group of one tab is not made. Every window fits one request,
+ * so the itemsThatFit cut never applies.
  */
 export async function groupWindow(
   window: TestWindow,
@@ -144,13 +133,12 @@ export async function groupWindow(
   const prepared = prepareTopics(tabs, []);
   const count = prepared.items.length;
   const reply = await generate({
-    messages: variant.apply(groupingPrompt(prepared.items, [])),
+    messages: applyVariant(variant, groupingPrompt(prepared.items, [])),
     jsonSchema: groupingSchema(count),
     maxTokens: maxTokensForGrouping(count),
   });
   const base = { reply: reply.text, ms: reply.totalMs, tokens: reply.completionTokens };
-  const parsed: TopicGroup[] | { problem: string } =
-    reply.finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply.text, count);
+  const parsed = checkReply(reply.text, reply.finishReason, count);
   if (!Array.isArray(parsed)) return { ...base, groups: null, problem: parsed.problem };
   const groups = planTopicGroups(prepared, parsed, []).map((group) => ({
     name: group.title,
@@ -161,17 +149,29 @@ export async function groupWindow(
 
 // ---- Scores ----
 
+/** The mean of the finite values; null when there are none. */
+const mean = (values: readonly number[]) => {
+  const finite = values.filter(Number.isFinite);
+  return finite.length ? finite.reduce((a, b) => a + b, 0) / finite.length : null;
+};
+
+const median = (values: readonly number[]) => {
+  const sorted = values.filter(Number.isFinite).toSorted((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (!sorted.length) return null;
+  return sorted.length % 2 ? sorted[mid] : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
+};
+
 /** Every pair of tabs that share a group, as "i,j" with i < j. */
 function pairs(partition: Partition): Set<string> {
   const result = new Set<string>();
   for (const group of partition) {
-    const sorted = group.toSorted((a, b) => a - b);
-    for (const [k, i] of sorted.entries()) for (const j of sorted.slice(k + 1)) result.add(`${i},${j}`);
+    for (const [k, i] of group.entries()) for (const j of group.slice(k + 1)) result.add(`${i},${j}`);
   }
   return result;
 }
 
-export type PairScore = { precision: number; recall: number; f1: number };
+type PairScore = { precision: number; recall: number; f1: number };
 
 /**
  * Agreement on which tabs go together, over pairs of tabs. Precision: of the
@@ -192,15 +192,15 @@ export function pairScore(predicted: Partition, key: Partition): PairScore {
 
 /** How many of the key's groups a partition has exactly, the same tabs and no others. */
 export function exactGroups(predicted: Partition, key: Partition): number {
-  const sets = new Set(predicted.map((group) => group.toSorted((a, b) => a - b).join(",")));
-  return key.filter((group) => sets.has(group.toSorted((a, b) => a - b).join(","))).length;
+  const sets = new Set(predicted.map((group) => group.join(",")));
+  return key.filter((group) => sets.has(group.join(","))).length;
 }
 
 /** Agreement between runs: the mean pair F1 over every two runs. Null with fewer than two. */
 export function consistency(partitions: Partition[]): number | null {
   const scores: number[] = [];
   for (const [i, a] of partitions.entries()) for (const b of partitions.slice(i + 1)) scores.push(pairScore(a, b).f1);
-  return scores.length ? scores.reduce((sum, s) => sum + s, 0) / scores.length : null;
+  return mean(scores);
 }
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -208,7 +208,7 @@ const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [
 /** The site's name in an address: "staples" for www.staples.ca, "wikipedia" for en.wikipedia.org. */
 function siteName(url: string): string {
   const labels = new URL(url).hostname.split(".");
-  return labels.length > 1 ? (labels[labels.length - 2] as string) : (labels[0] as string);
+  return labels.at(-2) ?? labels[0] ?? "";
 }
 
 /** Whether a group name names one of its tabs' sites, such as "Twitch streams" or "Wikipedia Main". */
@@ -223,4 +223,102 @@ export function copiesTitle(name: string, tabs: readonly WindowTab[]): boolean {
   if (nameWords.length < 3) return false;
   const phrase = nameWords.join(" ");
   return tabs.some((tab) => ` ${words(tab.title).join(" ")} `.includes(` ${phrase} `));
+}
+
+// ---- Scoring a variant ----
+
+/** A group as the results show it: its name and tab numbers from 1, in fixture order. */
+const describe = (group: { name: string; tabs: number[] }) =>
+  `${group.name}: ${group.tabs.map((i) => i + 1).join(" ")}`;
+
+/** What one run that checked out scored. */
+type Checked = PairScore & {
+  partition: Partition;
+  exact: number;
+  names: number;
+  siteNames: number;
+  titleCopies: number;
+};
+
+/**
+ * Runs every window `runs` times with one variant and scores the replies.
+ * Scores cover the replies that checked out; the others are counted and
+ * their problems listed.
+ */
+export async function scoreVariant(
+  variant: Variant,
+  runs: number,
+  generate: (request: GroupingRequest) => Promise<GroupingReply>,
+  progress: (message: string) => void = () => {},
+) {
+  const perWindow: Record<string, unknown> = {};
+  const checked: Checked[] = [];
+  const agreements: number[] = [];
+  const replies: RunResult[] = [];
+  let keyGroups = 0;
+  for (const window of WINDOWS) {
+    const key = keyPartition(window);
+    const results: RunResult[] = [];
+    for (let run = 0; run < runs; run++) {
+      progress(`${variant.id}: ${window.id}, run ${run + 1} of ${runs}`);
+      try {
+        results.push(await groupWindow(window, variant, tabOrder(window.tabs.length, run), generate));
+      } catch (error) {
+        results.push({ groups: null, problem: String(error), reply: "", ms: Number.NaN, tokens: Number.NaN });
+      }
+    }
+    const scored = results.map((result): Checked | null => {
+      if (!result.groups) return null;
+      const partition = result.groups.map((group) => group.tabs);
+      const named = result.groups.map((group) => ({
+        name: group.name,
+        tabs: group.tabs.map((i) => window.tabs[i] as WindowTab),
+      }));
+      return {
+        ...pairScore(partition, key),
+        partition,
+        exact: exactGroups(partition, key),
+        names: named.length,
+        siteNames: named.filter((group) => namesSite(group.name, group.tabs)).length,
+        titleCopies: named.filter((group) => copiesTitle(group.name, group.tabs)).length,
+      };
+    });
+    const windowChecked = scored.filter((score) => score !== null);
+    const agreement = consistency(windowChecked.map((score) => score.partition));
+    checked.push(...windowChecked);
+    if (agreement !== null) agreements.push(agreement);
+    replies.push(...results);
+    keyGroups += key.length * windowChecked.length;
+    const groups = results.flatMap((result) => (result.groups ? [result.groups] : []));
+    perWindow[window.id] = {
+      f1: scored.map((score) => score?.f1 ?? null),
+      consistency: agreement,
+      groups: groups.map((g) => g.length),
+      keyGroups: key.length,
+      names: [...new Set(groups.flat().map((group) => group.name))],
+      firstChecked: groups[0]?.map(describe) ?? null,
+      problems: results.flatMap((result, run) =>
+        result.problem ? [{ run, problem: result.problem, reply: result.reply.slice(0, 200) }] : [],
+      ),
+    };
+  }
+  const total = (field: "exact" | "names" | "siteNames" | "titleCopies") =>
+    checked.reduce((sum, score) => sum + score[field], 0);
+  return {
+    about: variant.about,
+    summary: {
+      f1: mean(checked.map((score) => score.f1)),
+      precision: mean(checked.map((score) => score.precision)),
+      recall: mean(checked.map((score) => score.recall)),
+      consistency: mean(agreements),
+      valid: `${checked.length}/${runs * WINDOWS.length}`,
+      exactKeyGroups: `${total("exact")}/${keyGroups}`,
+      siteNames: `${total("siteNames")}/${total("names")}`,
+      titleCopies: `${total("titleCopies")}/${total("names")}`,
+      // A request that threw has no time (NaN), which median() skips.
+      medianMs: median(replies.map((result) => result.ms)),
+      medianTokens: median(replies.map((result) => result.tokens)),
+    },
+    windows: perWindow,
+  };
 }

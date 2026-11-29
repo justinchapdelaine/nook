@@ -2,6 +2,7 @@
 import flores from "../fixtures/flores.json";
 import screens from "../fixtures/screens.json";
 import tabs from "../fixtures/tabs.json";
+import windows from "../fixtures/windows.json";
 import type { MarkedBlock, Span } from "./markers";
 
 export const LANGUAGE_NAMES = {
@@ -32,6 +33,11 @@ export const otherLanguage = (i: number) => OTHER_LANGUAGES[i % OTHER_LANGUAGES.
 
 export type Tab = { title: string; host: string };
 export const TABS: Tab[] = tabs.tabs;
+
+/** A tab of a made-up window (E8). `topic` is its answer key; null for a tab that fits no group. */
+export type WindowTab = { title: string; url: string; topic: string | null };
+export type TestWindow = { id: string; about: string; tabs: WindowTab[] };
+export const WINDOWS: TestWindow[] = windows.windows;
 
 export type Screen = { title: string; paragraphs: string[] };
 export const SCREENS: Screen[] = screens.screens;
