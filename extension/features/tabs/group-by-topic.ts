@@ -7,9 +7,8 @@
 // 2. The model puts items into named groups (groupByTopic in core/tasks/group-tabs.ts).
 // 3. planTopicGroups() turns that answer into groups to make or add to.
 import type { TabItem, TopicGroup } from "../../core/tasks/group-tabs";
-import { itemsThatFit } from "../../core/tasks/group-tabs";
 import type { ExistingGroup, GroupCandidate, PlannedGroup } from "./group-by-site";
-import { colorFor, isMovable, siteLabel } from "./group-by-site";
+import { bigEnough, colorFor, isMovable } from "./group-by-site";
 import { pageAddress } from "./urls";
 
 /** An item for the model, with the tab it stands for. */
@@ -18,26 +17,20 @@ export interface TopicItem extends TabItem {
 }
 
 export interface PreparedTopics {
-  /** What the model is asked to place, as many as fit one request, in window order. */
+  /** What the model is asked to place: every tab that may move, in window order. */
   items: TopicItem[];
   /** Titles of the window's named groups, which the model may add to. */
   existing: string[];
 }
 
-export function prepareTopics(
-  tabs: readonly GroupCandidate[],
-  groups: readonly ExistingGroup[],
-  siteOf: (hostname: string) => string,
-): PreparedTopics {
+export function prepareTopics(tabs: readonly GroupCandidate[], groups: readonly ExistingGroup[]): PreparedTopics {
   const existing = groups.flatMap((group) => (group.title?.trim() ? [group.title.trim()] : []));
   const items = tabs.filter(isMovable).map((tab) => ({
     title: tab.title ?? "",
-    // A file has no address worth showing; its site label says it is a file.
-    address: pageAddress(tab.url) || siteLabel(tab.url, siteOf),
+    // A file has no address worth showing.
+    address: pageAddress(tab.url) || "file",
     tabId: tab.id,
   }));
-  // Tabs past what one request holds stay where they are.
-  items.splice(itemsThatFit(items, existing));
   return { items, existing };
 }
 
@@ -48,9 +41,10 @@ export function worthAsking({ items, existing }: PreparedTopics): boolean {
 
 /**
  * Turns the model's groups into a plan. Groups with the same name become
- * one. A name that matches an existing group (ignoring case) adds the tabs
- * to it; otherwise a group with two or more tabs is made, and a lone tab
- * stays where it is, as does a tab the model left out.
+ * one. A name that is an existing group's title (groupByTopic gives back the
+ * full title when the model named one) adds the tabs to it; otherwise a
+ * group with two or more tabs is made, and a lone tab stays where it is, as
+ * does a tab the model left out.
  */
 export function planTopicGroups(
   prepared: PreparedTopics,
@@ -68,11 +62,9 @@ export function planTopicGroups(
     }
   }
   const plan: PlannedGroup[] = [];
-  for (const [name, { name: title, tabIds }] of byName) {
-    const existing = groups.find((group) => key(group.title ?? "") === name);
-    if (existing && tabIds.length > 0)
-      plan.push({ title: existing.title ?? title, color: colorFor(title), tabIds, groupId: existing.id });
-    else if (tabIds.length >= 2) plan.push({ title, color: colorFor(title), tabIds });
+  for (const { name: title, tabIds } of byName.values()) {
+    const groupId = groups.find((group) => group.title?.trim() === title)?.id;
+    if (bigEnough(tabIds, groupId)) plan.push({ title, color: colorFor(title), tabIds, groupId });
   }
   return plan;
 }

@@ -9,7 +9,7 @@
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 //
 // A request with a JSON schema is tab grouping: each numbered line goes in a
-// group named after the first word of its (first) title, such as "Recipe".
+// group named after the first word of its title, such as "Recipe".
 // Tab titles containing these words change the reply:
 //   "badjson"  the reply is never valid JSON
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
@@ -65,6 +65,7 @@ export function createEngine(): Engine {
 /** Groups the prompt's numbered lines, one tab each, by the first word of the title. */
 function fakeGrouping(prompt: string, temperature: number): string {
   if (/badjson/i.test(prompt)) return "{ not json";
+  if (/flaky/i.test(prompt) && temperature === 0) return '{"groups":[{"name":"Gar';
   const groups = new Map<string, number[]>();
   for (const [, n, rest] of prompt.matchAll(/^(\d+)\. (.*)$/gm)) {
     // "Title (address)": the first word of the title names the group.
@@ -72,7 +73,5 @@ function fakeGrouping(prompt: string, temperature: number): string {
     const name = word[0]?.toUpperCase() + word.slice(1).toLowerCase();
     groups.set(name, [...(groups.get(name) ?? []), Number(n)]);
   }
-  const list = [...groups].map(([name, tabs]) => ({ name, tabs }));
-  if (/flaky/i.test(prompt) && temperature === 0) return '{"groups":[{"name":"Gar';
-  return JSON.stringify({ groups: list });
+  return JSON.stringify({ groups: [...groups].map(([name, tabs]) => ({ name, tabs })) });
 }

@@ -181,8 +181,10 @@ export interface GroupByTopicOptions {
 }
 
 /**
- * Groups `items` (no more than itemsThatFit allows) by topic. `existing` names the groups
- * already in the window, which the model may add to. A reply that doesn't
+ * Groups `items` by topic. `existing` names the groups already in the
+ * window, which the model may add to. Only the first items that fit one
+ * request (itemsThatFit) are asked about; like any item the model leaves
+ * out, the rest are in no returned group. A reply that doesn't
  * check out is asked for once more, with some randomness so it can differ;
  * a second failure throws TaskError, as does any host failure.
  */
@@ -191,9 +193,9 @@ export async function groupByTopic(
   existing: readonly string[],
   options: GroupByTopicOptions,
 ): Promise<TopicGroup[]> {
-  if (itemsThatFit(items, existing) < items.length) throw new TaskError("Too many tabs to group in one request");
-  const messages = groupingPrompt(items, existing);
-  const jsonSchema = groupingSchema(items.length);
+  const count = itemsThatFit(items, existing);
+  const messages = groupingPrompt(items.slice(0, count), existing);
+  const jsonSchema = groupingSchema(count);
   let problem = "";
   for (const temperature of [0, 0.7]) {
     let reply = "";
@@ -204,7 +206,7 @@ export async function groupByTopic(
           family: options.family,
           priority: "user",
           messages,
-          maxTokens: maxTokensForGrouping(items.length),
+          maxTokens: maxTokensForGrouping(count),
           temperature,
           jsonSchema,
         },
@@ -222,9 +224,7 @@ export async function groupByTopic(
       throw toTaskError(error);
     });
     const result =
-      finishReason === "length"
-        ? { problem: "cut off at the length limit" }
-        : parseGrouping(reply, items.length, existing);
+      finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply, count, existing);
     // Verbose level, hidden unless asked for: the prompt and reply, for judging the model's groupings.
     console.debug("Nook: tab grouping", { prompt: messages[1]?.content, reply });
     if (Array.isArray(result)) return result;

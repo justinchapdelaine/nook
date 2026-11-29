@@ -1,5 +1,7 @@
-// Group by site: deciding which tabs go into which group. Pure, so it runs
-// in Node tests; the caller passes in the registrable-domain lookup.
+// What grouping shares, by site or by topic: the tab and group shapes, which
+// tabs may move and group colours. Also grouping by site, the rule used when
+// there is no model. Pure, so it runs in Node tests; the caller passes in the
+// registrable-domain lookup.
 import { isWebUrl } from "./urls";
 
 export type GroupColor = `${chrome.tabGroups.Color}`;
@@ -48,16 +50,21 @@ export function isMovable<T extends GroupCandidate>(tab: T): tab is T & { url: s
 }
 
 /** The site a web or file page belongs to, as group titles name it: its registrable domain, or "Files". */
-export function siteLabel(url: string, siteOf: (hostname: string) => string): string {
+function siteLabel(url: string, siteOf: (hostname: string) => string): string {
   const parsed = new URL(url);
   return parsed.protocol === "file:" ? "Files" : siteOf(parsed.hostname);
 }
 
-/** A stable colour per site, so a site keeps its colour from one run to the next. */
+/** A stable colour per group title, so a group keeps its colour from one run to the next. */
 export function colorFor(title: string): GroupColor {
   let hash = 0;
   for (const char of title) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
   return GROUP_COLORS[hash % GROUP_COLORS.length] as GroupColor;
+}
+
+/** Whether a planned group is worth making: one tab is enough to add to an existing group, a new one needs two. */
+export function bigEnough(tabIds: readonly number[], groupId: number | undefined): boolean {
+  return tabIds.length >= (groupId === undefined ? 2 : 1);
 }
 
 /**
@@ -77,9 +84,8 @@ export function planSiteGroups(
   const plan: PlannedGroup[] = [];
   for (const [title, siteTabs] of bySite) {
     const tabIds = siteTabs.map((tab) => tab.id);
-    const existing = groups.find((group) => group.title === title);
-    if (existing) plan.push({ title, color: colorFor(title), tabIds, groupId: existing.id });
-    else if (tabIds.length >= 2) plan.push({ title, color: colorFor(title), tabIds });
+    const groupId = groups.find((group) => group.title === title)?.id;
+    if (bigEnough(tabIds, groupId)) plan.push({ title, color: colorFor(title), tabIds, groupId });
   }
   return plan;
 }

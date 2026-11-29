@@ -10,7 +10,7 @@ import { groupByTopic } from "../../core/tasks/group-tabs";
 import { TaskError } from "../../core/tasks/host";
 import { findDuplicates } from "./duplicates";
 import type { PlannedGroup } from "./group-by-site";
-import { NO_GROUP, planSiteGroups } from "./group-by-site";
+import { bigEnough, isMovable, NO_GROUP, planSiteGroups } from "./group-by-site";
 import type { PreparedTopics } from "./group-by-topic";
 import { planTopicGroups, prepareTopics, worthAsking } from "./group-by-topic";
 import type { ClosedTab, MovedTab, RecentTab, UndoRecord } from "./undo";
@@ -28,7 +28,7 @@ function siteOf(hostname: string): string {
  */
 export async function groupTabs(windowId: number, onAsking: () => void): Promise<{ count: number; by: GroupedBy }> {
   let window = await readWindow(windowId);
-  const prepared = prepareTopics(window.tabs, window.groups, siteOf);
+  const prepared = prepareTopics(window.tabs, window.groups);
   if (worthAsking(prepared)) {
     const topics = await askForTopics(prepared, onAsking);
     if (topics)
@@ -41,12 +41,7 @@ export async function groupTabs(windowId: number, onAsking: () => void): Promise
 
 async function readWindow(windowId: number) {
   const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowId }), chrome.tabGroups.query({ windowId })]);
-  return {
-    tabs: tabs.flatMap((t) =>
-      t.id === undefined ? [] : [{ id: t.id, url: t.url, title: t.title, pinned: t.pinned, groupId: t.groupId }],
-    ),
-    groups,
-  };
+  return { tabs: tabs.filter((t): t is chrome.tabs.Tab & { id: number } => t.id !== undefined), groups };
 }
 
 /** The model's groups, or undefined when it can't give any, so the rules decide alone. */
@@ -70,18 +65,18 @@ async function askForTopics(prepared: PreparedTopics, onAsking: () => void): Pro
  * out, and a group to add to that has gone is made again.
  */
 async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number> {
-  const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowId }), chrome.tabGroups.query({ windowId })]);
-  const free = new Set(tabs.flatMap((t) => (t.id !== undefined && !t.pinned && t.groupId === NO_GROUP ? [t.id] : [])));
+  const { tabs, groups } = await readWindow(windowId);
+  const free = new Set(tabs.filter(isMovable).map((t) => t.id));
   const live = new Set(groups.map((g) => g.id));
   const steps = plan.flatMap((group) => {
     const tabIds = group.tabIds.filter((id) => free.has(id));
     const groupId = group.groupId !== undefined && live.has(group.groupId) ? group.groupId : undefined;
-    return tabIds.length >= (groupId !== undefined ? 1 : 2) ? [{ ...group, tabIds, groupId }] : [];
+    return bigEnough(tabIds, groupId) ? [{ ...group, tabIds, groupId }] : [];
   });
   const moving = new Set(steps.flatMap((group) => group.tabIds));
   if (moving.size === 0) return 0;
   const moved: MovedTab[] = tabs.flatMap((t) =>
-    t.id !== undefined && moving.has(t.id) ? [{ id: t.id, windowId: t.windowId, index: t.index }] : [],
+    moving.has(t.id) ? [{ id: t.id, windowId: t.windowId, index: t.index }] : [],
   );
   let saved = false;
   for (const group of steps) {
