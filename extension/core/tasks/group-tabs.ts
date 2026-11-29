@@ -5,14 +5,11 @@ import { CONTEXT_WINDOW } from "../models";
 import type { ChatMessage } from "../runtime/protocol";
 import { hostClient, TaskError, toTaskError } from "./host";
 
-/** One line of the prompt: a single tab, or several tabs from one site that stay together. */
+/** One line of the prompt: one tab. */
 export interface TabItem {
-  /** Page titles, one per tab. */
-  titles: string[];
-  /** Where the tabs are, such as "github.com". */
-  site: string;
-  /** For a single tab, its address as words, such as "en.wikipedia.org/wiki/Lisbon". Shown in place of the site. */
-  address?: string;
+  title: string;
+  /** Its address as words, such as "en.wikipedia.org/wiki/Lisbon". */
+  address: string;
 }
 
 /** A group the model made: its name and the indexes (from 0) of the items in it. */
@@ -25,8 +22,6 @@ export interface TopicGroup {
 export const MAX_ITEMS = 100;
 const MAX_TITLE_CHARS = 80;
 const MAX_ADDRESS_CHARS = 80;
-/** Titles shown for a site's tabs that stay together; the rest are counted. */
-const TITLES_PER_SITE = 3;
 export const MAX_NAME_CHARS = 40;
 
 /** Text on one line, cut to `max` characters (counted by code point, so an emoji is never split). */
@@ -39,13 +34,10 @@ const oneLine = (text: string, max: number) => {
 const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);
 
 // The end-to-end tests' fake engine (tests/e2e/fake-engine.ts) reads these lines, so keep the two in step.
+// One tab a line: a line standing for several tabs led the model to repeat its number once per tab.
 function itemLine(item: TabItem, n: number): string {
-  const titles = item.titles.map((title) => oneLine(title, MAX_TITLE_CHARS) || "Untitled");
-  if (titles.length === 1) return `${n}. ${titles[0]} (${oneLine(item.address || item.site, MAX_ADDRESS_CHARS)})`;
-  const shown = titles.slice(0, TITLES_PER_SITE).join("; ");
-  const more = titles.length > TITLES_PER_SITE ? "; …" : "";
-  // Titles first, so the model reads what the tabs are about before where they are.
-  return `${n}. ${shown}${more} (${item.site}, ${titles.length} tabs)`;
+  const title = oneLine(item.title, MAX_TITLE_CHARS) || "Untitled";
+  return `${n}. ${title} (${oneLine(item.address, MAX_ADDRESS_CHARS)})`;
 }
 
 export function groupingPrompt(items: readonly TabItem[], existing: readonly string[]): ChatMessage[] {
@@ -56,9 +48,9 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
       role: "system",
       content:
         "You sort browser tabs into groups by topic, such as a trip, a project, shopping, news or a subject. " +
-        "Each numbered line is one tab, with its title and address, or several tabs from one site that belong together. " +
-        "Put every number in exactly one group. Make as few groups as make sense: put a line with others whenever it is " +
-        "related to them, even when the sites differ, and give a line a group of its own only when it fits nothing else. " +
+        "Each numbered line is one tab: its title, then its address in brackets. " +
+        "Put every number in exactly one group, once. Make as few groups as make sense: put a tab with others whenever it is " +
+        "related to them, even when the sites differ, and give a tab a group of its own only when it fits nothing else. " +
         "Name each group in one to three words for what its tabs are about, such as Lisbon trip or Kitchen shopping, " +
         "not for the website they are on. To add tabs to an existing group, use its name exactly. " +
         'Reply with JSON only, in this shape: {"groups":[{"name":"Short name","tabs":[1,2]}]}',

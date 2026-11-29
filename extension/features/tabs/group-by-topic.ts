@@ -1,28 +1,23 @@
-// Group by topic: rules first, then the model. Pure, so it runs in Node
-// tests; the caller passes in the registrable-domain lookup and asks the
-// model in between the two steps.
+// Group by topic with the model. Pure, so it runs in Node tests; the caller
+// asks the model in between the two steps.
 //
-// 1. prepareTopics() runs the site rules. A site's tabs that would join an
-//    existing group named after the site stay a rule decision. A new site
-//    group, and every tab left over, becomes one numbered item for the model.
+// 1. prepareTopics() makes one numbered item per ungrouped tab: its title and
+//    its address. Like Chrome's and Edge's tab organizers, the model sees each
+//    tab on its own and decides what goes together.
 // 2. The model puts items into named groups (groupByTopic in core/tasks/group-tabs.ts).
 // 3. planTopicGroups() turns that answer into groups to make or add to.
 import type { TabItem, TopicGroup } from "../../core/tasks/group-tabs";
 import { itemsThatFit } from "../../core/tasks/group-tabs";
 import type { ExistingGroup, GroupCandidate, PlannedGroup } from "./group-by-site";
-import { colorFor, isMovable, planSiteGroups, siteLabel } from "./group-by-site";
+import { colorFor, isMovable, siteLabel } from "./group-by-site";
 import { pageAddress } from "./urls";
 
-/** An item for the model, with the tabs it stands for. A site group from the rules is one item. */
+/** An item for the model, with the tab it stands for. */
 export interface TopicItem extends TabItem {
-  tabIds: number[];
-  /** The rule's site group, kept when the model leaves this item out. */
-  siteGroup?: PlannedGroup;
+  tabId: number;
 }
 
 export interface PreparedTopics {
-  /** What the rules decide alone: tabs joining existing site groups, and site groups past what fits one request. */
-  ruled: PlannedGroup[];
   /** What the model is asked to place, as many as fit one request, in window order. */
   items: TopicItem[];
   /** Titles of the window's named groups, which the model may add to. */
@@ -34,43 +29,28 @@ export function prepareTopics(
   groups: readonly ExistingGroup[],
   siteOf: (hostname: string) => string,
 ): PreparedTopics {
-  const sitePlan = planSiteGroups(tabs, groups, siteOf);
-  const ruled = sitePlan.filter((group) => group.groupId !== undefined);
-  const newSiteGroups = sitePlan.filter((group) => group.groupId === undefined);
-  const placed = new Set(ruled.flatMap((group) => group.tabIds));
-  const siteGroupOf = new Map(newSiteGroups.flatMap((group) => group.tabIds.map((id) => [id, group] as const)));
-  const titleOf = new Map(tabs.map((tab) => [tab.id, tab.title ?? ""]));
-  const items: TopicItem[] = [];
-  const seen = new Set<PlannedGroup>();
-  for (const tab of tabs.filter(isMovable)) {
-    if (placed.has(tab.id)) continue;
-    const siteGroup = siteGroupOf.get(tab.id);
-    if (!siteGroup) {
-      const address = pageAddress(tab.url);
-      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url, siteOf), address, tabIds: [tab.id] });
-    } else if (!seen.has(siteGroup)) {
-      seen.add(siteGroup);
-      const titles = siteGroup.tabIds.map((id) => titleOf.get(id) ?? "");
-      items.push({ titles, site: siteGroup.title, tabIds: siteGroup.tabIds, siteGroup });
-    }
-  }
   const existing = groups.flatMap((group) => (group.title?.trim() ? [group.title.trim()] : []));
-  // Past what one request holds, the rules decide: a site group is still made, and single tabs stay where they are.
-  for (const item of items.splice(itemsThatFit(items, existing))) if (item.siteGroup) ruled.push(item.siteGroup);
-  return { ruled, items, existing };
+  const items = tabs.filter(isMovable).map((tab) => ({
+    title: tab.title ?? "",
+    // A file has no address worth showing; its site label says it is a file.
+    address: pageAddress(tab.url) || siteLabel(tab.url, siteOf),
+    tabId: tab.id,
+  }));
+  // Tabs past what one request holds stay where they are.
+  items.splice(itemsThatFit(items, existing));
+  return { items, existing };
 }
 
-/** Whether the model has anything to do: two items to sort, or one to name or add to a group. */
+/** Whether the model has anything to do: two tabs to sort, or one to add to a group. */
 export function worthAsking({ items, existing }: PreparedTopics): boolean {
-  return items.length >= 2 || (items.length === 1 && (items[0]?.siteGroup !== undefined || existing.length > 0));
+  return items.length >= 2 || (items.length === 1 && existing.length > 0);
 }
 
 /**
  * Turns the model's groups into a plan. Groups with the same name become
  * one. A name that matches an existing group (ignoring case) adds the tabs
  * to it; otherwise a group with two or more tabs is made, and a lone tab
- * stays where it is. An item the model left out keeps its site group, if
- * the rules gave it one.
+ * stays where it is, as does a tab the model left out.
  */
 export function planTopicGroups(
   prepared: PreparedTopics,
@@ -79,26 +59,20 @@ export function planTopicGroups(
 ): PlannedGroup[] {
   const key = (name: string) => name.trim().toLowerCase();
   const byName = new Map<string, { name: string; tabIds: number[] }>();
-  const used = new Set<number>();
   for (const topic of topics) {
     const entry = byName.get(key(topic.name)) ?? { name: topic.name, tabIds: [] };
     byName.set(key(topic.name), entry);
     for (const index of topic.items) {
       const item = prepared.items[index];
-      if (!item) continue;
-      used.add(index);
-      entry.tabIds.push(...item.tabIds);
+      if (item) entry.tabIds.push(item.tabId);
     }
   }
-  const plan = [...prepared.ruled];
+  const plan: PlannedGroup[] = [];
   for (const [name, { name: title, tabIds }] of byName) {
     const existing = groups.find((group) => key(group.title ?? "") === name);
     if (existing && tabIds.length > 0)
       plan.push({ title: existing.title ?? title, color: colorFor(title), tabIds, groupId: existing.id });
     else if (tabIds.length >= 2) plan.push({ title, color: colorFor(title), tabIds });
-  }
-  for (const [index, item] of prepared.items.entries()) {
-    if (!used.has(index) && item.siteGroup) plan.push(item.siteGroup);
   }
   return plan;
 }

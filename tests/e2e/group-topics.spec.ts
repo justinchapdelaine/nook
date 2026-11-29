@@ -1,5 +1,5 @@
 // Group tabs by topic, against the scripted fake engine (tests/e2e/fake-engine.ts),
-// which groups each tab, or each site's tabs, by the first word of its title.
+// which groups each tab by the first word of its title.
 import type { Page } from "@playwright/test";
 import { expect, nookTest as test } from "./fixtures";
 import { badge, closeLastTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
@@ -21,16 +21,14 @@ test.beforeEach(async ({ context, extensionId }) => {
   await openSettings(page, extensionId);
 });
 
-test("with the model, tabs are grouped by topic, a site's tabs stay together, and undo puts them back", async ({
-  context,
-}) => {
+test("with the model, tabs are grouped by topic, and undo puts them back", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await downloadModel(page);
   await openTabs(page, [
     ["http://food.test/soup", "Recipe: lentil soup"],
     ["http://code.test/pr", "Code review"],
     ["http://bake.test/bread", "Recipe for bread"],
-    ["http://code.test/issue", "Issue 42"],
+    ["http://code.test/issue", "Code issue 42"],
     ["http://news.test/", "Weather today"],
   ]);
   const before = await windowTabs(page);
@@ -38,7 +36,6 @@ test("with the model, tabs are grouped by topic, a site's tabs stay together, an
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 4, by: "topic" });
   expect(await groupsOf(page)).toEqual({
     Recipe: ["http://food.test/soup", "http://bake.test/bread"],
-    // Both code.test tabs went to the model as one item, named after its first title.
     Code: ["http://code.test/pr", "http://code.test/issue"],
   });
   expect(await badge(page)).toBe("4");

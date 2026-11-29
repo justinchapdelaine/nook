@@ -11,12 +11,12 @@ import {
   parseGrouping,
 } from "./group-tabs";
 
-test("the prompt numbers each tab, shows a site's tabs on one line, and names existing groups", () => {
+test("the prompt numbers each tab, one a line with its address, and names existing groups", () => {
   const [system, user] = groupingPrompt(
     [
-      { titles: ["Lentil soup\nrecipe"], site: "bbcgoodfood.com" },
-      { titles: ["PR #1", "PR #2", "Issues", "Wiki"], site: "github.com" },
-      { titles: [""], site: "example.org" },
+      { title: "Lentil soup\nrecipe", address: "bbcgoodfood.com/soup" },
+      { title: "", address: "example.org" },
+      { title: "Doc", address: `docs.google.com/document/d/${"a".repeat(80)}` },
     ],
     ["Travel", "  "],
   );
@@ -26,41 +26,26 @@ test("the prompt numbers each tab, shows a site's tabs on one line, and names ex
       "Existing groups: Travel",
       "",
       "Tabs:",
-      "1. Lentil soup recipe (bbcgoodfood.com)",
-      "2. PR #1; PR #2; Issues; … (github.com, 4 tabs)",
-      "3. Untitled (example.org)",
+      "1. Lentil soup recipe (bbcgoodfood.com/soup)",
+      "2. Untitled (example.org)",
+      `3. Doc (docs.google.com/document/d/${"a".repeat(52)}…)`,
     ].join("\n"),
   );
 });
 
 test("long titles are shortened", () => {
-  const [, user] = groupingPrompt([{ titles: ["x".repeat(200)], site: "a.com" }], []);
+  const [, user] = groupingPrompt([{ title: "x".repeat(200), address: "a.com" }], []);
   expect(user?.content).toBe(`Tabs:\n1. ${"x".repeat(79)}… (a.com)`);
 });
 
-test("a single tab's line shows its address in place of the site, shortened", () => {
-  const [, user] = groupingPrompt(
-    [
-      { titles: ["Lisbon"], site: "wikipedia.org", address: "en.wikipedia.org/wiki/Lisbon" },
-      { titles: ["Doc"], site: "google.com", address: `docs.google.com/document/d/${"a".repeat(80)}` },
-      { titles: ["Home"], site: "a.com", address: "" },
-    ],
-    [],
-  );
-  expect(user?.content).toBe(
-    `Tabs:\n1. Lisbon (en.wikipedia.org/wiki/Lisbon)\n2. Doc (docs.google.com/document/d/${"a".repeat(52)}…)\n3. Home (a.com)`,
-  );
-});
-
 test("a request takes every short line, up to MAX_ITEMS", () => {
-  const short = Array.from({ length: MAX_ITEMS + 5 }, (_, i) => ({ titles: [`Tab ${i}`], site: "a.com" }));
+  const short = Array.from({ length: MAX_ITEMS + 5 }, (_, i) => ({ title: `Tab ${i}`, address: "a.com" }));
   expect(itemsThatFit(short, [])).toBe(MAX_ITEMS);
 });
 
 test("long lines in a script that takes a token a character make a request take fewer", () => {
   const long = Array.from({ length: MAX_ITEMS }, () => ({
-    titles: ["東".repeat(80)],
-    site: "example.jp",
+    title: "東".repeat(80),
     address: `example.jp/${"記".repeat(70)}`,
   }));
   const fit = itemsThatFit(long, []);
@@ -123,7 +108,7 @@ test.each([
 
 test("a name matching an existing group as the prompt showed it comes back as the group's full title", () => {
   const long = "Research for the kitchen renovation and its budget";
-  const [, user] = groupingPrompt([{ titles: ["Tiles"], site: "a.com" }], [long]);
+  const [, user] = groupingPrompt([{ title: "Tiles", address: "a.com" }], [long]);
   const shown = user?.content.match(/^Existing groups: (.*)$/m)?.[1] ?? "";
   expect(shown).toHaveLength(MAX_NAME_CHARS);
   const reply = JSON.stringify({
