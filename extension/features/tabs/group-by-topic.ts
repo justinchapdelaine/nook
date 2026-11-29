@@ -11,6 +11,7 @@ import type { TabItem, TopicGroup } from "../../core/tasks/group-tabs";
 import { MAX_ITEMS } from "../../core/tasks/group-tabs";
 import type { ExistingGroup, GroupCandidate, PlannedGroup } from "./group-by-site";
 import { colorFor, isMovable, planSiteGroups, siteLabel } from "./group-by-site";
+import { pagePath } from "./urls";
 
 /** An item for the model, with the tabs it stands for. A site group from the rules is one item. */
 export interface TopicItem extends TabItem {
@@ -45,7 +46,8 @@ export function prepareTopics(
     if (placed.has(tab.id)) continue;
     const siteGroup = siteGroupOf.get(tab.id);
     if (!siteGroup) {
-      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url, siteOf), tabIds: [tab.id] });
+      const path = pagePath(tab.url);
+      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url, siteOf), path, tabIds: [tab.id] });
     } else if (!seen.has(siteGroup)) {
       seen.add(siteGroup);
       const titles = siteGroup.tabIds.map((id) => titleOf.get(id) ?? "");

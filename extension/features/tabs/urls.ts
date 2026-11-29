@@ -49,3 +49,33 @@ export function normalizeUrl(url: string): string {
   parsed.search = new URLSearchParams(kept).toString();
   return parsed.href;
 }
+
+/**
+ * The path and query of a web address, decoded so it reads as words and
+ * without tracking parameters, such as `/wiki/Lisbon` or `/search?q=lisbon
+ * hotels`. Empty for a site's home page, a file and an address that does not
+ * parse. Tab grouping shows it to the model next to the title.
+ */
+export function pagePath(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "";
+  }
+  if (!/^https?:$/.test(parsed.protocol)) return "";
+  const decode = (text: string) => {
+    try {
+      return decodeURIComponent(text);
+    } catch {
+      return text;
+    }
+  };
+  // Decoded a segment at a time, so one bad escape leaves only its own segment encoded.
+  const path = parsed.pathname === "/" ? "" : parsed.pathname.split("/").map(decode).join("/");
+  const query = [...parsed.searchParams]
+    .filter(([name]) => !isTrackingParam(name))
+    .map(([name, value]) => (value ? `${name}=${value}` : name))
+    .join("&");
+  return query ? `${path || "/"}?${query}` : path;
+}

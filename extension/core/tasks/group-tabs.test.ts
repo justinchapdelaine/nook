@@ -28,6 +28,19 @@ test("long titles are shortened", () => {
   expect(user?.content).toBe(`Tabs:\n1. ${"x".repeat(79)}… (a.com)`);
 });
 
+test("a single tab's line shows the path of its address after the site, shortened", () => {
+  const [, user] = groupingPrompt(
+    [
+      { titles: ["Lisbon"], site: "wikipedia.org", path: "/wiki/Lisbon" },
+      { titles: ["Doc"], site: "google.com", path: `/document/d/${"a".repeat(80)}` },
+    ],
+    [],
+  );
+  expect(user?.content).toBe(
+    `Tabs:\n1. Lisbon (wikipedia.org/wiki/Lisbon)\n2. Doc (google.com/document/d/${"a".repeat(47)}…)`,
+  );
+});
+
 test("the schema allows only the numbers in the prompt", () => {
   const schema = JSON.parse(groupingSchema(3));
   expect(schema.properties.groups.items.properties.tabs.items.enum).toEqual([1, 2, 3]);
