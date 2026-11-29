@@ -65,8 +65,10 @@ describe("variants", () => {
     // The real prompt, so a change to its wording that a variant relies on fails here.
     const shipped = groupingPrompt([{ title: "Lisbon - Wikipedia", address: "en.wikipedia.org/wiki/Lisbon" }], []);
     expect(applyVariant(VARIANTS[0] as Variant, shipped)).toEqual(shipped);
-    // applyVariant throws when an edit no longer finds its sentence.
+    // Each edit throws when the shipped prompt no longer has its sentence.
     for (const variant of VARIANTS.slice(1)) expect(applyVariant(variant, shipped)[1]).toEqual(shipped[1]);
+    const reworded = [{ role: "system" as const, content: "Group tabs." }, ...shipped.slice(1)];
+    for (const variant of VARIANTS.slice(1)) expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
     const both = applyVariant(VARIANTS.find((v) => v.id === "plainNamesMerge") as Variant, shipped)[0]?.content;
     expect(both).toContain("label a folder");
     expect(both).toContain("last resort");
@@ -131,12 +133,16 @@ describe("name checks", () => {
     { title: "Staples Next-Day Shipping | Staples.ca", url: "https://www.staples.ca/pages/next-day", topic: null },
     { title: "Pixelmoth - Twitch", url: "https://www.twitch.tv/pixelmoth", topic: null },
     { title: "Lisbon - Wikipedia", url: "https://en.wikipedia.org/wiki/Lisbon", topic: null },
+    { title: "pixelmoth | Linktree", url: "https://linktr.ee/pixelmoth", topic: null },
+    { title: "Travel advice", url: "https://travel.gc.ca/destinations/portugal", topic: null },
   ];
 
   it("flags names after a site and names copied from a title", () => {
     expect(namesSite("Twitch streams", tabs)).toBe(true);
     expect(namesSite("Wikipedia Main", tabs)).toBe(true);
     expect(namesSite("Pixelmoth", tabs)).toBe(false);
+    expect(namesSite("Linktree links", tabs)).toBe(true);
+    expect(namesSite("GC advice", tabs)).toBe(false);
     expect(copiesTitle("Staples Next-Day Shipping", tabs)).toBe(true);
     expect(copiesTitle("Next-Day", tabs)).toBe(false);
     expect(copiesTitle("Home office shopping", tabs)).toBe(false);
@@ -186,8 +192,13 @@ describe("scoreVariant", () => {
       return calls === 2 ? reply("not json") : perfect(request);
     });
     expect(result.summary.valid).toBe("8/10");
-    const trip = result.windows.trip as { f1: (number | null)[]; problems: { problem: string }[] };
+    expect(result.summary.f1).toBe(1);
+    expect(result.summary.f1AllRuns).toBeCloseTo(0.8);
+    const trip = result.windows.trip as { f1: unknown[]; groups: unknown[]; problems: { problem: string }[] };
     expect(trip.f1).toEqual([null, null]);
+    expect(trip.groups).toEqual([null, null]);
+    const work = result.windows.work as { groups: unknown[] };
+    expect(work.groups).toEqual([3, 3]);
     expect(trip.problems.map((p) => p.problem)).toEqual(["Error: host gone", "not JSON"]);
   });
 });

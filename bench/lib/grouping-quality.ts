@@ -14,6 +14,7 @@ import { planTopicGroups, prepareTopics } from "../../extension/features/tabs/gr
 import type { TestWindow, WindowTab } from "./fixtures";
 import { WINDOWS } from "./fixtures";
 import type { ChatMessage } from "./protocol";
+import { mean, median } from "./stats";
 
 /** Groups as tab numbers: indexes, from 0, into the window's tabs as the fixture lists them, ascending in each group. */
 export type Partition = number[][];
@@ -48,15 +49,19 @@ export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMes
   if (!edit) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
-  const content = edit(system.content);
-  // Fail loudly if the shipped prompt changed and a variant no longer applies.
-  if (content === system.content) throw new Error("A prompt variant didn't change the shipped prompt");
-  return [{ role: "system", content }, ...rest];
+  return [{ role: "system", content: edit(system.content) }, ...rest];
 }
 
-const plainNames = (system: string) => system.replace(SHIPPED_NAMING, PLAIN_NAMING);
+/** Replaces `from` in `text`, failing loudly when the shipped prompt no longer has it. */
+function replaceIn(text: string, from: string, to: string): string {
+  if (!text.includes(from)) throw new Error(`The shipped grouping prompt no longer says "${from.slice(0, 40)}…"`);
+  return text.replace(from, to);
+}
+
+const plainNames = (system: string) => replaceIn(system, SHIPPED_NAMING, PLAIN_NAMING);
 // After the sentence on existing groups, before the reply shape.
-const mergeMore = (system: string) => system.replace(/(use its name exactly\.)/, `$1${MERGE}`);
+const EXISTING = "use its name exactly.";
+const mergeMore = (system: string) => replaceIn(system, EXISTING, `${EXISTING}${MERGE}`);
 
 /** A prompt under test: the shipped one, or it with `edit` made to the system message. */
 export type Variant = { id: string; about: string; edit?: (system: string) => string };
@@ -149,19 +154,6 @@ export async function groupWindow(
 
 // ---- Scores ----
 
-/** The mean of the finite values; null when there are none. */
-const mean = (values: readonly number[]) => {
-  const finite = values.filter(Number.isFinite);
-  return finite.length ? finite.reduce((a, b) => a + b, 0) / finite.length : null;
-};
-
-const median = (values: readonly number[]) => {
-  const sorted = values.filter(Number.isFinite).toSorted((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  if (!sorted.length) return null;
-  return sorted.length % 2 ? sorted[mid] : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
-};
-
 /** Every pair of tabs that share a group, as "i,j" with i < j. */
 function pairs(partition: Partition): Set<string> {
   const result = new Set<string>();
@@ -205,16 +197,27 @@ export function consistency(partitions: Partition[]): number | null {
 
 const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** The site's name in an address: "staples" for www.staples.ca, "wikipedia" for en.wikipedia.org. */
-function siteName(url: string): string {
-  const labels = new URL(url).hostname.split(".");
-  return labels.at(-2) ?? labels[0] ?? "";
-}
+/**
+ * The words of a host that can name a site: every label but the last, of
+ * four letters or more, so country and government parts such as "gc" and
+ * "qc" are skipped. A rough hint, as is any check without a public suffix list.
+ */
+const siteWords = (url: string) =>
+  new URL(url).hostname
+    .split(".")
+    .slice(0, -1)
+    .filter((label) => label.length >= 4 && label !== "www");
 
-/** Whether a group name names one of its tabs' sites, such as "Twitch streams" or "Wikipedia Main". */
+/**
+ * Whether a group name names one of its tabs' sites, such as "Twitch streams",
+ * "Wikipedia Main" or "Linktree" (linktr.ee): a word that is a site word, or
+ * starts with one of five letters or more.
+ */
 export function namesSite(name: string, tabs: readonly WindowTab[]): boolean {
-  const sites = new Set(tabs.map((tab) => siteName(tab.url)));
-  return words(name).some((word) => sites.has(word));
+  const sites = new Set(tabs.flatMap((tab) => siteWords(tab.url)));
+  return words(name).some(
+    (word) => sites.has(word) || [...sites].some((site) => site.length >= 5 && word.startsWith(site)),
+  );
 }
 
 /** Whether a name of three or more words is copied from one of its tabs' titles, such as "Staples Next-Day Shipping". */
@@ -256,6 +259,8 @@ export async function scoreVariant(
   const agreements: number[] = [];
   const replies: RunResult[] = [];
   let keyGroups = 0;
+  // A variant that no longer fits the shipped prompt stops the run here, not one reply at a time.
+  applyVariant(variant, groupingPrompt([], []));
   for (const window of WINDOWS) {
     const key = keyPartition(window);
     const results: RunResult[] = [];
@@ -291,9 +296,10 @@ export async function scoreVariant(
     keyGroups += key.length * windowChecked.length;
     const groups = results.flatMap((result) => (result.groups ? [result.groups] : []));
     perWindow[window.id] = {
+      // One entry per run, null for a run that didn't check out.
       f1: scored.map((score) => score?.f1 ?? null),
+      groups: results.map((result) => result.groups?.length ?? null),
       consistency: agreement,
-      groups: groups.map((g) => g.length),
       keyGroups: key.length,
       names: [...new Set(groups.flat().map((group) => group.name))],
       firstChecked: groups[0]?.map(describe) ?? null,
@@ -308,6 +314,8 @@ export async function scoreVariant(
     about: variant.about,
     summary: {
       f1: mean(checked.map((score) => score.f1)),
+      // The same with each run that didn't check out as 0, so failing on hard windows doesn't raise the score.
+      f1AllRuns: checked.reduce((sum, score) => sum + score.f1, 0) / (runs * WINDOWS.length),
       precision: mean(checked.map((score) => score.precision)),
       recall: mean(checked.map((score) => score.recall)),
       consistency: mean(agreements),

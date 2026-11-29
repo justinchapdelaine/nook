@@ -16,6 +16,8 @@ export async function runGroupingQuality(ctx: RunContext) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
     if (!model) continue;
     const client = ctx.offscreen;
+    // Kept outside withModel, so a failure later (even unloading) keeps the variants already scored.
+    const variants: Record<string, unknown> = {};
     // One model failing (for example running out of GPU memory) shouldn't lose the others' results.
     try {
       const run = await withModel(
@@ -23,7 +25,6 @@ export async function runGroupingQuality(ctx: RunContext) {
         client,
         model,
         async () => {
-          const variants: Record<string, unknown> = {};
           for (const variant of VARIANTS) {
             const scored = await scoreVariant(
               variant,
@@ -36,15 +37,14 @@ export async function runGroupingQuality(ctx: RunContext) {
             ctx.log(`${model.label} ${variant.id}: pair F1 ${f1?.toFixed(2) ?? "n/a"}, ${valid} replies checked out.`);
             variants[variant.id] = scored;
           }
-          return variants;
         },
         // The window Nook loads every model with.
         shared.contextWindow,
       );
-      results[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, variants: run.result };
+      results[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, variants };
     } catch (error) {
       ctx.log(`${model.label} failed: ${error}`);
-      results[model.id] = { error: String(error) };
+      results[model.id] = { error: String(error), variants };
     }
   }
   return {

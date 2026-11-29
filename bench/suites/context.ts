@@ -50,18 +50,7 @@ export function request(
   return { type: "generate", request: { messages, maxTokens, temperature: 0, enableThinking: false, ...extra } };
 }
 
-export function median(values: number[]): number | null {
-  const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
-  if (sorted.length === 0) return null;
-  const mid = Math.floor(sorted.length / 2);
-  const upper = sorted[mid] ?? 0;
-  return sorted.length % 2 ? upper : ((sorted[mid - 1] ?? upper) + upper) / 2;
-}
-
-export function mean(values: number[]): number | null {
-  const finite = values.filter((v) => Number.isFinite(v));
-  return finite.length ? finite.reduce((a, b) => a + b, 0) / finite.length : null;
-}
+export { mean, median } from "../lib/stats";
 
 export const clip = (text: string, length = 300) => (text.length > length ? `${text.slice(0, length)}…` : text);
 
