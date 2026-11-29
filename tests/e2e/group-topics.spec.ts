@@ -108,3 +108,14 @@ test("without a downloaded model, tabs are grouped by site", async ({ context })
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
   expect(await groupsOf(page)).toEqual({ "example.com": ["http://a.example.com/", "http://b.example.com/"] });
 });
+
+test("when the model puts every tab in a group of its own, tabs are grouped by site", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await downloadModel(page);
+  await openTabs(page, [
+    ["http://a.example.com/", "Alpha"],
+    ["http://b.example.com/", "Beta"],
+  ]);
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
+  expect(await groupsOf(page)).toEqual({ "example.com": ["http://a.example.com/", "http://b.example.com/"] });
+});

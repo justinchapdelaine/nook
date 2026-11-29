@@ -81,7 +81,7 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
     const reason = error instanceof TaskError ? error.reason : undefined;
     if (reason === "cancelled") return;
     if (reason === "not-downloaded") {
-      bubble.setStatus("Nook needs to download its translation model first. Opening settings…");
+      bubble.setStatus("Nook needs to download its language model first. Opening settings…");
       await chrome.runtime.sendMessage({ type: "setup:open" } satisfies OpenSetupMessage);
       return;
     }

@@ -56,9 +56,10 @@ test("long lines in a script that takes a token a character make a request take 
   expect(tokens + maxTokensForGrouping(fit)).toBeLessThanOrEqual(CONTEXT_WINDOW);
 });
 
-test("estimateTokens counts three ASCII characters or one other character as a token", () => {
-  expect(estimateTokens("abcdef")).toBe(2);
+test("estimateTokens counts two ASCII characters, one other character or half an emoji as a token", () => {
+  expect(estimateTokens("abcdef")).toBe(3);
   expect(estimateTokens("東京")).toBe(2);
+  expect(estimateTokens("🙂")).toBe(2);
 });
 
 test("the schema allows only the numbers in the prompt", () => {
@@ -132,4 +133,11 @@ test("a tab in two groups stays in the first, and a group left empty by that is 
     { name: "A", items: [0, 1] },
     { name: "B", items: [2] },
   ]);
+});
+
+test("two existing groups that look the same once shortened both mean the first", () => {
+  const first = `${"x".repeat(45)} budget`;
+  const second = `${"x".repeat(45)} tiles`;
+  const reply = JSON.stringify({ groups: [{ name: `${"x".repeat(39)}…`, tabs: [1] }] });
+  expect(parseGrouping(reply, 1, [first, second])).toEqual([{ name: first, items: [0] }]);
 });

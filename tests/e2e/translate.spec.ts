@@ -39,7 +39,7 @@ test("translating before the model is downloaded opens the download step", async
   const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
   await translateOn(page, serviceWorker, "/french");
   await opened;
-  await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download its translation model");
+  await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download its language model");
 });
 
 test("a selection's translation streams into a bubble under it", async ({ page, extensionId, serviceWorker }) => {

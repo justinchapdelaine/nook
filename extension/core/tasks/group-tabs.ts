@@ -64,17 +64,20 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
 
 /**
  * A cautious guess at a text's token count, with no tokenizer to hand: a
- * token for every three ASCII characters and one for every other character,
- * since accented, Cyrillic and CJK text often take a token a character.
+ * token for every two ASCII characters (English runs nearer four, but ids in
+ * addresses split finely), one for each other character in the Basic
+ * Multilingual Plane (accented, Cyrillic and CJK text often take one each),
+ * and two for anything past it, such as emoji.
  */
 export function estimateTokens(text: string): number {
   let ascii = 0;
   let other = 0;
   for (const char of text) {
-    if ((char.codePointAt(0) ?? 0) < 128) ascii++;
-    else other++;
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 128) ascii++;
+    else other += code > 0xffff ? 2 : 1;
   }
-  return Math.ceil(ascii / 3) + other;
+  return Math.ceil(ascii / 2) + other;
 }
 
 /** Room left in the window for the chat template and the guess being low. */
@@ -149,7 +152,8 @@ export function parseGrouping(
   existing: readonly string[] = [],
 ): TopicGroup[] | { problem: string } {
   const key = (name: string) => shortName(name).toLowerCase();
-  const titles = new Map(existing.map((title) => [key(title), title]));
+  // Two titles that look the same once shortened both map to the first.
+  const titles = new Map(existing.toReversed().map((title) => [key(title), title]));
   let parsed: unknown;
   try {
     parsed = JSON.parse(reply);

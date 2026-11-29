@@ -31,8 +31,9 @@ export async function groupTabs(windowId: number, onAsking: () => void): Promise
   const prepared = prepareTopics(window.tabs, window.groups);
   if (worthAsking(prepared)) {
     const topics = await askForTopics(prepared, onAsking);
-    if (topics)
-      return { count: await applyPlan(windowId, planTopicGroups(prepared, topics, window.groups)), by: "topic" };
+    const plan = topics ? planTopicGroups(prepared, topics, window.groups) : [];
+    // A plan that moves nothing (every tab alone or left out) falls back to sites too, so a press always groups what it can.
+    if (plan.length > 0) return { count: await applyPlan(windowId, plan), by: "topic" };
     // Asking can take a while; group by site from the window as it is now, tabs and groups made meanwhile included.
     window = await readWindow(windowId);
   }
