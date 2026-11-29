@@ -11,6 +11,7 @@ import {
   keyPartition,
   namesSite,
   pairScore,
+  parsePerTab,
   scoreVariant,
   tabOrder,
   VARIANTS,
@@ -68,7 +69,8 @@ describe("variants", () => {
     // Each edit throws when the shipped prompt no longer has its sentence.
     for (const variant of VARIANTS.slice(1)) expect(applyVariant(variant, shipped)[1]).toEqual(shipped[1]);
     const reworded = [{ role: "system" as const, content: "Group tabs." }, ...shipped.slice(1)];
-    for (const variant of VARIANTS.slice(1)) expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
+    for (const variant of VARIANTS.filter((v) => v.edit))
+      expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
     const both = applyVariant(VARIANTS.find((v) => v.id === "plainNamesMerge") as Variant, shipped)[0]?.content;
     expect(both).toContain("label a folder");
     expect(both).toContain("last resort");
@@ -200,5 +202,33 @@ describe("scoreVariant", () => {
     const work = result.windows.work as { groups: unknown[] };
     expect(work.groups).toEqual([3, 3]);
     expect(trip.problems.map((p) => p.problem)).toEqual(["Error: host gone", "not JSON"]);
+  });
+});
+
+describe("the per-tab format", () => {
+  it("groups tabs with the same topic and leaves Other tabs out", () => {
+    const reply = JSON.stringify({ topics: ["Lisbon trip", "Other", "lisbon trip ", "Shoes", "Shoes"] });
+    expect(parsePerTab(reply, "stop", 5)).toEqual([
+      { name: "Lisbon trip", items: [0, 2] },
+      { name: "Shoes", items: [3, 4] },
+    ]);
+    expect(parsePerTab('{"topics":["A"]}', "stop", 2)).toEqual({ problem: "not one topic per tab" });
+    expect(parsePerTab('{"topics":[', "length", 2)).toEqual({ problem: "cut off at the length limit" });
+  });
+
+  it("asks for exactly one topic per tab and scores a model that knows the key as perfect", async () => {
+    const perTab = VARIANTS.find((v) => v.id === "perTab") as Variant;
+    const result = await scoreVariant(perTab, 2, async (request) => {
+      expect(request.messages[0]?.content).toContain('{"topics":');
+      const schema = JSON.parse(request.jsonSchema).properties.topics;
+      expect(schema.minItems).toBe(schema.maxItems);
+      const window = windowFor(request);
+      const lines = (request.messages.at(-1)?.content ?? "").split("\n").filter((line) => /^\d+\. /.test(line));
+      const topics = lines.map(
+        (line) => window.tabs.find((t) => line.includes(t.title.slice(0, 40)))?.topic ?? "Other",
+      );
+      return reply(JSON.stringify({ topics }));
+    });
+    expect(result.summary).toMatchObject({ f1: 1, consistency: 1, valid: "10/10" });
   });
 });

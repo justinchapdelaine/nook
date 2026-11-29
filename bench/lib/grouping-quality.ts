@@ -2,11 +2,14 @@
 // variants under test, and how a reply is scored against the key. It runs
 // the shipped grouping code (prompt, schema, reply check and plan) so the
 // scores describe what Nook does; only the system prompt changes between
-// variants. Pure, so the unit tests run it in Node.
+// variants, apart from one that tries another reply format (one topic per
+// tab). Pure, so the unit tests run it in Node.
+import type { TopicGroup } from "../../extension/core/tasks/group-tabs";
 import {
   checkReply,
   groupingPrompt,
   groupingSchema,
+  MAX_NAME_CHARS,
   maxTokensForGrouping,
 } from "../../extension/core/tasks/group-tabs";
 import { NO_GROUP } from "../../extension/features/tabs/group-by-site";
@@ -43,13 +46,16 @@ const MERGE =
   " Before you reply, look over your groups: when two are about the same subject, person, show or activity, make them one, " +
   "even when their sites differ. A group of one tab is a last resort.";
 
-/** The prompt with a variant's edit made to its system message. */
+/** The prompt with a variant's system message: the shipped one edited, or the per-tab one. */
 export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMessage[] {
-  const { edit } = variant;
-  if (!edit) return messages;
+  const { edit, perTab } = variant;
+  if (!edit && !perTab) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
-  return [{ role: "system", content: edit(system.content) }, ...rest];
+  return [
+    { role: "system", content: perTab ? PER_TAB_SYSTEM : (edit as (s: string) => string)(system.content) },
+    ...rest,
+  ];
 }
 
 /** Replaces `from` in `text`, failing loudly when the shipped prompt no longer has it. */
@@ -63,14 +69,85 @@ const plainNames = (system: string) => replaceIn(system, SHIPPED_NAMING, PLAIN_N
 const EXISTING = "use its name exactly.";
 const mergeMore = (system: string) => replaceIn(system, EXISTING, `${EXISTING}${MERGE}`);
 
-/** A prompt under test: the shipped one, or it with `edit` made to the system message. */
-export type Variant = { id: string; about: string; edit?: (system: string) => string };
+/**
+ * A prompt under test: the shipped one, or it with `edit` made to the system
+ * message. A `perTab` variant asks for another reply instead: one topic per
+ * tab, which code then groups (see perTabSystem).
+ */
+export type Variant = { id: string; about: string; edit?: (system: string) => string; perTab?: true };
+
+// ---- One topic per tab ----
+
+/** The topic a per-tab reply gives a tab that fits nothing else; such a tab stays in no group. */
+const OTHER = "Other";
+
+/** The system message of the per-tab format; the tab lines are the shipped prompt's. */
+const PER_TAB_SYSTEM =
+  "You sort browser tabs by topic, such as a trip, a project, shopping, news or a subject. " +
+  "Each numbered line is one tab: its title, then its address in brackets. " +
+  "For every tab, in order, write the topic it belongs to in one to three plain words, such as Paris trip, Kitchen remodel or Learning Japanese. " +
+  "Tabs about the same thing get exactly the same topic, even when their sites differ, so use as few topics as make sense. " +
+  "Never name a topic after a website, store or brand. " +
+  `A tab that fits with no other tab gets the topic ${OTHER}. ` +
+  'Reply with JSON only, in this shape: {"topics":["Topic of tab 1","Topic of tab 2"]}';
+
+/** Exactly one topic per tab, so no tab is left out or repeated. */
+export function perTabSchema(count: number): string {
+  return JSON.stringify({
+    type: "object",
+    properties: {
+      topics: {
+        type: "array",
+        minItems: count,
+        maxItems: count,
+        items: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
+      },
+    },
+    required: ["topics"],
+    additionalProperties: false,
+  });
+}
+
+/** Room for every topic at its longest, plus the JSON around them. */
+const perTabMaxTokens = (count: number) => 32 + count * 16;
+
+/**
+ * Turns a per-tab reply into groups as parseGrouping returns them: tabs with
+ * the same topic (ignoring case) form one group, named as the topic first
+ * appears; "Other" tabs are in none.
+ */
+export function parsePerTab(
+  reply: string,
+  finishReason: string | null,
+  count: number,
+): TopicGroup[] | { problem: string } {
+  if (finishReason === "length") return { problem: "cut off at the length limit" };
+  let topics: unknown;
+  try {
+    topics = (JSON.parse(reply) as { topics?: unknown } | null)?.topics;
+  } catch {
+    return { problem: "not JSON" };
+  }
+  if (!Array.isArray(topics) || topics.length !== count || !topics.every((t) => typeof t === "string" && t.trim()))
+    return { problem: "not one topic per tab" };
+  const groups = new Map<string, TopicGroup>();
+  for (const [i, topic] of (topics as string[]).entries()) {
+    const name = topic.replace(/\s+/g, " ").trim();
+    const key = name.toLowerCase();
+    if (key === OTHER.toLowerCase()) continue;
+    const group = groups.get(key) ?? { name, items: [] };
+    group.items.push(i);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
 
 export const VARIANTS: Variant[] = [
   { id: "shipped", about: "the prompt Nook ships" },
   { id: "plainNames", about: "folder-style names; never a page title or a site", edit: plainNames },
   { id: "merge", about: "asks to merge groups about the same subject, person, show or activity", edit: mergeMore },
   { id: "plainNamesMerge", about: "both changes", edit: (system) => mergeMore(plainNames(system)) },
+  { id: "perTab", about: "one topic per tab, grouped in code; tabs on their own get Other", perTab: true },
 ];
 
 // ---- One run ----
@@ -139,11 +216,13 @@ export async function groupWindow(
   const count = prepared.items.length;
   const reply = await generate({
     messages: applyVariant(variant, groupingPrompt(prepared.items, [])),
-    jsonSchema: groupingSchema(count),
-    maxTokens: maxTokensForGrouping(count),
+    jsonSchema: variant.perTab ? perTabSchema(count) : groupingSchema(count),
+    maxTokens: variant.perTab ? perTabMaxTokens(count) : maxTokensForGrouping(count),
   });
   const base = { reply: reply.text, ms: reply.totalMs, tokens: reply.completionTokens };
-  const parsed = checkReply(reply.text, reply.finishReason, count);
+  const parsed = variant.perTab
+    ? parsePerTab(reply.text, reply.finishReason, count)
+    : checkReply(reply.text, reply.finishReason, count);
   if (!Array.isArray(parsed)) return { ...base, groups: null, problem: parsed.problem };
   const groups = planTopicGroups(prepared, parsed, []).map((group) => ({
     name: group.title,
