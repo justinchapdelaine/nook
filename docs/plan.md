@@ -141,7 +141,7 @@ English into Japanese and Chinese scores about 31 chrF, partly because chrF coun
 
 ### Whether to offer 0.8B
 
-0.8B is weaker in every pair (mean chrF 32.6 against 40.9 out of English) and no faster per screen, because it writes longer output. Its only case is a machine with too little GPU memory for 2B, and the rough readings did not show a clear memory saving. Options: don't ship it, or ship it as a light option with a quality warning. Shipping it only for tab grouping is ruled out: in E8 it put nearly every tab of a window in one group ([bench-results.md](bench-results.md#tab-grouping-quality-e8)).
+0.8B is weaker in every pair (mean chrF 32.6 against 40.9 out of English) and no faster per screen, because it writes longer output. Its only case is a machine with too little GPU memory for 2B, and the rough readings did not show a clear memory saving. Options: don't ship it, or ship it as a light option with a quality warning. Shipping it only for tab grouping is ruled out: in E8 it put nearly every tab of a window in one group ([bench-results.md](bench-results.md#tab-grouping-quality-e8)). Open follow-up: the light option still groups tabs with 0.8B when chosen; options are a grouping warning in its settings note, or grouping by site rules when 0.8B is the model.
 
 **Decided in phase 2:** ship it as the light option, with a note on the settings page that it translates noticeably worse. CLAUDE.md stays as it is. Dropping it later is a change to `models/models.json` and makes the package about 14 MB smaller.
 
