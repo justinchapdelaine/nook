@@ -35,7 +35,7 @@ test("site rules come first: a site's tabs are one item, and tabs joining a grou
     { titles: ["PR #1", "Gist"], site: "github.com", tabIds: [2, 3] },
     { titles: ["Lisbon in 3 days"], site: "lonelyplanet.com", tabIds: [4] },
   ]);
-  expect(prepared.items[2]?.path).toBe("/lisbon");
+  expect(prepared.items[2]?.address).toBe("lonelyplanet.com/lisbon");
   expect(prepared.existing).toEqual(["example.com", "Travel"]);
   expect(worthAsking(prepared)).toBe(true);
 });

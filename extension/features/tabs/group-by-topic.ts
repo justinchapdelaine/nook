@@ -8,10 +8,10 @@
 // 2. The model puts items into named groups (groupByTopic in core/tasks/group-tabs.ts).
 // 3. planTopicGroups() turns that answer into groups to make or add to.
 import type { TabItem, TopicGroup } from "../../core/tasks/group-tabs";
-import { MAX_ITEMS } from "../../core/tasks/group-tabs";
+import { itemsThatFit } from "../../core/tasks/group-tabs";
 import type { ExistingGroup, GroupCandidate, PlannedGroup } from "./group-by-site";
 import { colorFor, isMovable, planSiteGroups, siteLabel } from "./group-by-site";
-import { pagePath } from "./urls";
+import { pageAddress } from "./urls";
 
 /** An item for the model, with the tabs it stands for. A site group from the rules is one item. */
 export interface TopicItem extends TabItem {
@@ -21,9 +21,9 @@ export interface TopicItem extends TabItem {
 }
 
 export interface PreparedTopics {
-  /** What the rules decide alone: tabs joining existing site groups, and site groups past MAX_ITEMS. */
+  /** What the rules decide alone: tabs joining existing site groups, and site groups past what fits one request. */
   ruled: PlannedGroup[];
-  /** What the model is asked to place, at most MAX_ITEMS, in window order. */
+  /** What the model is asked to place, as many as fit one request, in window order. */
   items: TopicItem[];
   /** Titles of the window's named groups, which the model may add to. */
   existing: string[];
@@ -46,17 +46,17 @@ export function prepareTopics(
     if (placed.has(tab.id)) continue;
     const siteGroup = siteGroupOf.get(tab.id);
     if (!siteGroup) {
-      const path = pagePath(tab.url);
-      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url, siteOf), path, tabIds: [tab.id] });
+      const address = pageAddress(tab.url);
+      items.push({ titles: [tab.title ?? ""], site: siteLabel(tab.url, siteOf), address, tabIds: [tab.id] });
     } else if (!seen.has(siteGroup)) {
       seen.add(siteGroup);
       const titles = siteGroup.tabIds.map((id) => titleOf.get(id) ?? "");
       items.push({ titles, site: siteGroup.title, tabIds: siteGroup.tabIds, siteGroup });
     }
   }
-  // Past the limit, the rules decide: a site group is still made, and single tabs stay where they are.
-  for (const item of items.splice(MAX_ITEMS)) if (item.siteGroup) ruled.push(item.siteGroup);
   const existing = groups.flatMap((group) => (group.title?.trim() ? [group.title.trim()] : []));
+  // Past what one request holds, the rules decide: a site group is still made, and single tabs stay where they are.
+  for (const item of items.splice(itemsThatFit(items, existing))) if (item.siteGroup) ruled.push(item.siteGroup);
   return { ruled, items, existing };
 }
 

@@ -51,12 +51,19 @@ export function normalizeUrl(url: string): string {
 }
 
 /**
- * The path and query of a web address, decoded so it reads as words and
- * without tracking parameters, such as `/wiki/Lisbon` or `/search?q=lisbon
- * hotels`. Empty for a site's home page, a file and an address that does not
- * parse. Tab grouping shows it to the model next to the title.
+ * Query parameters that say what a page shows, such as a search's words.
+ * Others can hold ids, tokens or one-time codes, so they are left out.
  */
-export function pagePath(url: string): string {
+const CONTENT_PARAMS = new Set(["q", "query", "search", "search_query", "keyword", "keywords", "term"]);
+
+/**
+ * A web address as words, for tab grouping to show the model next to the
+ * title: the host without `www.`, the path, decoded, and only the query
+ * parameters in CONTENT_PARAMS, such as `en.wikipedia.org/wiki/Lisbon` or
+ * `google.com/search?q=lisbon hotels`. Empty for a file and an address that
+ * does not parse.
+ */
+export function pageAddress(url: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -71,11 +78,12 @@ export function pagePath(url: string): string {
       return text;
     }
   };
+  const host = parsed.hostname.replace(/^www\./, "");
   // Decoded a segment at a time, so one bad escape leaves only its own segment encoded.
   const path = parsed.pathname === "/" ? "" : parsed.pathname.split("/").map(decode).join("/");
   const query = [...parsed.searchParams]
-    .filter(([name]) => !isTrackingParam(name))
-    .map(([name, value]) => (value ? `${name}=${value}` : name))
+    .filter(([name, value]) => value && CONTENT_PARAMS.has(name.toLowerCase()))
+    .map(([name, value]) => `${name}=${value}`)
     .join("&");
-  return query ? `${path || "/"}?${query}` : path;
+  return `${host}${query ? `${path || "/"}?${query}` : path}`;
 }

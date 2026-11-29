@@ -1,6 +1,7 @@
 // groupByTopic(): asks the model to sort tabs into named groups by topic, with
 // the reply held to a JSON schema, and checks the answer. Features call this
 // and never see the model, the prompt or the host.
+import { CONTEXT_WINDOW } from "../models";
 import type { ChatMessage } from "../runtime/protocol";
 import { hostClient, TaskError, toTaskError } from "./host";
 
@@ -10,8 +11,8 @@ export interface TabItem {
   titles: string[];
   /** Where the tabs are, such as "github.com". */
   site: string;
-  /** For a single tab, the path and query of its address, such as "/wiki/Lisbon". Shown after the site. */
-  path?: string;
+  /** For a single tab, its address as words, such as "en.wikipedia.org/wiki/Lisbon". Shown in place of the site. */
+  address?: string;
 }
 
 /** A group the model made: its name and the indexes (from 0) of the items in it. */
@@ -20,14 +21,10 @@ export interface TopicGroup {
   items: number[];
 }
 
-/**
- * Most items one request takes. At about 25 tokens a line, the prompt and
- * the longest reply stay far inside the 8K context window.
- */
+/** Most items one request takes; fewer go when long lines would not fit the context window (see itemsThatFit). */
 export const MAX_ITEMS = 100;
 const MAX_TITLE_CHARS = 80;
-/** Addresses often end in long ids that say nothing about the topic, so the path is cut shorter than a title. */
-const MAX_PATH_CHARS = 60;
+const MAX_ADDRESS_CHARS = 80;
 /** Titles shown for a site's tabs that stay together; the rest are counted. */
 const TITLES_PER_SITE = 3;
 export const MAX_NAME_CHARS = 40;
@@ -44,7 +41,7 @@ const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);
 // The end-to-end tests' fake engine (tests/e2e/fake-engine.ts) reads these lines, so keep the two in step.
 function itemLine(item: TabItem, n: number): string {
   const titles = item.titles.map((title) => oneLine(title, MAX_TITLE_CHARS) || "Untitled");
-  if (titles.length === 1) return `${n}. ${titles[0]} (${item.site}${oneLine(item.path ?? "", MAX_PATH_CHARS)})`;
+  if (titles.length === 1) return `${n}. ${titles[0]} (${oneLine(item.address || item.site, MAX_ADDRESS_CHARS)})`;
   const shown = titles.slice(0, TITLES_PER_SITE).join("; ");
   const more = titles.length > TITLES_PER_SITE ? "; …" : "";
   // Titles first, so the model reads what the tabs are about before where they are.
@@ -71,6 +68,41 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
       content: `${names.length > 0 ? `Existing groups: ${names.join(", ")}\n\n` : ""}Tabs:\n${lines.join("\n")}`,
     },
   ];
+}
+
+/**
+ * A cautious guess at a text's token count, with no tokenizer to hand: a
+ * token for every three ASCII characters and one for every other character,
+ * since accented, Cyrillic and CJK text often take a token a character.
+ */
+export function estimateTokens(text: string): number {
+  let ascii = 0;
+  let other = 0;
+  for (const char of text) {
+    if ((char.codePointAt(0) ?? 0) < 128) ascii++;
+    else other++;
+  }
+  return Math.ceil(ascii / 3) + other;
+}
+
+/** Room left in the window for the chat template and the guess being low. */
+const CONTEXT_MARGIN = 512;
+
+/**
+ * How many of `items`, from the first, one request can take, at most
+ * MAX_ITEMS: the prompt and the longest reply for that many must fit the
+ * context window. Short lines all fit; long titles and addresses, above all
+ * in scripts that take a token a character, can make it fewer.
+ */
+export function itemsThatFit(items: readonly TabItem[], existing: readonly string[]): number {
+  let used = groupingPrompt([], existing).reduce((sum, message) => sum + estimateTokens(message.content), 0);
+  const limit = CONTEXT_WINDOW - CONTEXT_MARGIN;
+  const count = Math.min(items.length, MAX_ITEMS);
+  for (let n = 1; n <= count; n++) {
+    used += estimateTokens(itemLine(items[n - 1] as TabItem, n)) + 1;
+    if (used + maxTokensForGrouping(n) > limit) return n - 1;
+  }
+  return count;
 }
 
 /**
@@ -105,8 +137,8 @@ export function groupingSchema(count: number): string {
 /**
  * Enough tokens for every item in a group of its own, which is the longest
  * sensible reply, even when the model spreads the JSON over indented lines
- * (the grammar allows whitespace between elements). With the largest prompt,
- * this still fits the 8K window.
+ * (the grammar allows whitespace between elements). itemsThatFit keeps the
+ * prompt small enough to leave this much room.
  */
 export const maxTokensForGrouping = (count: number) => Math.min(3072, 64 + count * 32);
 
@@ -157,7 +189,7 @@ export interface GroupByTopicOptions {
 }
 
 /**
- * Groups `items` (at most MAX_ITEMS) by topic. `existing` names the groups
+ * Groups `items` (no more than itemsThatFit allows) by topic. `existing` names the groups
  * already in the window, which the model may add to. A reply that doesn't
  * check out is asked for once more, with some randomness so it can differ;
  * a second failure throws TaskError, as does any host failure.
@@ -167,7 +199,7 @@ export async function groupByTopic(
   existing: readonly string[],
   options: GroupByTopicOptions,
 ): Promise<TopicGroup[]> {
-  if (items.length > MAX_ITEMS) throw new TaskError(`Can't group more than ${MAX_ITEMS} items at once`);
+  if (itemsThatFit(items, existing) < items.length) throw new TaskError("Too many tabs to group in one request");
   const messages = groupingPrompt(items, existing);
   const jsonSchema = groupingSchema(items.length);
   let problem = "";

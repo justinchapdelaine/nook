@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { groupingPrompt, groupingSchema, MAX_NAME_CHARS, maxTokensForGrouping, parseGrouping } from "./group-tabs";
+import { CONTEXT_WINDOW } from "../models";
+import {
+  estimateTokens,
+  groupingPrompt,
+  groupingSchema,
+  itemsThatFit,
+  MAX_ITEMS,
+  MAX_NAME_CHARS,
+  maxTokensForGrouping,
+  parseGrouping,
+} from "./group-tabs";
 
 test("the prompt numbers each tab, shows a site's tabs on one line, and names existing groups", () => {
   const [system, user] = groupingPrompt(
@@ -28,17 +38,42 @@ test("long titles are shortened", () => {
   expect(user?.content).toBe(`Tabs:\n1. ${"x".repeat(79)}… (a.com)`);
 });
 
-test("a single tab's line shows the path of its address after the site, shortened", () => {
+test("a single tab's line shows its address in place of the site, shortened", () => {
   const [, user] = groupingPrompt(
     [
-      { titles: ["Lisbon"], site: "wikipedia.org", path: "/wiki/Lisbon" },
-      { titles: ["Doc"], site: "google.com", path: `/document/d/${"a".repeat(80)}` },
+      { titles: ["Lisbon"], site: "wikipedia.org", address: "en.wikipedia.org/wiki/Lisbon" },
+      { titles: ["Doc"], site: "google.com", address: `docs.google.com/document/d/${"a".repeat(80)}` },
+      { titles: ["Home"], site: "a.com", address: "" },
     ],
     [],
   );
   expect(user?.content).toBe(
-    `Tabs:\n1. Lisbon (wikipedia.org/wiki/Lisbon)\n2. Doc (google.com/document/d/${"a".repeat(47)}…)`,
+    `Tabs:\n1. Lisbon (en.wikipedia.org/wiki/Lisbon)\n2. Doc (docs.google.com/document/d/${"a".repeat(52)}…)\n3. Home (a.com)`,
   );
+});
+
+test("a request takes every short line, up to MAX_ITEMS", () => {
+  const short = Array.from({ length: MAX_ITEMS + 5 }, (_, i) => ({ titles: [`Tab ${i}`], site: "a.com" }));
+  expect(itemsThatFit(short, [])).toBe(MAX_ITEMS);
+});
+
+test("long lines in a script that takes a token a character make a request take fewer", () => {
+  const long = Array.from({ length: MAX_ITEMS }, () => ({
+    titles: ["東".repeat(80)],
+    site: "example.jp",
+    address: `example.jp/${"記".repeat(70)}`,
+  }));
+  const fit = itemsThatFit(long, []);
+  expect(fit).toBeGreaterThan(10);
+  expect(fit).toBeLessThan(MAX_ITEMS);
+  const prompt = groupingPrompt(long.slice(0, fit), []);
+  const tokens = prompt.reduce((sum, message) => sum + estimateTokens(message.content), 0);
+  expect(tokens + maxTokensForGrouping(fit)).toBeLessThanOrEqual(CONTEXT_WINDOW);
+});
+
+test("estimateTokens counts three ASCII characters or one other character as a token", () => {
+  expect(estimateTokens("abcdef")).toBe(2);
+  expect(estimateTokens("東京")).toBe(2);
 });
 
 test("the schema allows only the numbers in the prompt", () => {
