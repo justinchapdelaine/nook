@@ -69,7 +69,11 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
   ];
 }
 
-/** The reply's JSON schema: groups with a name and line numbers from 1 to `count`. */
+/**
+ * The reply's JSON schema: groups with a name and line numbers from 1 to
+ * `count`. The caps on groups and numbers stop a small model that starts
+ * repeating groups from running on until the token limit cuts the reply off.
+ */
 export function groupingSchema(count: number): string {
   const numbers = Array.from({ length: count }, (_, i) => i + 1);
   return JSON.stringify({
@@ -77,11 +81,12 @@ export function groupingSchema(count: number): string {
     properties: {
       groups: {
         type: "array",
+        maxItems: count,
         items: {
           type: "object",
           properties: {
             name: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
-            tabs: { type: "array", items: { type: "integer", enum: numbers } },
+            tabs: { type: "array", maxItems: count, items: { type: "integer", enum: numbers } },
           },
           required: ["name", "tabs"],
           additionalProperties: false,
@@ -103,8 +108,10 @@ export const maxTokensForGrouping = (count: number) => Math.min(3072, 64 + count
 
 /**
  * Checks a reply and turns it into groups, or returns why it doesn't check
- * out. Every name must be non-empty and every number known and used at most
- * once. A number the reply leaves out is fine: that item stays where it was.
+ * out. Every name must be non-empty and every number known. A number the
+ * reply leaves out is fine: that item stays where it was. A number in two
+ * groups stays in the first; small models often repeat one, and throwing the
+ * whole answer away for it lost good groupings.
  * A name that matches an existing group as the prompt showed it (ignoring
  * case) comes back as that group's full title.
  */
@@ -132,7 +139,7 @@ export function parseGrouping(
     const items: number[] = [];
     for (const n of group.tabs) {
       if (!Number.isInteger(n) || n < 1 || n > count) return { problem: `unknown tab ${String(n)}` };
-      if (used.has(n)) return { problem: `tab ${n} in two groups` };
+      if (used.has(n)) continue;
       used.add(n);
       items.push(n - 1);
     }

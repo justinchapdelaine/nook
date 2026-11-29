@@ -151,10 +151,12 @@ async function downloadModel(family: string): Promise<void> {
       client.request(
         { type: "download", family },
         {
-          onProgress: (text, fraction) => {
+          // Only the percentage is shown: a tooltip or status that changes with every update
+          // redraws while hovered and is read out again and again by screen readers.
+          onProgress: (_text, fraction) => {
             progress.value = fraction;
-            modelStatus.textContent = `Downloading: ${Math.round(fraction * 100)}%. It keeps going if you close this page.`;
-            progress.title = text;
+            const status = `Downloading: ${Math.round(fraction * 100)}%. It keeps going if you close this page.`;
+            if (modelStatus.textContent !== status) modelStatus.textContent = status;
           },
         },
       ).result,

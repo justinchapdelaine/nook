@@ -12,7 +12,7 @@
 // group named after the first word of its (first) title, such as "Recipe".
 // Tab titles containing these words change the reply:
 //   "badjson"  the reply is never valid JSON
-//   "flaky"    the first try (temperature 0) puts a tab in two groups; the retry is valid
+//   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
 import type { Engine } from "../../extension/core/runtime/engine";
 
@@ -73,6 +73,6 @@ function fakeGrouping(prompt: string, temperature: number): string {
     groups.set(name, [...(groups.get(name) ?? []), Number(n)]);
   }
   const list = [...groups].map(([name, tabs]) => ({ name, tabs }));
-  if (/flaky/i.test(prompt) && temperature === 0 && list.length > 0) list.push({ name: "Again", tabs: [1] });
+  if (/flaky/i.test(prompt) && temperature === 0) return '{"groups":[{"name":"Gar';
   return JSON.stringify({ groups: list });
 }

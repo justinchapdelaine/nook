@@ -32,6 +32,7 @@ test("the schema allows only the numbers in the prompt", () => {
   const schema = JSON.parse(groupingSchema(3));
   expect(schema.properties.groups.items.properties.tabs.items.enum).toEqual([1, 2, 3]);
   expect(schema.required).toEqual(["groups"]);
+  expect(schema.properties.groups.maxItems).toBe(3);
 });
 
 test("the token limit grows with the tabs and stays capped", () => {
@@ -68,7 +69,6 @@ test.each([
   ['{"groups":[{"name":"A","tabs":[0]}]}', "unknown tab 0"],
   ['{"groups":[{"name":"A","tabs":[3]}]}', "unknown tab 3"],
   ['{"groups":[{"name":"A","tabs":[1.5]}]}', "unknown tab 1.5"],
-  ['{"groups":[{"name":"A","tabs":[1]},{"name":"B","tabs":[1,2]}]}', "tab 1 in two groups"],
 ])("rejects %s", (reply, problem) => {
   expect(parseGrouping(reply, 2)).toEqual({ problem });
 });
@@ -91,4 +91,12 @@ test("shortening never splits a character made of two code units, such as an emo
   const name = `${"a".repeat(38)}🍲🍲`;
   const [group] = parseGrouping(JSON.stringify({ groups: [{ name: `${name}x`, tabs: [1] }] }), 1) as { name: string }[];
   expect(group?.name).toBe(`${"a".repeat(38)}🍲…`);
+});
+
+test("a tab in two groups stays in the first, and a group left empty by that is dropped", () => {
+  const reply = '{"groups":[{"name":"A","tabs":[1,2]},{"name":"B","tabs":[2,3]},{"name":"C","tabs":[1]}]}';
+  expect(parseGrouping(reply, 3)).toEqual([
+    { name: "A", items: [0, 1] },
+    { name: "B", items: [2] },
+  ]);
 });
