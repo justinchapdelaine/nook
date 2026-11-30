@@ -6,9 +6,15 @@
 //   "loop"  repeats "la " until stopped, to test the repetition guard
 //   "slow"  streams slowly, to test cancelling a reply part-way
 //   "markdown"  wraps the reply in Markdown emphasis, as small models do
+//   "merge"     puts the reply's paragraphs on one line, as small models do
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 //
-// A request with a JSON schema is tab grouping: each numbered line goes in a
+// A request whose schema asks for "translations" is a page batch: each text
+// in the JSON array is upper-cased, with these words changing the reply:
+//   "badbatch"  the batch reply is never valid, so each text goes on its own
+//   "slow"      the reply comes after 1 s
+//
+// Any other request with a JSON schema is tab grouping: each numbered line goes in a
 // group named after the first word of its title, such as "Recipe".
 // Tab titles containing these words change the reply:
 //   "badjson"  the reply is never valid JSON
@@ -42,6 +48,17 @@ export function createEngine(): Engine {
     },
     async generate(request, onDelta, signal) {
       const text = request.messages.at(-1)?.content ?? "";
+      if (request.jsonSchema?.includes('"translations"')) {
+        const texts = JSON.parse(text) as string[];
+        if (/\bslow\b/i.test(text)) await sleep(1000);
+        if (signal.aborted) return { finishReason: "abort" };
+        onDelta(
+          /\bbadbatch\b/i.test(text)
+            ? '{"translations":['
+            : JSON.stringify({ translations: texts.map((t) => t.toUpperCase()) }),
+        );
+        return { finishReason: "stop" };
+      }
       if (request.jsonSchema) {
         if (/\bslow\b/i.test(text)) await sleep(2000);
         if (signal.aborted) return { finishReason: "abort" };
@@ -50,7 +67,8 @@ export function createEngine(): Engine {
       }
       const looping = /\bloop\b/i.test(text);
       const delay = /\bslow\b/i.test(text) ? 300 : 10;
-      const reply = /\bmarkdown\b/i.test(text) ? `*${text.toUpperCase()}*` : text.toUpperCase();
+      const upper = /\bmerge\b/i.test(text) ? text.toUpperCase().replace(/\s+/g, " ") : text.toUpperCase();
+      const reply = /\bmarkdown\b/i.test(text) ? `*${upper}*` : upper;
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };
         if (i / 3 >= request.maxTokens) return { finishReason: "length" };

@@ -1,35 +1,77 @@
-// Helpers for the translation tests: reading the bubble, changing settings,
-// and running Translate selection on a test page.
-import type { Page, Worker } from "@playwright/test";
+// Helpers for the translation tests: reading the bubble and the page
+// indicator, changing settings, and running Translate selection and
+// Translate page on a test page.
+import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
 import { expect } from "./fixtures";
 
-type Node = { nodeType: number; nodeValue: string; attributes?: string[]; children?: Node[]; shadowRoots?: Node[] };
+type Node = {
+  nodeType: number;
+  nodeValue: string;
+  backendNodeId: number;
+  attributes?: string[];
+  children?: Node[];
+  shadowRoots?: Node[];
+};
+
+const classOf = (node: Node) => {
+  const attributes = node.attributes ?? [];
+  return attributes.includes("class") ? (attributes[attributes.indexOf("class") + 1] ?? "") : "";
+};
+const find = (node: Node, className: string): Node | undefined => {
+  if (classOf(node).split(" ").includes(className)) return node;
+  for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? [])]) {
+    const found = find(child, className);
+    if (found) return found;
+  }
+};
+const textOf = (node: Node | undefined): string =>
+  node ? (node.nodeType === 3 ? node.nodeValue : (node.children ?? []).map(textOf).join("")) : "";
+const hidden = (node: Node | undefined) => node?.attributes?.includes("hidden") ?? true;
 
 /**
- * The bubble's status line and text. The bubble sits in a closed shadow root,
- * which page scripts and Playwright selectors can't see into, so this reads
- * the DOM through the DevTools protocol, which can.
+ * Nook's panels sit in closed shadow roots, which page scripts and
+ * Playwright selectors can't see into, so these read and click them through
+ * the DevTools protocol, which can.
  */
-export async function bubble(page: Page): Promise<{ status: string; text: string } | null> {
+async function panel(page: Page, className: string, then?: (cdp: CDPSession, panel: Node) => Promise<void>) {
   const cdp = await page.context().newCDPSession(page);
-  const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: Node };
-  await cdp.detach();
-  const classOf = (node: Node) => {
-    const attributes = node.attributes ?? [];
-    return attributes[attributes.indexOf("class") + 1] ?? "";
-  };
-  const find = (node: Node, className: string): Node | undefined => {
-    if (node.attributes?.includes("class") && classOf(node).split(" ").includes(className)) return node;
-    for (const child of [...(node.shadowRoots ?? []), ...(node.children ?? [])]) {
-      const found = find(child, className);
-      if (found) return found;
-    }
-  };
-  const textOf = (node: Node | undefined): string =>
-    node ? (node.nodeType === 3 ? node.nodeValue : (node.children ?? []).map(textOf).join("")) : "";
-  const panel = find(root, "bubble");
-  return panel ? { status: textOf(find(panel, "status")), text: textOf(find(panel, "text")) } : null;
+  try {
+    const { root } = (await cdp.send("DOM.getDocument", { depth: -1, pierce: true })) as { root: Node };
+    const found = find(root, className);
+    if (found && then) await then(cdp, found);
+    return found;
+  } finally {
+    await cdp.detach();
+  }
+}
+
+/** The bubble's status line and text. */
+export async function bubble(page: Page): Promise<{ status: string; text: string } | null> {
+  const found = await panel(page, "bubble");
+  return found ? { status: textOf(find(found, "status")), text: textOf(find(found, "text")) } : null;
+}
+
+/** The page translation indicator's status line and the label of its button, if one shows. */
+export async function indicator(page: Page): Promise<{ status: string; action?: string } | null> {
+  const found = await panel(page, "indicator");
+  if (!found) return null;
+  const action = find(found, "action");
+  return { status: textOf(find(found, "status")), action: hidden(action) ? undefined : textOf(action) };
+}
+
+/** Presses the indicator's button. */
+export async function pressIndicatorAction(page: Page) {
+  const found = await panel(page, "indicator", async (cdp, indicator) => {
+    const action = find(indicator, "action");
+    if (!action || hidden(action)) throw new Error("The indicator shows no button");
+    const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: action.backendNodeId });
+    await cdp.send("Runtime.callFunctionOn", {
+      objectId: object.objectId,
+      functionDeclaration: "function () { this.click(); }",
+    });
+  });
+  if (!found) throw new Error("No indicator");
 }
 
 // SETTINGS_KEY in extension/core/settings.ts. Importing it would pull the model
@@ -70,5 +112,13 @@ export async function pickTranslateSelection(serviceWorker: Worker, url: string)
     await (globalThis as unknown as { nookTranslateSelection(tab: unknown): Promise<void> }).nookTranslateSelection(
       tab,
     );
+  }, url);
+}
+
+/** Picks Translate page on the tab at `url`, as the page menu would. Picked again, it shows the original. */
+export async function pickTranslatePage(serviceWorker: Worker, url: string) {
+  await serviceWorker.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    await (globalThis as unknown as { nookTranslatePage(tab: unknown): Promise<void> }).nookTranslatePage(tab);
   }, url);
 }
