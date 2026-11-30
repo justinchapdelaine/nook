@@ -35,6 +35,28 @@ describe("collectBlocks", () => {
     expect(inner?.text).toBe("Dedans");
   });
 
+  test("a list laid out on one line, with separators drawn by CSS, keeps each item and dated group apart", () => {
+    const blocks = page(`
+      <style>
+        .row, .row li { display: inline; }
+        .row li:not(:last-child)::after { content: " · "; }
+        time::after { content: " : "; }
+        .icon::after { content: "\\e001"; }
+        .clear::after { content: ""; }
+      </style>
+      <div><b>En cours</b> : <ul class="row"><li>Guerre civile</li><li><a href="#">Coupe</a> du monde</li></ul></div>
+      <div><ul class="row"><li><time>28 novembre</time><ul class="row"><li>Jean Dupont</li></ul></li></ul></div>
+      <p>Un <a class="icon" href="#">lien</a> et <span class="clear">fin</span>.</p>`);
+    expect(blocks.map((b) => [b.element.tagName, b.text])).toEqual([
+      ["DIV", "En cours :"],
+      ["LI", "Guerre civile"],
+      ["LI", "Coupe du monde"],
+      ["TIME", "28 novembre"],
+      ["LI", "Jean Dupont"],
+      ["P", "Un lien et fin."],
+    ]);
+  });
+
   test("skips code, form fields, editable areas, translate=no and text without letters", () => {
     const blocks = page(`
       <pre>code</pre><p><code>x = 1</code></p><textarea>champ</textarea>

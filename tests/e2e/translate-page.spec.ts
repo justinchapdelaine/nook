@@ -68,6 +68,11 @@ test("the page is translated in place and put back exactly on Show original", as
     bold: "",
     link: "",
   });
+  // Items of a list laid out on one line are translated each in its own place, between the page's separators.
+  expect([await text(page, "#ev1"), await text(page, "#ev2")]).toEqual([
+    "LA GUERRE CIVILE AU SOUDAN",
+    "LA COUPE DU MONDE DE FOOTBALL",
+  ]);
   // Code, form fields and text already in English are left alone.
   expect(await text(page, "#code")).toBe('const chat = "endormi";');
   expect(await page.locator("#field").inputValue()).toBe("Le chat dort");

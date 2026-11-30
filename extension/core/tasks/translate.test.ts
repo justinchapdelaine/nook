@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { batchPrompt, batchSchema, fitsBatch, MAX_BATCH_CHARS, parseBatch } from "./translate";
+import { batchPrompt, batchSchema, fitsBatch, MAX_BATCH_CHARS, misaligned, parseBatch } from "./translate";
 
 test("the batch prompt sends the texts as a JSON array and names the count", () => {
   const [system, user] = batchPrompt(["Un", "Deux"], "fr", "en");
@@ -42,4 +42,45 @@ test("fitsBatch takes up to 4 texts and a character budget, but always a first t
 test("parseBatch turns down a translation that drifted into another language's script", () => {
   expect(parseBatch('{"translations":["One","猫在睡觉"]}', ["Un", "Deux"], "en")).toBeUndefined();
   expect(parseBatch('{"translations":["猫在睡觉"]}', ["Le chat dort"], "zh")).toEqual(["猫在睡觉"]);
+});
+
+test("misaligned catches a text spread over the next one's place, or handed back as it was", () => {
+  const necrology =
+    "Nécrologie : 29 novembre : Luigi Camedda · 28 novembre : DJ Chabin, Larbi Dahou, Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen, Mike Love";
+  const footer = "Éphéméride détaillée du 30 novembre";
+  // What a small model did on Wikipedia: the first text cut short, the rest of it put in the footer's place.
+  expect(
+    misaligned(
+      [
+        "Obituary: November 29th",
+        "DJ Chabin, Larbi Dahou, Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen, Mike Love",
+      ],
+      [necrology, footer],
+    ),
+  ).toBe(true);
+  expect(
+    misaligned(
+      ["The cat sleeps", "début de la guerre d'Hiver entre la Finlande et l'Union soviétique."],
+      ["Le chat dort", "début de la guerre d'Hiver entre la Finlande et l'Union soviétique."],
+    ),
+  ).toBe(true);
+});
+
+test("misaligned lets through translations of usual lengths, short names and languages that write shorter", () => {
+  expect(
+    misaligned(
+      [
+        "Obituary: November 29: Luigi Camedda · November 28: DJ Chabin, Larbi Dahou, Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen, Mike Love",
+        "Detailed ephemeris for November 30",
+      ],
+      [
+        "Nécrologie : 29 novembre : Luigi Camedda · 28 novembre : DJ Chabin, Larbi Dahou, Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen, Mike Love",
+        "Éphéméride détaillée du 30 novembre",
+      ],
+    ),
+  ).toBe(false);
+  expect(misaligned(["Edit", "DJ Chabin", "Archives"], ["Modifier", "DJ Chabin", "Archives"])).toBe(false);
+  expect(misaligned(["猫在沙发上睡觉。", "编辑"], ["Le chat dort sur le canapé depuis ce matin.", "Modifier"])).toBe(
+    false,
+  );
 });

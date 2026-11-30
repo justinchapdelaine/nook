@@ -50,6 +50,28 @@ function skipped(element: Element): boolean {
 /** Display values that keep an element's text in its parent's line. */
 const INLINE = new Set(["inline", "contents"]);
 
+/**
+ * Whether a pseudo-element draws a separator, such as " · " or ", ".
+ * Only a quoted string counts (not none, normal, counters or images), and
+ * only with punctuation in it: an icon font's private-use character, or ""
+ * from a clearfix, isn't a separator.
+ */
+const separator = (element: Element, pseudo: "::before" | "::after") => {
+  const quoted = getComputedStyle(element, pseudo).content.match(/^"(.*)"$/s)?.[1];
+  return quoted !== undefined && /[\p{P}|]/u.test(quoted);
+};
+
+/**
+ * Whether an inline element still starts a block of its own: a list item,
+ * which is a separate text even when the list is laid out on one line, or an
+ * element whose CSS draws separators around it (horizontal lists of links,
+ * dates followed by " : "). Taking its text as part of its parent's would
+ * run the separate texts together in what is sent, and the emptied elements
+ * would leave their separators behind after the translation.
+ */
+const ownText = (element: Element) =>
+  element.tagName === "LI" || separator(element, "::before") || separator(element, "::after");
+
 const hasLetters = (text: string) => /\p{L}/u.test(text);
 
 /**
@@ -64,7 +86,8 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
     const known = blockOf.get(element);
     if (known) return known;
     const parent = element.parentElement;
-    const inline = parent && element !== document.body && INLINE.has(getComputedStyle(element).display);
+    const inline =
+      parent && element !== document.body && INLINE.has(getComputedStyle(element).display) && !ownText(element);
     const block = inline ? nearestBlock(parent) : element;
     blockOf.set(element, block);
     return block;

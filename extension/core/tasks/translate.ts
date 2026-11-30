@@ -162,9 +162,33 @@ export function batchSchema(count: number): string {
 }
 
 /**
+ * Whether a batch's translations look misplaced. The schema fixes how many
+ * there are, not which text each belongs to, and a small model sometimes
+ * spreads one long text over the next texts' places, or hands a text back
+ * untranslated. A translation far longer or shorter than its text,
+ * compared with the batch as a whole (languages differ in length, so the
+ * batch's own ratio is the yardstick), or a text of several words handed
+ * back as it was, sends the batch back to be translated text by text.
+ */
+export function misaligned(translations: readonly string[], texts: readonly string[]): boolean {
+  // The padding keeps short texts, such as a menu item, from swinging the ratio.
+  const PAD = 12;
+  const length = (list: readonly string[]) => list.reduce((sum, t) => sum + t.length + PAD, 0);
+  const overall = length(translations) / length(texts);
+  return translations.some((translation, i) => {
+    const text = texts[i] ?? "";
+    const ratio = (translation.length + PAD) / (text.length + PAD) / overall;
+    if (ratio < 1 / 2.5 || ratio > 2.5) return true;
+    const same = (t: string) => t.replace(/\s+/g, " ").trim();
+    return text.split(/\s+/).length >= 4 && same(translation) === same(text);
+  });
+}
+
+/**
  * A batch reply's translations, or undefined when it doesn't check out:
- * wrong count, a translation left empty, or one written in another
- * language's script (see inWrongScript).
+ * wrong count, a translation left empty, one written in another language's
+ * script (see inWrongScript), or translations that look misplaced (see
+ * misaligned).
  */
 export function parseBatch(reply: string, texts: readonly string[], to: string): string[] | undefined {
   let parsed: unknown;
@@ -176,7 +200,8 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
   const translations = (parsed as { translations?: unknown } | null)?.translations;
   if (!Array.isArray(translations) || translations.length !== texts.length) return undefined;
   const result = translations.map((t, i) => (typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : ""));
-  return result.every((t, i) => t !== "" && !inWrongScript(t, texts[i] ?? "", to)) ? result : undefined;
+  if (!result.every((t, i) => t !== "" && !inWrongScript(t, texts[i] ?? "", to))) return undefined;
+  return misaligned(result, texts) ? undefined : result;
 }
 
 export interface BatchOptions {
