@@ -52,12 +52,9 @@ export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMes
   if (!edit && !perTab) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
-  if (perTab) {
-    // The per-tab message repeats the shipped sentence on how a tab is shown, so the tab lines must still match it.
-    replaceIn(system.content, TAB_LINES, TAB_LINES);
-    return [{ role: "system", content: PER_TAB_SYSTEM }, ...rest];
-  }
-  return [{ role: "system", content: (edit as (s: string) => string)(system.content) }, ...rest];
+  // The per-tab message repeats the shipped sentence on how a tab is shown, so the tab lines must still match it.
+  if (perTab) replaceIn(system.content, TAB_LINES, TAB_LINES);
+  return [{ role: "system", content: edit ? edit(system.content) : PER_TAB_SYSTEM }, ...rest];
 }
 
 /** Replaces `from` in `text`, failing loudly when the shipped prompt no longer has it. */
@@ -82,19 +79,14 @@ export type Variant = { id: string; about: string; edit?: (system: string) => st
 
 /** The topic a per-tab reply gives a tab that fits nothing else; such a tab stays in no group. */
 const OTHER = "Other";
-/** Catch-all labels a small model may write for "Other". */
+/** Catch-all labels a small model may write for "Other", given in lower case. */
 const isOther = (topic: string) =>
-  /^(others?|misc|miscellaneous|other tabs|none|uncategori[sz]ed)$/.test(
-    topic
-      .toLowerCase()
-      .replace(/[^\p{L} ]/gu, "")
-      .trim(),
-  );
+  /^(others?|misc|miscellaneous|other tabs|none|uncategori[sz]ed)$/.test(topic.replace(/[^\p{L} ]/gu, "").trim());
 
-/** The system message of the per-tab format; the tab lines are the shipped prompt's. */
 /** The shipped prompt's sentence on how each tab is shown, which the per-tab message repeats. */
 const TAB_LINES = "Each numbered line is one tab: its title, then its address in brackets. ";
 
+/** The system message of the per-tab format; the tab lines are the shipped prompt's. */
 const PER_TAB_SYSTEM =
   "You sort browser tabs by topic, such as a trip, a project, shopping, news or a subject. " +
   TAB_LINES +
