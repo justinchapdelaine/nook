@@ -43,7 +43,7 @@ export default defineConfig({
     const testBuild = mode === "e2e" || mode === "smoke";
     return {
       name: "Nook",
-      version: "0.3.0",
+      version: "0.4.0",
       description: "Tab tools and translation that run only on your device.",
       minimum_chrome_version: "153",
       // Each permission's reason is in CHROMEWEBSTORE.md.
@@ -69,6 +69,8 @@ export default defineConfig({
           suggested_key: { default: "Alt+Shift+L" },
           description: "Translate the selected text",
         },
+        // Chrome takes at most four suggested keys, and the other commands have them, so the user picks this one.
+        "translate-page": { description: "Translate the page, or show the original" },
       },
       content_security_policy: {
         // WebLLM compiles its model library, WebAssembly, at runtime.

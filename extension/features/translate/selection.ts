@@ -3,12 +3,13 @@
 import type { OpenSetupMessage } from "../../core/messages";
 import { getSettings } from "../../core/settings";
 import { TaskError } from "../../core/tasks/host";
+import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
 import type { BubbleView } from "./bubble";
 import { openBubble } from "./bubble";
 import { detectLanguage, sameLanguage } from "./language";
-
 import { languageLabel } from "./languages";
+import { paragraphs } from "./segments";
 
 let current: BubbleView | undefined;
 
@@ -56,21 +57,33 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
   const fromLabel = from ? ` from ${languageLabel(from)}` : "";
   const working = `Translating${fromLabel}…`;
   bubble.setStatus(working, true);
-  const job = translate(text, {
-    family: settings.model,
-    priority: "user",
-    from,
-    to,
-    onLoading: (fraction) => bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true),
-    onText: (sofar) => {
-      if (sofar) bubble.setStatus(working, true);
-      bubble.setText(sofar, to);
-    },
-  });
-  cancel = job.cancel;
   try {
-    const { text: translation, cut } = await job.result;
-    bubble.setText(translation, to);
+    // One paragraph a request, streamed in order: sent whole, small models (0.8B often) merge paragraphs.
+    let shown = "";
+    let cut: Translation["cut"];
+    for (const part of paragraphs(text)) {
+      if (!part.trim()) {
+        shown += part;
+        continue;
+      }
+      const job = translate(part, {
+        family: settings.model,
+        priority: "user",
+        from,
+        to,
+        onLoading: (fraction) => bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true),
+        onText: (sofar) => {
+          if (sofar) bubble.setStatus(working, true);
+          bubble.setText(shown + sofar, to);
+        },
+      });
+      cancel = job.cancel;
+      if (closed) job.cancel();
+      const result = await job.result;
+      shown += result.text;
+      cut ??= result.cut;
+    }
+    bubble.setText(shown, to);
     const done = `Translated${fromLabel}`;
     const note = {
       repetition: " (stopped early: the reply began repeating itself)",
