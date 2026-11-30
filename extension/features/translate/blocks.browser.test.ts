@@ -81,4 +81,13 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.body.innerHTML).toBe(html);
     expect(document.querySelector("b")).toBe(bold);
   });
+
+  test("restoring can leave a node the page rewrote with the page's text", () => {
+    const [block] = page("<p>Un <b>deux</b></p>");
+    setTranslation(block as Block, "One two");
+    const bold = document.querySelector("b")?.firstChild as Text;
+    bold.data = "trois";
+    restoreOriginal(block as Block, bold);
+    expect(document.body.innerHTML).toBe("<p>Un <b>trois</b></p>");
+  });
 });

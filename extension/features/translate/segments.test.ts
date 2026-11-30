@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { fitsBatch, joinPieces, MAX_BATCH_CHARS, MAX_PIECE_CHARS, paragraphs, piecesOf } from "./segments";
+import { joinPieces, MAX_PIECE_CHARS, paragraphs, piecesOf } from "./segments";
 
 describe("piecesOf", () => {
   test("a short block is one piece", () => {
@@ -27,13 +27,6 @@ describe("piecesOf", () => {
 test("joinPieces puts a space between pieces except in Japanese and Chinese", () => {
   expect(joinPieces(["One.", "Two."], "en")).toBe("One. Two.");
   expect(joinPieces(["一。", "二。"], "ja")).toBe("一。二。");
-});
-
-test("fitsBatch takes up to 4 texts and a character budget, but always a first text", () => {
-  expect(fitsBatch([], "x".repeat(MAX_BATCH_CHARS * 2))).toBe(true);
-  expect(fitsBatch(["a", "b", "c"], "d")).toBe(true);
-  expect(fitsBatch(["a", "b", "c", "d"], "e")).toBe(false);
-  expect(fitsBatch(["x".repeat(MAX_BATCH_CHARS - 5)], "123456")).toBe(false);
 });
 
 test("paragraphs keeps the line breaks between paragraphs as their own parts", () => {

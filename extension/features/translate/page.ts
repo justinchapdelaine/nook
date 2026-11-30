@@ -8,40 +8,43 @@
 // viewport, and is "user" work when one of them is on screen, so it goes
 // ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
-import type { OpenSetupMessage } from "../../core/messages";
 import { getSettings } from "../../core/settings";
-import { TaskError } from "../../core/tasks/host";
-import { translateBatch } from "../../core/tasks/translate";
+import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocks, restoreOriginal, setTranslation } from "./blocks";
+import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
-import { detectLanguage, detectReliably, sameLanguage } from "./language";
+import { detectLanguage, detectReliably, SAMPLE_CHARS, sameLanguage } from "./language";
 import { languageLabel } from "./languages";
-import { fitsBatch, joinPieces, piecesOf } from "./segments";
+import { joinPieces, piecesOf } from "./segments";
 
 const MAX_IN_FLIGHT = 2;
 /** A text node the page rewrites more often than this (a clock, a counter) is left as the page wrote it. */
 const MAX_REWRITES = 3;
-/** Text read to work out the page's language. */
-const SAMPLE_CHARS = 2000;
+/** Blocks whose language is detected at once, ahead of the next batch. */
+const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
 const cache = new Map<string, string>();
 const cacheKey = (from: string | undefined, to: string, text: string) => `${from ?? ""}\n${to}\n${text}`;
 
-type PieceState = "waiting" | "sent" | "done";
+interface Piece {
+  text: string;
+  state: "waiting" | "sent" | "done";
+  /** Undefined until done, and for a piece whose translation failed. */
+  translation?: string;
+}
 
 interface Entry {
   block: Block;
   /** The block's text, cut into pieces of a sentence or more when it is long. */
-  pieces: string[];
-  states: PieceState[];
-  /** Each piece's translation; undefined for a piece whose translation failed. */
-  translations: (string | undefined)[];
-  /** The block's language when detection on it is reliable; null when it isn't, and the page's language counts. */
-  from?: string | null;
+  pieces: Piece[];
+  /** The block's language when detection on it is reliable, else undefined; started when the block nears the front. */
+  from?: Promise<string | undefined>;
   state: "pending" | "translated" | "failed" | "skipped";
+  /** Pixels from the viewport when the queue was last sorted: 0 on screen, Infinity when not shown. */
+  distance: number;
 }
 
 let session: PageSession | undefined;
@@ -56,22 +59,30 @@ export async function togglePageTranslation(): Promise<void> {
 }
 
 class PageSession {
-  private entries: Entry[] = [];
-  /** The entry each collected text node belongs to. */
+  /** Blocks still to translate, nearest the viewport first once sorted. */
+  private queue: Entry[] = [];
+  /** Set when scrolling or new blocks may have changed the queue's order. */
+  private stale = true;
+  private translated = new Set<Entry>();
+  private total = 0;
+  private done = 0;
+  private failed = 0;
+  /** The entry each collected text node, or text node Nook added, belongs to. */
   private owner = new WeakMap<Text, Entry>();
-  /** The text Nook last put in each node, to tell its own changes from the page's. */
-  private written = new WeakMap<Text, string>();
   private rewrites = new WeakMap<Text, number>();
   private pulses = new Map<Element, Animation>();
   private requests = new Set<{ cancel(): void }>();
   private observer = new MutationObserver((records) => this.mutated(records));
   private indicator: IndicatorView | undefined;
-  private phase: "starting" | "working" | "done" | "stopped" = "starting";
+  private stopped = false;
   private pumping = false;
   private to = "";
   private family = "";
   private pageLanguage: string | undefined;
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private readonly markStale = () => {
+    this.stale = true;
+  };
 
   async start(): Promise<void> {
     this.indicator = openIndicator(() => {
@@ -79,62 +90,94 @@ class PageSession {
     });
     this.indicator.setStatus("Translating the page…");
     const blocks = collectBlocks(document.body);
-    const sample = blocks
-      .map((b) => b.text)
-      .join("\n")
-      .slice(0, SAMPLE_CHARS);
+    let sample = "";
+    for (const block of blocks) {
+      if (sample.length >= SAMPLE_CHARS) break;
+      sample += `${block.text}\n`;
+    }
     const [settings, pageLanguage] = await Promise.all([getSettings(), detectLanguage(sample, document.body)]);
-    if (this.phase === "stopped") return;
+    if (this.stopped) return;
     this.to = settings.targetLanguage;
     this.family = settings.model;
     this.pageLanguage = pageLanguage;
     if (pageLanguage && sameLanguage(pageLanguage, this.to)) {
-      this.end();
-      this.indicator?.setStatus(`This page is already in ${languageLabel(this.to)}.`);
+      this.end(`This page is already in ${languageLabel(this.to)}.`);
       return;
     }
     for (const block of blocks) this.add(block);
     this.observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    addEventListener("scroll", this.markStale, { passive: true, capture: true });
+    addEventListener("resize", this.markStale, { passive: true });
     void this.pump();
   }
 
   showOriginal(): void {
     this.end();
     if (session === this) session = undefined;
-    for (const entry of this.entries) if (entry.state === "translated") restoreOriginal(entry.block);
+    this.write(() => {
+      for (const entry of this.translated) restoreOriginal(entry.block);
+    });
     this.indicator?.close();
   }
 
   /**
-   * Stops all work for good. What is translated stays until showOriginal(),
+   * Stops all work for good, and shows `status` (with Show original when
+   * anything is translated). What is translated stays until showOriginal(),
    * which picking Translate page again runs; with nothing translated, picking
    * it again starts afresh.
    */
-  private end(): void {
-    this.phase = "stopped";
-    if (session === this && !this.entries.some((e) => e.state === "translated")) session = undefined;
+  private end(status?: string): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    if (session === this && this.translated.size === 0) session = undefined;
     this.observer.disconnect();
+    removeEventListener("scroll", this.markStale, { capture: true });
+    removeEventListener("resize", this.markStale);
     for (const request of this.requests) request.cancel();
     this.requests.clear();
     for (const pulse of this.pulses.values()) pulse.cancel();
     this.pulses.clear();
+    if (status === undefined) return;
+    this.indicator?.setProgress(0);
+    this.indicator?.setStatus(status);
+    this.indicator?.setAction(
+      this.translated.size > 0 ? { label: "Show original", run: () => this.showOriginal() } : undefined,
+    );
+  }
+
+  /**
+   * Makes Nook's own changes to the page, which the observer must not take
+   * for the page's: records already queued are handled first, and those the
+   * change makes are dropped.
+   */
+  private write(change: () => void): void {
+    const queued = this.observer.takeRecords();
+    if (queued.length > 0) this.mutated(queued);
+    change();
+    this.observer.takeRecords();
   }
 
   private add(block: Block): void {
-    const pieces = piecesOf(block.text, this.pageLanguage);
-    const entry: Entry = {
-      block,
-      pieces,
-      states: pieces.map(() => "waiting"),
-      translations: pieces.map(() => undefined),
-      state: "pending",
-    };
-    this.entries.push(entry);
+    const pieces = piecesOf(block.text, this.pageLanguage).map((text): Piece => ({ text, state: "waiting" }));
+    const entry: Entry = { block, pieces, state: "pending", distance: 0 };
+    this.queue.push(entry);
+    this.total++;
+    this.stale = true;
     for (const node of block.nodes) this.owner.set(node, entry);
   }
 
+  /** Marks an entry finished, and counts it. */
+  private settle(entry: Entry, state: Exclude<Entry["state"], "pending">): void {
+    if (entry.state !== "pending") return;
+    entry.state = state;
+    this.done++;
+    if (state === "failed") this.failed++;
+    if (state === "translated") this.translated.add(entry);
+    this.unpulse(entry.block.element);
+  }
+
   /** How far a block is from the viewport, in pixels: 0 when on screen, Infinity when not shown at all. */
-  private distance({ block }: Entry): number {
+  private static distance({ block }: Entry): number {
     if (!block.element.isConnected || !block.element.checkVisibility()) return Number.POSITIVE_INFINITY;
     const rect = block.element.getBoundingClientRect();
     if (rect.bottom < 0) return -rect.bottom;
@@ -146,7 +189,7 @@ class PageSession {
     if (this.pumping) return;
     this.pumping = true;
     try {
-      while (this.phase !== "stopped" && this.requests.size < MAX_IN_FLIGHT && (await this.sendNext()));
+      while (!this.stopped && this.requests.size < MAX_IN_FLIGHT && (await this.sendNext()));
     } finally {
       this.pumping = false;
     }
@@ -159,73 +202,82 @@ class PageSession {
    * the way. False when nothing is left to send.
    */
   private async sendNext(): Promise<boolean> {
-    const waiting = this.entries
-      .filter((e) => e.state === "pending" && e.states.includes("waiting"))
-      .map((entry) => ({ entry, distance: this.distance(entry) }))
-      .sort((a, b) => a.distance - b.distance);
-    const batch: { entry: Entry; index: number }[] = [];
+    this.queue = this.queue.filter((e) => e.state === "pending" && e.pieces.some((p) => p.state === "waiting"));
+    if (this.stale) {
+      // One pass of layout reads, only when scrolling or new blocks changed the order.
+      for (const entry of this.queue) entry.distance = PageSession.distance(entry);
+      this.queue.sort((a, b) => a.distance - b.distance);
+      this.stale = false;
+    }
+    // Skipping text already in the target language needs a reliable answer, which short text
+    // often doesn't give; the blocks nearest the front are detected together.
+    for (const entry of this.queue.slice(0, DETECT_AHEAD)) entry.from ??= detectReliably(entry.block.text);
+
+    const batch: { entry: Entry; piece: Piece }[] = [];
     const texts: string[] = [];
     let from: string | undefined;
     let visible = false;
-    collecting: for (const { entry, distance } of waiting) {
+    collecting: for (const entry of this.queue) {
       if (!entry.block.element.isConnected) {
-        entry.state = "skipped";
+        this.settle(entry, "skipped");
         continue;
       }
-      // Detection runs on each block once, when it is first in line: skipping text already in
-      // the target language needs a reliable answer, which short text often doesn't give.
-      entry.from ??= (await detectReliably(entry.block.text)) ?? null;
-      if (this.phase === "stopped") return false;
-      if (entry.from && sameLanguage(entry.from, this.to)) {
-        entry.state = "skipped";
+      entry.from ??= detectReliably(entry.block.text);
+      const detected = await entry.from;
+      if (this.stopped) return false;
+      if (detected && sameLanguage(detected, this.to)) {
+        this.settle(entry, "skipped");
         continue;
       }
-      const lang = entry.from ?? this.pageLanguage;
+      const lang = detected ?? this.pageLanguage;
       if (batch.length > 0 && lang !== from) continue;
-      for (const [index, piece] of entry.pieces.entries()) {
-        if (entry.states[index] !== "waiting") continue;
-        const cached = cache.get(cacheKey(lang, this.to, piece));
+      for (const piece of entry.pieces) {
+        if (piece.state !== "waiting") continue;
+        const cached = cache.get(cacheKey(lang, this.to, piece.text));
         if (cached !== undefined) {
-          entry.states[index] = "done";
-          entry.translations[index] = cached;
+          piece.state = "done";
+          piece.translation = cached;
           continue;
         }
-        if (!fitsBatch(texts, piece)) break collecting;
+        if (!fitsBatch(texts, piece.text)) break collecting;
         from = lang;
-        visible ||= distance === 0;
-        batch.push({ entry, index });
-        texts.push(piece);
+        visible ||= entry.distance === 0;
+        batch.push({ entry, piece });
+        texts.push(piece.text);
       }
       this.finishIfDone(entry);
     }
     if (batch.length === 0) return false;
 
-    const blocks = new Set(batch.map((b) => b.entry));
-    for (const { entry, index } of batch) entry.states[index] = "sent";
-    for (const entry of blocks) this.pulse(entry.block.element);
+    const entries = new Set(batch.map((b) => b.entry));
+    for (const { piece } of batch) piece.state = "sent";
+    for (const entry of entries) this.pulse(entry.block.element);
     const request = translateBatch(texts, {
       family: this.family,
       priority: visible ? "user" : "background",
       from,
       to: this.to,
+      onLoading: (fraction) => this.indicator?.setProgress(fraction, 1),
     });
     this.requests.add(request);
     request.result.then(
       (translations) => {
         this.requests.delete(request);
-        if (this.phase === "stopped") return;
+        if (this.stopped) return;
         translations.forEach((translation, i) => {
-          const { entry, index } = batch[i] as { entry: Entry; index: number };
-          entry.states[index] = "done";
-          entry.translations[index] = translation;
-          if (translation !== undefined) cache.set(cacheKey(from, this.to, texts[i] as string), translation);
+          const { piece } = batch[i] as { piece: Piece };
+          piece.state = "done";
+          piece.translation = translation;
+          if (translation !== undefined) cache.set(cacheKey(from, this.to, piece.text), translation);
         });
-        for (const entry of blocks) this.finishIfDone(entry);
+        for (const entry of entries) this.finishIfDone(entry);
         void this.pump();
       },
       (error: unknown) => {
         this.requests.delete(request);
-        if (this.phase !== "stopped") void this.fail(error);
+        if (this.stopped) return;
+        this.end("Translation stopped.");
+        void reportFailure(error, (status) => this.indicator?.setStatus(status));
       },
     );
     return true;
@@ -233,23 +285,19 @@ class PageSession {
 
   /** Puts a block's translation in once every piece is answered. */
   private finishIfDone(entry: Entry): void {
-    if (entry.state !== "pending" || !entry.states.every((s) => s === "done")) return;
-    this.unpulse(entry.block.element);
-    if (entry.translations.every((t) => t === undefined)) {
-      entry.state = "failed";
+    if (entry.state !== "pending" || entry.pieces.some((p) => p.state !== "done")) return;
+    if (entry.pieces.every((p) => p.translation === undefined)) {
+      this.settle(entry, "failed");
       return;
     }
     // A piece whose translation failed keeps its original text.
-    setTranslation(
-      entry.block,
-      joinPieces(
-        entry.translations.map((t, i) => t ?? (entry.pieces[i] as string)),
-        this.to,
-      ),
+    const text = joinPieces(
+      entry.pieces.map((p) => p.translation ?? p.text),
+      this.to,
     );
-    entry.state = "translated";
-    for (const node of entry.block.nodes) this.written.set(node, node.data);
-    if (entry.block.added) this.written.set(entry.block.added, entry.block.added.data);
+    this.write(() => setTranslation(entry.block, text));
+    if (entry.block.added) this.owner.set(entry.block.added, entry);
+    this.settle(entry, "translated");
     if (!this.reducedMotion) {
       entry.block.element.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
     }
@@ -269,62 +317,27 @@ class PageSession {
     this.pulses.delete(element);
   }
 
-  private async fail(error: unknown): Promise<void> {
-    this.end();
-    const reason = error instanceof TaskError ? error.reason : undefined;
-    if (reason === "cancelled") return;
-    this.indicator?.setProgress(0);
-    this.indicator?.setAction(this.showOriginalAction());
-    if (reason === "not-downloaded") {
-      this.indicator?.setStatus("Nook needs to download its language model first. Opening settings…");
-      await chrome.runtime.sendMessage({ type: "setup:open" } satisfies OpenSetupMessage);
-    } else if (reason === "no-webgpu") {
-      this.indicator?.setStatus("Translation needs WebGPU, which this browser or GPU doesn't offer.");
-    } else {
-      this.indicator?.setStatus(`Translation stopped: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /** Show original, when anything is translated. */
-  private showOriginalAction() {
-    const any = this.entries.some((e) => e.state === "translated");
-    return any ? { label: "Show original", run: () => this.showOriginal() } : undefined;
-  }
-
-  /**
-   * Brings the indicator up to date: the bar on every call, the status and
-   * button only when translating starts or ends, since the status is a live
-   * region that screen readers announce.
-   */
+  /** Brings the indicator up to date: the bar, and the status and button for translating or done. */
   private update(): void {
-    if (this.phase === "stopped") return;
-    const total = this.entries.length;
-    const done = this.entries.filter((e) => e.state !== "pending").length;
-    const phase = done < total ? "working" : "done";
-    this.indicator?.setProgress(done, phase === "working" ? total : undefined);
-    if (phase === this.phase) return;
-    this.phase = phase;
+    if (this.stopped) return;
     const fromLabel = this.pageLanguage ? ` from ${languageLabel(this.pageLanguage)}` : "";
-    if (phase === "working") {
+    if (this.done < this.total) {
+      this.indicator?.setProgress(this.done, this.total);
+      // setStatus leaves an unchanged status alone, so the live region isn't announced again.
       this.indicator?.setStatus(`Translating${fromLabel}…`);
-      this.indicator?.setAction({ label: "Cancel", run: () => this.cancel() });
-    } else {
-      this.indicator?.setStatus(`Translated${fromLabel}.${this.failedNote()}`);
-      this.indicator?.setAction(this.showOriginalAction());
+      this.indicator?.setAction({ label: "Cancel", run: () => this.end(`Stopped.${this.failedNote()}`) });
+      return;
     }
-  }
-
-  /** Cancel: stops translating, and keeps what is translated so far. */
-  private cancel(): void {
-    this.end();
     this.indicator?.setProgress(0);
-    this.indicator?.setStatus(`Stopped.${this.failedNote()}`);
-    this.indicator?.setAction(this.showOriginalAction());
+    this.indicator?.setStatus(`Translated${fromLabel}.${this.failedNote()}`);
+    this.indicator?.setAction(
+      this.translated.size > 0 ? { label: "Show original", run: () => this.showOriginal() } : undefined,
+    );
   }
 
   private failedNote(): string {
-    const failed = this.entries.filter((e) => e.state === "failed").length;
-    return failed > 0 ? ` ${failed} ${failed === 1 ? "part" : "parts"} couldn't be translated.` : "";
+    const n = this.failed;
+    return n > 0 ? ` ${n} ${n === 1 ? "part" : "parts"} couldn't be translated.` : "";
   }
 
   /** Picks up text the page adds or changes while it is translated. */
@@ -333,43 +346,32 @@ class PageSession {
     for (const record of records) {
       if (record.type === "characterData") {
         const node = record.target as Text;
-        if (this.written.get(node) === node.data) continue;
         // The page rewrote the text: Nook lets go of the block, as there is no longer an original to put back.
         const entry = this.owner.get(node);
         if (entry) this.release(entry, node);
-        this.written.delete(node);
         const count = (this.rewrites.get(node) ?? 0) + 1;
         this.rewrites.set(node, count);
         if (count <= MAX_REWRITES) roots.push(node);
       } else {
-        for (const node of record.addedNodes) if (!this.written.has(node as Text)) roots.push(node);
+        roots.push(...record.addedNodes);
       }
     }
-    let found = false;
+    const before = this.total;
     for (const root of roots) {
       if (!root.isConnected) continue;
-      for (const block of collectBlocks(root, (node) => !this.owner.has(node) && !this.written.has(node))) {
-        this.add(block);
-        found = true;
-      }
+      for (const block of collectBlocks(root, (node) => !this.owner.has(node))) this.add(block);
     }
-    if (found) void this.pump();
+    if (this.total > before) void this.pump();
   }
 
   private release(entry: Entry, changed: Text): void {
-    const { block } = entry;
-    for (const node of block.nodes) this.owner.delete(node);
-    this.unpulse(block.element);
+    for (const node of entry.block.nodes) this.owner.delete(node);
     if (entry.state === "translated") {
       // Its other nodes hold Nook's text; they go back to the original, so nothing is left half translated.
-      block.nodes.forEach((node, i) => {
-        if (node === changed) return;
-        node.data = block.originals[i] ?? "";
-        this.written.set(node, node.data);
-      });
-      block.added?.remove();
-      block.added = undefined;
+      this.write(() => restoreOriginal(entry.block, changed));
+      this.translated.delete(entry);
+      entry.state = "skipped";
     }
-    entry.state = "skipped";
+    this.settle(entry, "skipped");
   }
 }

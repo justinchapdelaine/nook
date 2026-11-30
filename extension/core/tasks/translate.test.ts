@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { batchPrompt, batchSchema, parseBatch } from "./translate";
+import { batchPrompt, batchSchema, fitsBatch, MAX_BATCH_CHARS, parseBatch } from "./translate";
 
 test("the batch prompt sends the texts as a JSON array and names the count", () => {
   const [system, user] = batchPrompt(["Un", "Deux"], "fr", "en");
@@ -30,4 +30,11 @@ test("parseBatch turns down a reply that isn't JSON, has the wrong count or leav
   expect(parseBatch('{"translations":["One",""]}', ["Un", "Deux"])).toBeUndefined();
   expect(parseBatch('{"translations":["One",3]}', ["Un", "Deux"])).toBeUndefined();
   expect(parseBatch("null", ["Un"])).toBeUndefined();
+});
+
+test("fitsBatch takes up to 4 texts and a character budget, but always a first text", () => {
+  expect(fitsBatch([], "x".repeat(MAX_BATCH_CHARS * 2))).toBe(true);
+  expect(fitsBatch(["a", "b", "c"], "d")).toBe(true);
+  expect(fitsBatch(["a", "b", "c", "d"], "e")).toBe(false);
+  expect(fitsBatch(["x".repeat(MAX_BATCH_CHARS - 5)], "123456")).toBe(false);
 });

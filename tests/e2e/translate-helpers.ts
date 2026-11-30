@@ -88,6 +88,17 @@ export async function settings(serviceWorker: Worker, change: Partial<Settings>)
   );
 }
 
+export async function openSettings(page: Page, extensionId: string) {
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(page.locator("#model-status")).not.toBeEmpty();
+}
+
+/** Opens the settings page and downloads the default model there. */
+export async function download(page: Page, extensionId: string) {
+  await openSettings(page, extensionId);
+  await downloadModel(page);
+}
+
 /** On an open settings page, downloads the default model (the fake engine's takes a moment). */
 export async function downloadModel(page: Page) {
   await page.getByRole("button", { name: /^Download Qwen3\.5 2B/ }).click();
@@ -105,20 +116,20 @@ export async function translateOn(page: Page, serviceWorker: Worker, path: strin
   await pickTranslateSelection(serviceWorker, page.url());
 }
 
-/** Runs Translate selection on the tab at `url`, through the test build's hook in the service worker. */
-export async function pickTranslateSelection(serviceWorker: Worker, url: string) {
-  await serviceWorker.evaluate(async (url) => {
-    const [tab] = await chrome.tabs.query({ url });
-    await (globalThis as unknown as { nookTranslateSelection(tab: unknown): Promise<void> }).nookTranslateSelection(
-      tab,
-    );
-  }, url);
+/** Runs a page menu action on the tab at `url`, through the test build's hook in the service worker. */
+async function pick(serviceWorker: Worker, url: string, hook: "nookTranslateSelection" | "nookTranslatePage") {
+  await serviceWorker.evaluate(
+    async ([url, hook]) => {
+      const [tab] = await chrome.tabs.query({ url });
+      await (globalThis as unknown as Record<string, (tab: unknown) => Promise<void>>)[hook]?.(tab);
+    },
+    [url, hook] as const,
+  );
 }
 
-/** Picks Translate page on the tab at `url`, as the page menu would. Picked again, it shows the original. */
-export async function pickTranslatePage(serviceWorker: Worker, url: string) {
-  await serviceWorker.evaluate(async (url) => {
-    const [tab] = await chrome.tabs.query({ url });
-    await (globalThis as unknown as { nookTranslatePage(tab: unknown): Promise<void> }).nookTranslatePage(tab);
-  }, url);
-}
+/** Picks Translate selection on the tab at `url`. */
+export const pickTranslateSelection = (serviceWorker: Worker, url: string) =>
+  pick(serviceWorker, url, "nookTranslateSelection");
+
+/** Picks Translate page on the tab at `url`. Picked again, it shows the original. */
+export const pickTranslatePage = (serviceWorker: Worker, url: string) => pick(serviceWorker, url, "nookTranslatePage");

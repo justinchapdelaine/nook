@@ -4,7 +4,7 @@ import type { Page, Worker } from "@playwright/test";
 import { expect, nookTest as test } from "./fixtures";
 import {
   bubble,
-  downloadModel,
+  download,
   indicator,
   pickTranslatePage,
   pickTranslateSelection,
@@ -14,10 +14,14 @@ import {
 
 const text = (page: Page, selector: string) => page.locator(selector).evaluate((e) => e.textContent ?? "");
 
-async function download(page: Page, extensionId: string) {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
-  await downloadModel(page);
-}
+/** Whether any element in the page is animating, as blocks being translated do. */
+const animating = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .querySelectorAll("*")
+      .values()
+      .some((e) => e.getAnimations().length > 0),
+  );
 
 async function translateArticle(page: Page, serviceWorker: Worker, path = "/article") {
   await page.goto(`http://example.com${path}`);
@@ -135,16 +139,7 @@ test("Cancel stops translating and keeps what is done; blocks being translated p
   });
   await pickTranslatePage(serviceWorker, page.url());
   await expect.poll(async () => (await indicator(page))?.action).toBe("Cancel");
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        document
-          .querySelectorAll("*")
-          .values()
-          .some((e) => e.getAnimations().length > 0),
-      ),
-    )
-    .toBe(true);
+  await expect.poll(() => animating(page)).toBe(true);
   await expect.poll(() => text(page, "#title")).toMatch(/SLOW$/);
   await pressIndicatorAction(page);
   await expect.poll(() => finished(page)).toBe("Stopped.");
@@ -152,14 +147,7 @@ test("Cancel stops translating and keeps what is done; blocks being translated p
   expect(await text(page, "#far")).toMatch(/^Le chat/);
   await page.waitForTimeout(1500);
   expect(await text(page, "#far")).toMatch(/^Le chat/);
-  expect(
-    await page.evaluate(() =>
-      document
-        .querySelectorAll("*")
-        .values()
-        .some((e) => e.getAnimations().length > 0),
-    ),
-  ).toBe(false);
+  expect(await animating(page)).toBe(false);
 });
 
 test("a batch reply that doesn't check out is translated text by text", async ({

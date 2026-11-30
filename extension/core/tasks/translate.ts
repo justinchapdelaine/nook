@@ -2,7 +2,7 @@
 // answer back, and checks it. Features call this and never see the model or
 // the host: this module owns the connection and turns host errors into reasons.
 import type { PendingRequest } from "../runtime/client";
-import type { ChatMessage, Priority } from "../runtime/protocol";
+import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
 import { hostClient, TaskError, toTaskError } from "./host";
 import { findRepetition } from "./repetition";
 
@@ -28,7 +28,7 @@ export function translatePrompt(text: string, from: string | undefined, to: stri
   return [
     {
       role: "system",
-      content: `Translate the user's text${source} to ${languageName(to)}. Keep the same paragraphs and line breaks. Reply in plain text with the translation only, without Markdown, notes, quotes or explanations.`,
+      content: `Translate the user's text${source} to ${languageName(to)}. Reply in plain text with the translation only, without Markdown, notes, quotes or explanations.`,
     },
     { role: "user", content: text },
   ];
@@ -60,54 +60,79 @@ export interface Translation {
 const cleanerFor = (source: string) =>
   source.includes("*") ? (reply: string) => reply.trim() : (reply: string) => reply.replaceAll("*", "").trim();
 
-export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
-  const clean = cleanerFor(text);
-  let sofar = "";
+/**
+ * Runs one translation request with the repetition guard watching its
+ * stream: when the reply starts looping, the request is cancelled and the
+ * reply kept up to the loop. `onReply` gets the reply so far each time it
+ * changes. Host failures reject with TaskError.
+ */
+function guardedRequest(
+  request: Omit<GenerateRequest, "temperature">,
+  source: string,
+  options: { onReply?(reply: string): void; onLoading?(fraction: number): void },
+): PendingRequest<{ reply: string; cut?: Translation["cut"] }> {
+  let reply = "";
   let repeatedAt = -1;
-  const request = hostClient().request(
-    {
-      type: "generate",
-      request: {
-        family: options.family,
-        priority: options.priority,
-        messages: translatePrompt(text, options.from, options.to),
-        maxTokens: maxTokensFor(text),
-        temperature: 0,
-      },
-    },
+  const pending = hostClient().request(
+    { type: "generate", request: { ...request, temperature: 0 } },
     {
       onProgress: (_text, fraction) => options.onLoading?.(fraction),
       onRestart: () => {
-        sofar = "";
-        options.onText?.("");
+        reply = "";
+        options.onReply?.("");
       },
       onDelta: (delta) => {
         if (repeatedAt >= 0) return;
-        sofar += delta;
-        repeatedAt = findRepetition(sofar, text);
+        reply += delta;
+        repeatedAt = findRepetition(reply, source);
         if (repeatedAt >= 0) {
-          sofar = sofar.slice(0, repeatedAt);
-          request.cancel();
+          reply = reply.slice(0, repeatedAt);
+          pending.cancel();
         }
-        options.onText?.(clean(sofar));
+        options.onReply?.(reply);
       },
     },
   );
-  const result = (async (): Promise<Translation> => {
+  const result = (async () => {
     try {
-      const { finishReason } = await request.result;
-      return finishReason === "length" ? { text: clean(sofar), cut: "length" } : { text: clean(sofar) };
+      const { finishReason } = await pending.result;
+      return finishReason === "length" ? { reply, cut: "length" as const } : { reply };
     } catch (error) {
       // The guard cancelled the reply itself; what came before the loop is the answer.
-      if (repeatedAt >= 0) return { text: clean(sofar), cut: "repetition" };
+      if (repeatedAt >= 0) return { reply, cut: "repetition" as const };
       throw toTaskError(error);
     }
   })();
+  return { result, cancel: pending.cancel };
+}
+
+export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
+  const clean = cleanerFor(text);
+  const request = guardedRequest(
+    {
+      family: options.family,
+      priority: options.priority,
+      messages: translatePrompt(text, options.from, options.to),
+      maxTokens: maxTokensFor(text),
+    },
+    text,
+    { onLoading: options.onLoading, onReply: (reply) => options.onText?.(clean(reply)) },
+  );
+  const result = request.result.then(({ reply, cut }) => (cut ? { text: clean(reply), cut } : { text: clean(reply) }));
   return { result, cancel: request.cancel };
 }
 
 /** Most texts one batch request takes (Nook Bench E6: 4 is about 15% faster per text than 1, with no loss). */
 export const BATCH_SIZE = 4;
+/** Most text one batch carries, so its reply stays a few seconds long and well inside the token limit. */
+export const MAX_BATCH_CHARS = 1200;
+
+/** Whether `next` can join a batch that holds `texts`: at most BATCH_SIZE texts and MAX_BATCH_CHARS together, but a first text always fits. */
+export function fitsBatch(texts: readonly string[], next: string): boolean {
+  if (texts.length === 0) return true;
+  if (texts.length >= BATCH_SIZE) return false;
+  return texts.reduce((sum, text) => sum + text.length, next.length) <= MAX_BATCH_CHARS;
+}
 
 export function batchPrompt(texts: readonly string[], from: string | undefined, to: string): ChatMessage[] {
   const source = from ? ` from ${languageName(from)}` : "";
@@ -135,7 +160,7 @@ export function batchSchema(count: number): string {
   });
 }
 
-/** A batch reply's translations, or undefined when it doesn't check out: wrong count, or an empty translation of a text. */
+/** A batch reply's translations, or undefined when it doesn't check out: wrong count, or a translation left empty. */
 export function parseBatch(reply: string, texts: readonly string[]): string[] | undefined {
   let parsed: unknown;
   try {
@@ -145,8 +170,8 @@ export function parseBatch(reply: string, texts: readonly string[]): string[] | 
   }
   const translations = (parsed as { translations?: unknown } | null)?.translations;
   if (!Array.isArray(translations) || translations.length !== texts.length) return undefined;
-  const result = translations.map((t, i) => (typeof t === "string" ? cleanerFor(texts[i] as string)(t) : ""));
-  return result.every((t, i) => t !== "" || (texts[i] as string).trim() === "") ? result : undefined;
+  const result = translations.map((t, i) => (typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : ""));
+  return result.every((t) => t !== "") ? result : undefined;
 }
 
 export interface BatchOptions {
@@ -155,21 +180,25 @@ export interface BatchOptions {
   /** Source language, when known; one for the whole batch. */
   from?: string;
   to: string;
+  /** Called while the model loads, with a fraction from 0 to 1. */
+  onLoading?(fraction: number): void;
 }
 
 /**
- * Translates up to BATCH_SIZE separate texts in one request, the reply held
- * to a JSON array of the same length. A reply that doesn't check out (cut
- * off, stuck repeating itself, or a translation left empty) is not retried
- * as a batch: each text is then translated on its own, so one bad reply
- * costs a few small requests rather than the batch. The result has one
- * translation per text, in order; a text whose own translation came back
- * empty is undefined. A host failure rejects with TaskError.
+ * Translates separate texts, as many as fitsBatch allows, in one request,
+ * the reply held to a JSON array of the same length. A reply that doesn't
+ * check out (cut off, stuck repeating itself, or a translation left empty)
+ * is not retried as a batch: each text is then translated on its own, so
+ * one bad reply costs a few small requests rather than the batch. A single
+ * text goes straight to translate(). The result has one translation per
+ * text, in order; a text whose own translation came back empty is
+ * undefined. A host failure rejects with TaskError.
  */
 export function translateBatch(
   texts: readonly string[],
   options: BatchOptions,
 ): PendingRequest<(string | undefined)[]> {
+  if (!texts.every((text, i) => fitsBatch(texts.slice(0, i), text))) throw new Error("Too much text for one batch");
   let cancelled = false;
   let current: PendingRequest<unknown> | undefined;
   const cancel = () => {
@@ -178,52 +207,31 @@ export function translateBatch(
   };
   const source = texts.join("\n");
   const result = (async () => {
-    let reply = "";
-    let looped = false;
-    const request = hostClient().request(
-      {
-        type: "generate",
-        request: {
+    if (texts.length > 1) {
+      const request = guardedRequest(
+        {
           family: options.family,
           priority: options.priority,
           messages: batchPrompt(texts, options.from, options.to),
           // Quotes, commas and the JSON around the texts take a few tokens each.
           maxTokens: Math.min(MAX_OUTPUT_TOKENS, maxTokensFor(source) + 16 * texts.length),
-          temperature: 0,
           jsonSchema: batchSchema(texts.length),
         },
-      },
-      {
-        onRestart: () => {
-          reply = "";
-        },
-        onDelta: (delta) => {
-          if (looped) return;
-          reply += delta;
-          if (findRepetition(reply, source) >= 0) {
-            looped = true;
-            request.cancel();
-          }
-        },
-      },
-    );
-    current = request;
-    let finishReason: string | null = null;
-    try {
-      ({ finishReason } = await request.result);
-    } catch (error) {
-      if (!looped) throw toTaskError(error);
+        source,
+        { onLoading: options.onLoading },
+      );
+      current = request;
+      const { reply, cut } = await request.result;
+      const parsed = cut ? undefined : parseBatch(reply, texts);
+      if (parsed) return parsed;
+      console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     }
-    const parsed = looped || finishReason === "length" ? undefined : parseBatch(reply, texts);
-    if (parsed) return parsed;
-    console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     const each: (string | undefined)[] = [];
     for (const text of texts) {
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
       const single = translate(text, options);
       current = single;
-      const { text: translation } = await single.result;
-      each.push(translation || undefined);
+      each.push((await single.result).text || undefined);
     }
     return each;
   })();

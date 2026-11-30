@@ -6,7 +6,7 @@
 import { primaryLanguage } from "../../core/settings";
 
 /** Enough text for a reliable guess; detection gets slower, not better, past this. */
-const SAMPLE_CHARS = 2000;
+export const SAMPLE_CHARS = 2000;
 
 export interface Detection {
   isReliable: boolean;

@@ -75,15 +75,16 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
     const parent = node.parentElement;
     if (!parent || !node.data.trim() || !include(node)) return;
     const block = nearestBlock(parent);
-    byElement.set(block, [...(byElement.get(block) ?? []), node]);
+    const nodes = byElement.get(block);
+    if (nodes) nodes.push(node);
+    else byElement.set(block, [node]);
   };
 
-  // An added text node, or one inside a skipped element, is checked on its own.
+  // A root inside a skipped element (a page can add text anywhere) has nothing to collect.
+  for (let e = root instanceof Element ? root : root.parentElement; e; e = e.parentElement) if (skipped(e)) return [];
   if (root instanceof Text) {
-    for (let e = root.parentElement; e; e = e.parentElement) if (skipped(e)) return [];
     take(root);
   } else if (root instanceof Element) {
-    for (let e: Element | null = root; e; e = e.parentElement) if (skipped(e)) return [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode: (node) =>
         node instanceof Element && skipped(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
@@ -130,10 +131,14 @@ export function setTranslation(block: Block, translation: string): void {
   }
 }
 
-/** Puts the original text back in the block's own nodes and removes any node Nook added. */
-export function restoreOriginal(block: Block): void {
+/**
+ * Puts the original text back in the block's own nodes and removes any node
+ * Nook added. `except` is a node the page has since rewritten itself, which
+ * keeps the page's text.
+ */
+export function restoreOriginal(block: Block, except?: Text): void {
   block.nodes.forEach((node, i) => {
-    node.data = block.originals[i] ?? "";
+    if (node !== except) node.data = block.originals[i] ?? "";
   });
   block.added?.remove();
   block.added = undefined;

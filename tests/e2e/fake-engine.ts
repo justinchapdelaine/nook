@@ -48,7 +48,11 @@ export function createEngine(): Engine {
     },
     async generate(request, onDelta, signal) {
       const text = request.messages.at(-1)?.content ?? "";
-      if (request.jsonSchema?.includes('"translations"')) {
+      // The schema's one required property says which task this is.
+      const task = request.jsonSchema
+        ? (JSON.parse(request.jsonSchema) as { required: string[] }).required[0]
+        : undefined;
+      if (task === "translations") {
         const texts = JSON.parse(text) as string[];
         if (/\bslow\b/i.test(text)) await sleep(1000);
         if (signal.aborted) return { finishReason: "abort" };
@@ -59,12 +63,13 @@ export function createEngine(): Engine {
         );
         return { finishReason: "stop" };
       }
-      if (request.jsonSchema) {
+      if (task === "groups") {
         if (/\bslow\b/i.test(text)) await sleep(2000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(fakeGrouping(text, request.temperature));
         return { finishReason: "stop" };
       }
+      if (task !== undefined) throw new Error(`The fake engine knows no task with a "${task}" reply`);
       const looping = /\bloop\b/i.test(text);
       const delay = /\bslow\b/i.test(text) ? 300 : 10;
       const upper = /\bmerge\b/i.test(text) ? text.toUpperCase().replace(/\s+/g, " ") : text.toUpperCase();

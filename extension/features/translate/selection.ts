@@ -1,12 +1,11 @@
 // Translate selection: reads the selected text, works out its language, and
 // streams its translation into a bubble under it.
-import type { OpenSetupMessage } from "../../core/messages";
 import { getSettings } from "../../core/settings";
-import { TaskError } from "../../core/tasks/host";
 import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
 import type { BubbleView } from "./bubble";
 import { openBubble } from "./bubble";
+import { reportFailure } from "./failure";
 import { detectLanguage, sameLanguage } from "./language";
 import { languageLabel } from "./languages";
 import { paragraphs } from "./segments";
@@ -91,16 +90,6 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
     };
     bubble.setStatus(cut ? `${done}${note[cut]}` : done);
   } catch (error) {
-    const reason = error instanceof TaskError ? error.reason : undefined;
-    if (reason === "cancelled") return;
-    if (reason === "not-downloaded") {
-      bubble.setStatus("Nook needs to download its language model first. Opening settings…");
-      await chrome.runtime.sendMessage({ type: "setup:open" } satisfies OpenSetupMessage);
-      return;
-    }
-    if (reason === "no-webgpu") {
-      return bubble.setStatus("Translation needs WebGPU, which this browser or GPU doesn't offer.");
-    }
-    bubble.setStatus(`Translation failed: ${error instanceof Error ? error.message : String(error)}`);
+    await reportFailure(error, (status) => bubble.setStatus(status));
   }
 }
