@@ -127,3 +127,26 @@ Batches of 4 save about 15% with no quality loss and no blocks mapped back to th
 - Closing a tab and restoring it through `sessions` worked, and the closed tab's URL was visible.
 - The UI language reads as `en-GB`.
 - The console showed only the expected warning that `powerPreference` is ignored on Windows.
+
+## Tab grouping quality (E8)
+
+Run 2026-11-29 on the same machine with bench 0.1.5, and again with 0.1.7 to add the per-tab format: five made-up windows of 18 to 25 tabs, three runs each (the second and third with the tabs shuffled), at temperature 0. How E8 works and what each score means is in [bench/README.md](../bench/README.md#tab-grouping-quality-e8).
+
+| Model, prompt | Pair F1 | Precision | Recall | Between runs | Checked out | Median time | Median tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2B, shipped | 0.45 | 0.66 | 0.43 | 0.26 | 14/15 | 5.4 s | 279 |
+| 2B, plainNames | 0.40 | 0.67 | 0.34 | 0.33 | 14/15 | 4.8 s | 333 |
+| 2B, merge | 0.43 | 0.68 | 0.38 | 0.27 | 14/15 | 2.2 s | 136 |
+| 2B, both | 0.41 | 0.61 | 0.43 | 0.24 | 15/15 | 3.0 s | 210 |
+| 2B, perTab | 0.04 | 0.31 | 0.04 | 0.40 | 15/15 | 1.8 s | 71 |
+| 0.8B, shipped | 0.39 | 0.35 | 0.64 | 0.49 | 15/15 | 1.0 s | 50 |
+| 0.8B, perTab | 0.24 | 0.20 | 0.40 | 0.45 | 15/15 | 1.6 s | 73 |
+
+- **Wording is not the lever.** The three variants score within noise of the shipped prompt, which is slightly best. Asking for folder-style names did not stop names after stores and platforms ("Staples.ca", "IKEA CA", "Twitch", "YouTube"), and asking to merge related groups did not merge them.
+- **2B splits topics and leaves tabs out.** What it groups is mostly right (precision about two thirds), but it finds well under half of the pairs that belong together: the trip becomes flights, hotels and guides; most of the shopping window stays ungrouped; the streamer's pages split by platform.
+- **The answer depends on tab order.** Runs of one window in a different order agree only about 0.3, so the same window grouped the same way in Helium because its order didn't change.
+- **One reply in fifteen ran to the token limit** by repeating tab numbers (`1, 21, 22, 21, 22, …`), which the schema's caps allow up to the tab count per group.
+- **Replies are longer than they need to be.** 2B often spreads the JSON over indented lines; the shipped prompt's median is 279 tokens and 5.4 s.
+- **One topic per tab is much worse.** Every reply checked out, but 2B marked nearly every tab "Other" (no groups at all in 9 of 15 runs), and 0.8B wrote topics in a repeating cycle unrelated to the tabs ("Education: 1 17", "Politics: 2 18", …). Writing tab 1's topic before reading the rest seems to leave a small model nothing to group against. The shipped format, where the model names groups and lists their tabs, stays.
+- **The numbers repeat exactly.** The second run gave the same scores for the four shared prompts, so a single run per prompt is enough to compare them on this machine.
+- **0.8B is not fit for grouping.** It puts nearly every tab of a window in one group ("Shopping", "Education"), hence its high recall and low precision. This settles the plan's question of shipping 0.8B for tab grouping only: it should not be.

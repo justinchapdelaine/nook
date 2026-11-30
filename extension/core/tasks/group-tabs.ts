@@ -180,6 +180,16 @@ export function parseGrouping(
   return result;
 }
 
+/** Checks a finished reply as parseGrouping does; one cut off at the length limit never checks out. */
+export function checkReply(
+  reply: string,
+  finishReason: string | null,
+  count: number,
+  existing: readonly string[] = [],
+): TopicGroup[] | { problem: string } {
+  return finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply, count, existing);
+}
+
 export interface GroupByTopicOptions {
   family: string;
 }
@@ -227,8 +237,7 @@ export async function groupByTopic(
     const { finishReason } = await request.result.catch((error: unknown) => {
       throw toTaskError(error);
     });
-    const result =
-      finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply, count, existing);
+    const result = checkReply(reply, finishReason, count, existing);
     // Verbose level, hidden unless asked for: the prompt and reply, for judging the model's groupings.
     console.debug("Nook: tab grouping", { prompt: messages[1]?.content, reply });
     if (Array.isArray(result)) return result;
