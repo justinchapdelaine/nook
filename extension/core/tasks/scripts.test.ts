@@ -1,0 +1,25 @@
+import { expect, test } from "vitest";
+import { inWrongScript } from "./scripts";
+
+test("a reply in the target language's script passes", () => {
+  expect(inWrongScript("The cat is asleep.", "Le chat dort.", "en")).toBe(false);
+  expect(inWrongScript("猫在睡觉。", "Le chat dort.", "zh")).toBe(false);
+  expect(inWrongScript("猫が寝ている。", "Le chat dort.", "ja")).toBe(false);
+  expect(inWrongScript("Кот спит, сказал Apple.", "Le chat dort, dit Apple.", "ru")).toBe(false);
+});
+
+test("a reply drifting into another script is caught", () => {
+  expect(inWrongScript("The cat 正在睡觉.", "Le chat dort.", "en")).toBe(true);
+  expect(inWrongScript("Кот спит.", "Le chat dort.", "en")).toBe(true);
+  expect(inWrongScript("猫在睡觉。", "Le chat dort.", "ru")).toBe(true);
+});
+
+test("scripts already in the source, and Latin, are always allowed", () => {
+  expect(inWrongScript("The film 千と千尋 won.", "Le film 千と千尋 a gagné.", "en")).toBe(false);
+  expect(inWrongScript("猫在 iPhone 上睡觉。", "Le chat dort sur l'iPhone.", "zh")).toBe(false);
+});
+
+test("a target whose script isn't known is never flagged", () => {
+  expect(inWrongScript("猫", "chat", "am")).toBe(false);
+  expect(inWrongScript("猫", "chat", "not a tag!")).toBe(false);
+});

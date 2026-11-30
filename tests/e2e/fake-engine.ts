@@ -12,6 +12,7 @@
 // A request whose schema asks for "translations" is a page batch: each text
 // in the JSON array is upper-cased, with these words changing the reply:
 //   "badbatch"  the batch reply is never valid, so each text goes on its own
+//   "drift"     that text's translation drifts into Chinese, as Qwen does; alone it is fine
 //   "slow"      the reply comes after 1 s
 //
 // Any other request with a JSON schema is tab grouping: each numbered line goes in a
@@ -59,7 +60,7 @@ export function createEngine(): Engine {
         onDelta(
           /\bbadbatch\b/i.test(text)
             ? '{"translations":['
-            : JSON.stringify({ translations: texts.map((t) => t.toUpperCase()) }),
+            : JSON.stringify({ translations: texts.map((t) => (/\bdrift\b/i.test(t) ? "猫" : "") + t.toUpperCase()) }),
         );
         return { finishReason: "stop" };
       }

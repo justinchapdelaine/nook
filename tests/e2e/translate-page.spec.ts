@@ -175,6 +175,20 @@ test("a batch reply that doesn't check out is translated text by text", async ({
   expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
 });
 
+test("a batch translation that drifts into another language's script is redone on its own", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#plain")?.append(" drift"));
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  expect(await text(page, "#plain")).toMatch(/^LE CHAT DORT.*DRIFT$/);
+  expect(await page.evaluate(() => /\p{Script=Han}/u.test(document.body.textContent ?? ""))).toBe(false);
+});
+
 test("a page already in the target language isn't translated", async ({ page, extensionId, serviceWorker }) => {
   await download(page, extensionId);
   await translateArticle(page, serviceWorker, "/english");

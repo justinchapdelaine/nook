@@ -19,17 +19,17 @@ test("the batch schema holds the reply to exactly as many strings as texts", () 
 });
 
 test("parseBatch takes a reply with one translation per text, tidied", () => {
-  expect(parseBatch('{"translations":[" One ","**Two**"]}', ["Un", "Deux"])).toEqual(["One", "Two"]);
+  expect(parseBatch('{"translations":[" One ","**Two**"]}', ["Un", "Deux"], "en")).toEqual(["One", "Two"]);
   // Asterisks the source had stay.
-  expect(parseBatch('{"translations":["*Note*"]}', ["*Note*"])).toEqual(["*Note*"]);
+  expect(parseBatch('{"translations":["*Note*"]}', ["*Note*"], "en")).toEqual(["*Note*"]);
 });
 
 test("parseBatch turns down a reply that isn't JSON, has the wrong count or leaves a text empty", () => {
-  expect(parseBatch('{"translations":["One"', ["Un"])).toBeUndefined();
-  expect(parseBatch('{"translations":["One"]}', ["Un", "Deux"])).toBeUndefined();
-  expect(parseBatch('{"translations":["One",""]}', ["Un", "Deux"])).toBeUndefined();
-  expect(parseBatch('{"translations":["One",3]}', ["Un", "Deux"])).toBeUndefined();
-  expect(parseBatch("null", ["Un"])).toBeUndefined();
+  expect(parseBatch('{"translations":["One"', ["Un"], "en")).toBeUndefined();
+  expect(parseBatch('{"translations":["One"]}', ["Un", "Deux"], "en")).toBeUndefined();
+  expect(parseBatch('{"translations":["One",""]}', ["Un", "Deux"], "en")).toBeUndefined();
+  expect(parseBatch('{"translations":["One",3]}', ["Un", "Deux"], "en")).toBeUndefined();
+  expect(parseBatch("null", ["Un"], "en")).toBeUndefined();
 });
 
 test("fitsBatch takes up to 4 texts and a character budget, but always a first text", () => {
@@ -37,4 +37,9 @@ test("fitsBatch takes up to 4 texts and a character budget, but always a first t
   expect(fitsBatch(["a", "b", "c"], "d")).toBe(true);
   expect(fitsBatch(["a", "b", "c", "d"], "e")).toBe(false);
   expect(fitsBatch(["x".repeat(MAX_BATCH_CHARS - 5)], "123456")).toBe(false);
+});
+
+test("parseBatch turns down a translation that drifted into another language's script", () => {
+  expect(parseBatch('{"translations":["One","猫在睡觉"]}', ["Un", "Deux"], "en")).toBeUndefined();
+  expect(parseBatch('{"translations":["猫在睡觉"]}', ["Le chat dort"], "zh")).toEqual(["猫在睡觉"]);
 });

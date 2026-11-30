@@ -5,6 +5,7 @@ import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
 import { hostClient, TaskError, toTaskError } from "./host";
 import { findRepetition } from "./repetition";
+import { inWrongScript } from "./scripts";
 
 /** Longest text one request takes: with its answer, it fits the 8K context window even for Chinese or Japanese. */
 export const MAX_INPUT_CHARS = 4000;
@@ -142,7 +143,7 @@ export function batchPrompt(texts: readonly string[], from: string | undefined, 
       content:
         `Translate${source} to ${languageName(to)}. The user sends a JSON array of ${texts.length} separate texts from one web page. ` +
         `Reply with JSON only, in this shape: {"translations":["..."]}, with exactly ${texts.length} strings: the translation of each text, in the same order. ` +
-        "Translate each text on its own, in plain text without Markdown, notes or explanations.",
+        `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.`,
     },
     { role: "user", content: JSON.stringify(texts) },
   ];
@@ -160,8 +161,12 @@ export function batchSchema(count: number): string {
   });
 }
 
-/** A batch reply's translations, or undefined when it doesn't check out: wrong count, or a translation left empty. */
-export function parseBatch(reply: string, texts: readonly string[]): string[] | undefined {
+/**
+ * A batch reply's translations, or undefined when it doesn't check out:
+ * wrong count, a translation left empty, or one written in another
+ * language's script (see inWrongScript).
+ */
+export function parseBatch(reply: string, texts: readonly string[], to: string): string[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(reply);
@@ -171,7 +176,7 @@ export function parseBatch(reply: string, texts: readonly string[]): string[] | 
   const translations = (parsed as { translations?: unknown } | null)?.translations;
   if (!Array.isArray(translations) || translations.length !== texts.length) return undefined;
   const result = translations.map((t, i) => (typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : ""));
-  return result.every((t) => t !== "") ? result : undefined;
+  return result.every((t, i) => t !== "" && !inWrongScript(t, texts[i] ?? "", to)) ? result : undefined;
 }
 
 export interface BatchOptions {
@@ -191,8 +196,8 @@ export interface BatchOptions {
  * is not retried as a batch: each text is then translated on its own, so
  * one bad reply costs a few small requests rather than the batch. A single
  * text goes straight to translate(). The result has one translation per
- * text, in order; a text whose own translation came back empty, or was
- * cut short, is undefined. A host failure rejects with TaskError.
+ * text, in order; a text whose own translation came back empty, cut short
+ * or in the wrong script is undefined. A host failure rejects with TaskError.
  */
 export function translateBatch(
   texts: readonly string[],
@@ -222,7 +227,7 @@ export function translateBatch(
       );
       current = request;
       const { reply, cut } = await request.result;
-      const parsed = cut ? undefined : parseBatch(reply, texts);
+      const parsed = cut ? undefined : parseBatch(reply, texts, options.to);
       if (parsed) return parsed;
       console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     }
@@ -231,9 +236,9 @@ export function translateBatch(
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
       const single = translate(text, options);
       current = single;
-      // A reply cut short would lose the rest of the text, so it counts as failed.
+      // A reply cut short would lose the rest of the text, and one in the wrong script isn't a translation: both count as failed.
       const { text: translation, cut } = await single.result;
-      each.push(cut ? undefined : translation || undefined);
+      each.push(cut || !translation || inWrongScript(translation, text, options.to) ? undefined : translation);
     }
     return each;
   })();
