@@ -117,13 +117,18 @@ test("text the page adds or rewrites later is translated too", async ({ page, ex
     // A page re-rendering a translated paragraph with new text.
     const plain = document.querySelector("#plain")?.firstChild as Text;
     plain.data = "Le chat ouvre un œil.";
+    // A page writing into the text node Nook added to a formatted paragraph.
+    const formatted = document.querySelector("#formatted")?.firstChild as Text;
+    formatted.data = "Le chat est réveillé.";
   });
+  await expect.poll(() => text(page, "#formatted")).toBe("LE CHAT EST RÉVEILLÉ.");
   await expect.poll(() => text(page, "#added")).toBe("LE CHIEN ARRIVE DANS LE JARDIN.");
   await expect.poll(() => text(page, "#plain")).toBe("LE CHAT OUVRE UN ŒIL.");
   // Show original leaves the page's own new text alone.
   await pickTranslatePage(serviceWorker, page.url());
   expect(await text(page, "#added")).toBe("Le chien arrive dans le jardin.");
   expect(await text(page, "#plain")).toBe("Le chat ouvre un œil.");
+  expect(await text(page, "#formatted")).toBe("Le chat est réveillé.");
 });
 
 test("Cancel stops translating and keeps what is done; blocks being translated pulse", async ({

@@ -27,7 +27,8 @@ const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
 const cache = new Map<string, string>();
-const cacheKey = (from: string | undefined, to: string, text: string) => `${from ?? ""}\n${to}\n${text}`;
+const cacheKey = (family: string, from: string | undefined, to: string, text: string) =>
+  `${family}\n${from ?? ""}\n${to}\n${text}`;
 
 interface Piece {
   text: string;
@@ -97,9 +98,8 @@ class PageSession {
     const indicator = this.indicator;
     shown = indicator;
     this.indicator.setStatus("Translating the page…");
-    const blocks = collectBlocks(document.body);
     let sample = "";
-    for (const block of blocks) {
+    for (const block of collectBlocks(document.body)) {
       if (sample.length >= SAMPLE_CHARS) break;
       sample += `${block.text}\n`;
     }
@@ -112,7 +112,9 @@ class PageSession {
       this.end(`This page is already in ${languageLabel(this.to)}.`);
       return;
     }
-    for (const block of blocks) this.add(block);
+    // Collected again now, with no wait before the observer starts, so a change the page made
+    // while the settings and language were read can't be missed.
+    for (const block of collectBlocks(document.body)) this.add(block);
     this.observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     addEventListener("scroll", this.markStale, { passive: true, capture: true });
     addEventListener("resize", this.markStale, { passive: true });
@@ -247,7 +249,7 @@ class PageSession {
       if (batch.length > 0 && lang !== from) break;
       for (const piece of entry.pieces) {
         if (piece.state !== "waiting") continue;
-        const cached = cache.get(cacheKey(lang, this.to, piece.text));
+        const cached = cache.get(cacheKey(this.family, lang, this.to, piece.text));
         if (cached !== undefined) {
           piece.state = "done";
           piece.translation = cached;
@@ -282,7 +284,7 @@ class PageSession {
           const { piece } = batch[i] as { piece: Piece };
           piece.state = "done";
           piece.translation = translation;
-          if (translation !== undefined) cache.set(cacheKey(from, this.to, piece.text), translation);
+          if (translation !== undefined) cache.set(cacheKey(this.family, from, this.to, piece.text), translation);
         });
         for (const entry of entries) this.finishIfDone(entry);
         void this.pump();
@@ -383,7 +385,14 @@ class PageSession {
 
   private release(entry: Entry, changed: Text): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
-    if (entry.state === "translated") {
+    if (entry.state === "translated" && changed === entry.block.added) {
+      // The page wrote into the node Nook added, so that node is now the page's text, and the
+      // emptied nodes stay as the page sees them.
+      this.owner.delete(changed);
+      entry.block.added = undefined;
+      this.translated.delete(entry);
+      entry.state = "skipped";
+    } else if (entry.state === "translated") {
       // Its other nodes hold Nook's text; they go back to the original, and the block is translated again whole.
       this.write(() => restoreOriginal(entry.block, changed));
       this.translated.delete(entry);
