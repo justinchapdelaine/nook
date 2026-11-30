@@ -191,8 +191,8 @@ export interface BatchOptions {
  * is not retried as a batch: each text is then translated on its own, so
  * one bad reply costs a few small requests rather than the batch. A single
  * text goes straight to translate(). The result has one translation per
- * text, in order; a text whose own translation came back empty is
- * undefined. A host failure rejects with TaskError.
+ * text, in order; a text whose own translation came back empty, or was
+ * cut short, is undefined. A host failure rejects with TaskError.
  */
 export function translateBatch(
   texts: readonly string[],
@@ -231,7 +231,9 @@ export function translateBatch(
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
       const single = translate(text, options);
       current = single;
-      each.push((await single.result).text || undefined);
+      // A reply cut short would lose the rest of the text, so it counts as failed.
+      const { text: translation, cut } = await single.result;
+      each.push(cut ? undefined : translation || undefined);
     }
     return each;
   })();

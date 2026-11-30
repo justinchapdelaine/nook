@@ -38,7 +38,7 @@ describe("collectBlocks", () => {
   test("skips code, form fields, editable areas, translate=no and text without letters", () => {
     const blocks = page(`
       <pre>code</pre><p><code>x = 1</code></p><textarea>champ</textarea>
-      <div contenteditable>édition</div><p translate="no">Nom</p><p class="notranslate">Nom</p>
+      <div contenteditable>édition</div><p translate="no">Nom</p><p translate="NO">Nom</p><p class="notranslate">Nom</p>
       <p>12 345 — 67</p><script>var a = "b";</script><p>Gardé</p>`);
     expect(blocks.map((b) => b.text)).toEqual(["Gardé"]);
   });

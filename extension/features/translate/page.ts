@@ -48,6 +48,8 @@ interface Entry {
 }
 
 let session: PageSession | undefined;
+/** The indicator on the page, which a new session replaces rather than stacking another on it. */
+let shown: IndicatorView | undefined;
 
 export async function togglePageTranslation(): Promise<void> {
   if (session) {
@@ -85,9 +87,15 @@ class PageSession {
   };
 
   async start(): Promise<void> {
+    shown?.close();
+    // Closing it while translating stops translating; once done, the translation stays and the menu still restores it.
     this.indicator = openIndicator(() => {
       this.indicator = undefined;
+      if (shown === indicator) shown = undefined;
+      if (!this.stopped) this.end();
     });
+    const indicator = this.indicator;
+    shown = indicator;
     this.indicator.setStatus("Translating the page…");
     const blocks = collectBlocks(document.body);
     let sample = "";
@@ -113,6 +121,7 @@ class PageSession {
 
   showOriginal(): void {
     this.end();
+    this.observer.disconnect();
     if (session === this) session = undefined;
     this.write(() => {
       for (const entry of this.translated) restoreOriginal(entry.block);
@@ -129,8 +138,12 @@ class PageSession {
   private end(status?: string): void {
     if (this.stopped) return;
     this.stopped = true;
-    if (session === this && this.translated.size === 0) session = undefined;
-    this.observer.disconnect();
+    // While anything is translated, the observer keeps watching, so text the page rewrites
+    // meanwhile is never overwritten by Show original.
+    if (this.translated.size === 0) {
+      if (session === this) session = undefined;
+      this.observer.disconnect();
+    }
     removeEventListener("scroll", this.markStale, { capture: true });
     removeEventListener("resize", this.markStale);
     for (const request of this.requests) request.cancel();
@@ -230,7 +243,8 @@ class PageSession {
         continue;
       }
       const lang = detected ?? this.pageLanguage;
-      if (batch.length > 0 && lang !== from) continue;
+      // A block in another language ends the batch, so it never passes over blocks nearer the viewport.
+      if (batch.length > 0 && lang !== from) break;
       for (const piece of entry.pieces) {
         if (piece.state !== "waiting") continue;
         const cached = cache.get(cacheKey(lang, this.to, piece.text));
@@ -351,11 +365,14 @@ class PageSession {
         if (entry) this.release(entry, node);
         const count = (this.rewrites.get(node) ?? 0) + 1;
         this.rewrites.set(node, count);
-        if (count <= MAX_REWRITES) roots.push(node);
+        // The whole block is collected again, with the page's new text, so it isn't left half translated.
+        if (count <= MAX_REWRITES) roots.push(entry?.block.element ?? node);
       } else {
         roots.push(...record.addedNodes);
       }
     }
+    // Once stopped, Nook only lets go of what the page rewrites; it translates nothing new.
+    if (this.stopped) return;
     const before = this.total;
     for (const root of roots) {
       if (!root.isConnected) continue;
@@ -367,7 +384,7 @@ class PageSession {
   private release(entry: Entry, changed: Text): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
     if (entry.state === "translated") {
-      // Its other nodes hold Nook's text; they go back to the original, so nothing is left half translated.
+      // Its other nodes hold Nook's text; they go back to the original, and the block is translated again whole.
       this.write(() => restoreOriginal(entry.block, changed));
       this.translated.delete(entry);
       entry.state = "skipped";

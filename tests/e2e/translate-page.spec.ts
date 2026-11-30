@@ -135,19 +135,25 @@ test("Cancel stops translating and keeps what is done; blocks being translated p
   await page.goto("http://example.com/article");
   // Every batch takes a second.
   await page.evaluate(() => {
-    for (const p of document.querySelectorAll("p, li, td, h1")) p.append(" slow");
+    for (const p of document.querySelectorAll("p, li, td, h1")) (p.lastChild as Text).appendData(" slow");
   });
   await pickTranslatePage(serviceWorker, page.url());
   await expect.poll(async () => (await indicator(page))?.action).toBe("Cancel");
   await expect.poll(() => animating(page)).toBe(true);
-  await expect.poll(() => text(page, "#title")).toMatch(/SLOW$/);
+  await expect.poll(() => text(page, "#plain")).toMatch(/SLOW$/);
   await pressIndicatorAction(page);
   await expect.poll(() => finished(page)).toBe("Stopped.");
   expect(await indicator(page)).toEqual({ status: "Stopped.", action: "Show original" });
+  // The page rewrites a translated paragraph after the cancel; Show original must keep the page's text.
+  await page.evaluate(() => {
+    (document.querySelector("#plain")?.firstChild as Text).data = "Nouveau texte slow";
+  });
   expect(await text(page, "#far")).toMatch(/^Le chat/);
   await page.waitForTimeout(1500);
   expect(await text(page, "#far")).toMatch(/^Le chat/);
   expect(await animating(page)).toBe(false);
+  await pressIndicatorAction(page);
+  expect(await text(page, "#plain")).toBe("Nouveau texte slow");
 });
 
 test("a batch reply that doesn't check out is translated text by text", async ({
@@ -169,6 +175,13 @@ test("a page already in the target language isn't translated", async ({ page, ex
   await translateArticle(page, serviceWorker, "/english");
   await expect.poll(() => finished(page)).toBe("This page is already in English.");
   expect(await text(page, "#text")).toMatch(/^The cat/);
+  // Asking again replaces the indicator rather than stacking another on it.
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("This page is already in English.");
+  const panels = await page.evaluate(
+    () => [...document.documentElement.children].filter((e) => e.shadowRoot === null && e.tagName === "DIV").length,
+  );
+  expect(panels).toBe(1);
 });
 
 test("translating a page before the model is downloaded opens the download step", async ({

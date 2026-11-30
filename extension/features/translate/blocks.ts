@@ -42,7 +42,7 @@ export interface Block {
 }
 
 function skipped(element: Element): boolean {
-  if (SKIP.has(element.tagName) || element.getAttribute("translate") === "no") return true;
+  if (SKIP.has(element.tagName) || element.getAttribute("translate")?.toLowerCase() === "no") return true;
   if (element.classList.contains("notranslate")) return true;
   return element instanceof HTMLElement && element.isContentEditable;
 }
