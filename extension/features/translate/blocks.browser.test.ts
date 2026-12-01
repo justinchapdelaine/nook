@@ -57,6 +57,28 @@ describe("collectBlocks", () => {
     ]);
   });
 
+  test("whitespace between formatting, and line breaks, count as spaces in the text sent", () => {
+    const [formatted, lines] = page(
+      `<p>Le chat est <b>très</b> <a href="#">fatigué</a>.</p><p>Ligne un<br>Ligne deux</p>`,
+    );
+    expect(formatted?.text).toBe("Le chat est très fatigué.");
+    expect(formatted?.nodes).toHaveLength(4);
+    expect(lines?.text).toBe("Ligne un Ligne deux");
+  });
+
+  test("text on either side of a block inside it makes two blocks, but an inline-block within a line doesn't", () => {
+    const blocks = page(`
+      <div>Avant<p>Dedans</p>Après</div>
+      <p>Un <span style="display: inline-block">badge</span> au milieu</p>`);
+    expect(blocks.map((b) => [b.element.tagName, b.text])).toEqual([
+      ["DIV", "Avant"],
+      ["P", "Dedans"],
+      ["DIV", "Après"],
+      ["P", "Un au milieu"],
+      ["SPAN", "badge"],
+    ]);
+  });
+
   test("skips code, form fields, editable areas, translate=no and text without letters", () => {
     const blocks = page(`
       <pre>code</pre><p><code>x = 1</code></p><textarea>champ</textarea>
@@ -109,7 +131,7 @@ describe("setTranslation and restoreOriginal", () => {
     setTranslation(block as Block, "One two");
     const bold = document.querySelector("b")?.firstChild as Text;
     bold.data = "trois";
-    restoreOriginal(block as Block, bold);
+    restoreOriginal(block as Block, new Set([bold]));
     expect(document.body.innerHTML).toBe("<p>Un <b>trois</b></p>");
   });
 });

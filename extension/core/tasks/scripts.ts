@@ -21,6 +21,18 @@ const SCRIPTS: Record<string, readonly string[]> = {
   Kore: ["Hangul", "Han"],
 };
 
+/**
+ * Writing systems that borrow Chinese characters but always mix in their
+ * own: Japanese prose has kana, Korean has Hangul. A reply in those that
+ * is a run of Chinese characters with none of its own script is Chinese.
+ */
+const OWN: Record<string, RegExp> = {
+  Jpan: /[\p{Script=Hiragana}\p{Script=Katakana}]/u,
+  Kore: /\p{Script=Hangul}/u,
+};
+/** Chinese characters enough to be a sentence, not a name or a single term. */
+const MIN_HAN = 10;
+
 const CHECKED = [...new Set(Object.values(SCRIPTS).flat())];
 const PATTERNS = new Map(CHECKED.map((script) => [script, new RegExp(`\\p{Script=${script}}`, "u")]));
 
@@ -29,7 +41,8 @@ const scriptsIn = (text: string) => CHECKED.filter((script) => PATTERNS.get(scri
 /**
  * Whether `reply`, meant to be `source` translated to `to`, has letters
  * from a script that neither the target language, the source nor Latin
- * uses. A target whose script isn't known here is never flagged.
+ * uses, or that is Chinese where Japanese or Korean was asked for. A
+ * target whose script isn't known here is never flagged.
  */
 export function inWrongScript(reply: string, source: string, to: string): boolean {
   let target: string | undefined;
@@ -41,5 +54,7 @@ export function inWrongScript(reply: string, source: string, to: string): boolea
   const expected = target ? SCRIPTS[target] : undefined;
   if (!expected) return false;
   const allowed = new Set(["Latin", ...expected, ...scriptsIn(source)]);
-  return scriptsIn(reply).some((script) => !allowed.has(script));
+  if (scriptsIn(reply).some((script) => !allowed.has(script))) return true;
+  const own = target ? OWN[target] : undefined;
+  return own !== undefined && !own.test(reply) && (reply.match(/\p{Script=Han}/gu)?.length ?? 0) >= MIN_HAN;
 }

@@ -136,6 +136,24 @@ test("text the page adds or rewrites later is translated too", async ({ page, ex
   expect(await text(page, "#formatted")).toBe("Le chat est réveillé.");
 });
 
+test("a page rewriting several nodes of a translated block at once keeps all of its text on Show original", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // As a framework re-rendering "{count} files in {folder}" does: two of the paragraph's own nodes in one go.
+  await page.evaluate(() => {
+    const formatted = document.querySelector("#formatted") as HTMLParagraphElement;
+    (formatted.querySelector("b")?.firstChild as Text).data = "un peu";
+    (formatted.querySelector("a")?.firstChild as Text).data = "la voisine";
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe("Le chat est un peu fatigué, dit la voisine du quartier.");
+});
+
 test("Cancel stops translating and keeps what is done; blocks being translated pulse", async ({
   page,
   extensionId,

@@ -84,3 +84,8 @@ test("misaligned lets through translations of usual lengths, short names and lan
     false,
   );
 });
+
+test("misaligned doesn't take a list of names handed back as it was for a misplaced translation", () => {
+  const names = "Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen";
+  expect(misaligned([names, "The cat sleeps"], [names, "Le chat dort"])).toBe(false);
+});

@@ -98,6 +98,22 @@ class PageSession {
     const indicator = this.indicator;
     shown = indicator;
     this.indicator.setStatus("Translating the page…");
+    try {
+      await this.begin();
+    } catch (error) {
+      if (this.stopped) return;
+      this.end("Translation stopped.");
+      void reportFailure(error, (status) => this.indicator?.setStatus(status));
+    }
+  }
+
+  /** Reads the settings and the page's language, then starts translating. */
+  private async begin(): Promise<void> {
+    // A document with no body, such as an SVG or XML file shown on its own, has no page text to translate.
+    if (!document.body) {
+      this.end("This page has no text Nook can translate.");
+      return;
+    }
     let sample = "";
     for (const block of collectBlocks(document.body)) {
       if (sample.length >= SAMPLE_CHARS) break;
@@ -123,11 +139,12 @@ class PageSession {
 
   showOriginal(): void {
     this.end();
-    this.observer.disconnect();
     if (session === this) session = undefined;
+    // Written before the observer stops, so a change the page made just now is let go of first, not written over.
     this.write(() => {
       for (const entry of this.translated) restoreOriginal(entry.block);
     });
+    this.observer.disconnect();
     this.indicator?.close();
   }
 
@@ -166,10 +183,15 @@ class PageSession {
    * change makes are dropped.
    */
   private write(change: () => void): void {
-    const queued = this.observer.takeRecords();
-    if (queued.length > 0) this.mutated(queued);
+    this.flush();
     change();
     this.observer.takeRecords();
+  }
+
+  /** Handles the page's changes the observer has queued but not yet reported. */
+  private flush(): void {
+    const queued = this.observer.takeRecords();
+    if (queued.length > 0) this.mutated(queued);
   }
 
   private add(block: Block): void {
@@ -301,6 +323,8 @@ class PageSession {
 
   /** Puts a block's translation in once every piece is answered. */
   private finishIfDone(entry: Entry): void {
+    // The page's queued changes come first: one may have let go of this very block.
+    this.flush();
     if (entry.state !== "pending" || entry.pieces.some((p) => p.state !== "done")) return;
     if (entry.pieces.every((p) => p.translation === undefined)) {
       this.settle(entry, "failed");
@@ -359,12 +383,13 @@ class PageSession {
   /** Picks up text the page adds or changes while it is translated. */
   private mutated(records: MutationRecord[]): void {
     const roots: Node[] = [];
+    // The page may rewrite several nodes of one block at once; all of them are known before the block is let go of.
+    const changed = new Map<Entry, Set<Text>>();
     for (const record of records) {
       if (record.type === "characterData") {
         const node = record.target as Text;
-        // The page rewrote the text: Nook lets go of the block, as there is no longer an original to put back.
         const entry = this.owner.get(node);
-        if (entry) this.release(entry, node);
+        if (entry) changed.set(entry, (changed.get(entry) ?? new Set()).add(node));
         const count = (this.rewrites.get(node) ?? 0) + 1;
         this.rewrites.set(node, count);
         // The whole block is collected again, with the page's new text, so it isn't left half translated.
@@ -373,6 +398,8 @@ class PageSession {
         roots.push(...record.addedNodes);
       }
     }
+    // The page rewrote the text: Nook lets go of the block, as there is no longer an original to put back.
+    for (const [entry, nodes] of changed) this.release(entry, nodes);
     // Once stopped, Nook only lets go of what the page rewrites; it translates nothing new.
     if (this.stopped) return;
     const before = this.total;
@@ -383,12 +410,13 @@ class PageSession {
     if (this.total > before) void this.pump();
   }
 
-  private release(entry: Entry, changed: Text): void {
+  private release(entry: Entry, changed: ReadonlySet<Text>): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
-    if (entry.state === "translated" && changed === entry.block.added) {
+    const { added } = entry.block;
+    if (entry.state === "translated" && added && changed.has(added)) {
       // The page wrote into the node Nook added, so that node is now the page's text, and the
       // emptied nodes stay as the page sees them.
-      this.owner.delete(changed);
+      this.owner.delete(added);
       entry.block.added = undefined;
       this.translated.delete(entry);
       entry.state = "skipped";

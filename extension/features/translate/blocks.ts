@@ -79,28 +79,59 @@ const hasLetters = (text: string) => /\p{L}/u.test(text);
  * added), with the elements' layout read once each. Only nodes accepted by
  * `include` are taken, so text already collected, or added by Nook, isn't
  * collected again. Text inside a page's own shadow roots isn't reached.
+ *
+ * An element's text on either side of a block inside it (text, then a
+ * paragraph, then more text) makes two blocks, each translated in its own
+ * place. In the text sent, the whitespace between nodes and line breaks
+ * count as spaces, so "<b>a</b> <i>b</i>" isn't sent as "ab".
  */
 export function collectBlocks(root: Node, include: (node: Text) => boolean = () => true): Block[] {
   const blockOf = new Map<Element, Element>();
+  /** Elements that start a line of their own: a block inside a block, not an inline-block within a line. */
+  const breaksLine = new Set<Element>();
   const nearestBlock = (element: Element): Element => {
     const known = blockOf.get(element);
     if (known) return known;
     const parent = element.parentElement;
-    const inline =
-      parent && element !== document.body && INLINE.has(getComputedStyle(element).display) && !ownText(element);
+    const { display } = getComputedStyle(element);
+    if (!display.startsWith("inline") && !INLINE.has(display)) breaksLine.add(element);
+    const inline = parent && element !== document.body && INLINE.has(display) && !ownText(element);
     const block = inline ? nearestBlock(parent) : element;
     blockOf.set(element, block);
     return block;
   };
 
-  const byElement = new Map<Element, Text[]>();
+  interface Run {
+    element: Element;
+    nodes: Text[];
+    /** The text of the nodes, with a space where whitespace or a line break came between them. */
+    parts: string[];
+  }
+  const runs: Run[] = [];
+  /** Each block's run still taking text: until a block that starts a line of its own comes between. */
+  const open = new Map<Element, Run>();
   const take = (node: Text) => {
     const parent = node.parentElement;
-    if (!parent || !node.data.trim() || !include(node)) return;
-    const block = nearestBlock(parent);
-    const nodes = byElement.get(block);
-    if (nodes) nodes.push(node);
-    else byElement.set(block, [node]);
+    if (!parent || !include(node)) return;
+    const element = nearestBlock(parent);
+    let run = open.get(element);
+    if (!node.data.trim()) {
+      run?.parts.push(" ");
+      return;
+    }
+    if (!run) {
+      run = { element, nodes: [], parts: [] };
+      runs.push(run);
+      open.set(element, run);
+    }
+    run.nodes.push(node);
+    run.parts.push(node.data);
+  };
+  /** An element the walk reaches: a line break spaces its block's run, and a block on its own line ends the runs open around it. */
+  const reach = (element: Element) => {
+    if (element.tagName === "BR" && element.parentElement)
+      open.get(nearestBlock(element.parentElement))?.parts.push(" ");
+    else if (nearestBlock(element) === element && breaksLine.has(element)) open.clear();
   };
 
   // A root inside a skipped element (a page can add text anywhere) has nothing to collect.
@@ -112,14 +143,16 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
       acceptNode: (node) =>
         node instanceof Element && skipped(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
     });
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node instanceof Text) take(node);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node instanceof Text) take(node);
+      else if (node instanceof Element) reach(node);
+    }
   }
 
   const blocks: Block[] = [];
-  for (const [element, nodes] of byElement) {
-    const originals = nodes.map((n) => n.data);
-    const text = originals.join("").replace(/\s+/g, " ").trim();
-    if (hasLetters(text)) blocks.push({ element, nodes, originals, text });
+  for (const { element, nodes, parts } of runs) {
+    const text = parts.join("").replace(/\s+/g, " ").trim();
+    if (hasLetters(text)) blocks.push({ element, nodes, originals: nodes.map((n) => n.data), text });
   }
   return blocks;
 }
@@ -156,12 +189,12 @@ export function setTranslation(block: Block, translation: string): void {
 
 /**
  * Puts the original text back in the block's own nodes and removes any node
- * Nook added. `except` is a node the page has since rewritten itself, which
- * keeps the page's text.
+ * Nook added. `except` holds nodes the page has since rewritten itself,
+ * whose text stays as the page wrote it.
  */
-export function restoreOriginal(block: Block, except?: Text): void {
+export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
   block.nodes.forEach((node, i) => {
-    if (node !== except) node.data = block.originals[i] ?? "";
+    if (!except.has(node)) node.data = block.originals[i] ?? "";
   });
   block.added?.remove();
   block.added = undefined;

@@ -23,3 +23,16 @@ test("a target whose script isn't known is never flagged", () => {
   expect(inWrongScript("猫", "chat", "am")).toBe(false);
   expect(inWrongScript("猫", "chat", "not a tag!")).toBe(false);
 });
+
+test("Chinese where Japanese or Korean was asked for is caught, but a short name in Chinese characters isn't", () => {
+  expect(
+    inWrongScript("猫在沙发上睡觉，从早上一直睡到现在。", "Le chat dort sur le canapé depuis ce matin.", "ja"),
+  ).toBe(true);
+  expect(
+    inWrongScript("猫在沙发上睡觉，从早上一直睡到现在。", "Le chat dort sur le canapé depuis ce matin.", "ko"),
+  ).toBe(true);
+  expect(
+    inWrongScript("猫は今朝からずっとソファで寝ています。", "Le chat dort sur le canapé depuis ce matin.", "ja"),
+  ).toBe(false);
+  expect(inWrongScript("東京都", "Tokyo", "ja")).toBe(false);
+});

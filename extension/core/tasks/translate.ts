@@ -167,9 +167,19 @@ export function batchSchema(count: number): string {
  * spreads one long text over the next texts' places, or hands a text back
  * untranslated. A translation far longer or shorter than its text,
  * compared with the batch as a whole (languages differ in length, so the
- * batch's own ratio is the yardstick), or a text of several words handed
- * back as it was, sends the batch back to be translated text by text.
+ * batch's own ratio is the yardstick), or a sentence handed back as it
+ * was, sends the batch back to be translated text by text.
  */
+/**
+ * Whether a text reads as running prose, which a translation always changes:
+ * four words or more, mostly lower case. A list of names or a title, often
+ * the same in every language, isn't.
+ */
+function prose(text: string): boolean {
+  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  return words.length >= 4 && words.filter((w) => /^\P{L}*\p{Ll}/u.test(w)).length > words.length / 2;
+}
+
 export function misaligned(translations: readonly string[], texts: readonly string[]): boolean {
   // The padding keeps short texts, such as a menu item, from swinging the ratio.
   const PAD = 12;
@@ -180,7 +190,7 @@ export function misaligned(translations: readonly string[], texts: readonly stri
     const ratio = (translation.length + PAD) / (text.length + PAD) / overall;
     if (ratio < 1 / 2.5 || ratio > 2.5) return true;
     const same = (t: string) => t.replace(/\s+/g, " ").trim();
-    return text.split(/\s+/).length >= 4 && same(translation) === same(text);
+    return prose(text) && same(translation) === same(text);
   });
 }
 
