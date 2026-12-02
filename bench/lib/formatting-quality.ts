@@ -13,7 +13,7 @@ import {
   fitsBatch,
   maxTokensFor,
   parseBatch,
-  translatePrompt,
+  translateRequest,
 } from "../../extension/core/tasks/translate";
 import { corpusChrf } from "./chrf";
 import { checkRuns, stringArraySchema } from "./markers";
@@ -24,7 +24,7 @@ export type Send = (request: {
   messages: ChatMessage[];
   maxTokens: number;
   jsonSchema?: string;
-}) => Promise<{ text: string; totalMs: number }>;
+}) => Promise<{ text: string; totalMs: number; finishReason?: string | null }>;
 
 export interface FormattingItem {
   /** The text as Nook sends it, tags and all. */
@@ -60,9 +60,10 @@ async function translateAll(texts: readonly string[], from: string, to: string, 
       batchesRedone++;
     }
     for (const text of batch) {
-      const single = await send({ messages: translatePrompt(text, from, to), maxTokens: maxTokensFor(text) });
+      const single = await send(translateRequest(text, from, to));
       ms += single.totalMs;
-      out.push(single.text.trim());
+      // Nook counts a reply cut at the length limit as failed and keeps the original; here it scores as lost.
+      out.push(single.finishReason === "length" ? "" : single.text.trim());
     }
   }
   return { out, msPerText: ms / texts.length, batchesRedone };
@@ -92,7 +93,9 @@ export async function scoreFormatting(
     send,
   );
 
-  const outcome: ("kept" | "repaired" | string)[] = [];
+  let kept = 0;
+  let repairedCount = 0;
+  const problems: Record<string, number> = {};
   const withRuns: string[] = [];
   const repairs: { source: string; reply: string; repaired: string }[] = [];
   const losses: { source: string; reply: string; problem: string }[] = [];
@@ -102,12 +105,12 @@ export async function scoreFormatting(
     const reply = tagged.out[i] ?? "";
     const check = checkTags(item.source, reply);
     const repaired = check.ok ? undefined : repairTags(item.source, reply);
-    if (check.ok) outcome.push("kept");
+    if (check.ok) kept++;
     else if (repaired) {
-      outcome.push("repaired");
+      repairedCount++;
       if (repairs.length < 6) repairs.push({ source: item.source, reply, repaired });
     } else {
-      outcome.push(check.problem);
+      problems[check.problem] = (problems[check.problem] ?? 0) + 1;
       if (losses.length < 6) losses.push({ source: item.source, reply, problem: check.problem });
     }
     if (check.ok) {
@@ -127,17 +130,13 @@ export async function scoreFormatting(
   }
   const count = items.length;
   const references = items.map((i) => i.reference);
-  const tally = (key: string) => outcome.filter((o) => o === key).length;
-  const lost = count - tally("kept") - tally("repaired");
-  const problems: Record<string, number> = {};
-  for (const o of outcome) if (o !== "kept" && o !== "repaired") problems[o] = (problems[o] ?? 0) + 1;
   return {
     count,
     // What each candidate keeps formatted: tags then plain = kept; tags, repair, plain = kept + repaired;
     // tags then runs = kept + runsKept.
-    kept: tally("kept"),
-    repaired: tally("repaired"),
-    lost,
+    kept,
+    repaired: repairedCount,
+    lost: count - kept - repairedCount,
     problems,
     runsKept,
     chrf: {
