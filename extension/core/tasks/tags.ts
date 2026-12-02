@@ -1,0 +1,154 @@
+// Inline formatting in text sent for translation: a link or other formatting
+// is marked with numbered tags, <a1>…</a1> for a link and <b2>…</b2> for
+// anything else, and the model is asked to keep them around the words they
+// surround. This module owns the format: it checks that a translation kept
+// a text's tags as they were, puts back tags a reply dropped where it can,
+// and strips them where it can't. Pure functions, so they run in Node.
+// Nothing here is ever parsed as HTML: the tags are read with a pattern, and
+// the text between them only ever goes into text nodes.
+
+/** One tag: <a1>, </a1>, <b2>… Only these two letters, numbered from 1. */
+const TAG = /<(\/?)([ab])([1-9]\d*)>/g;
+
+export type TagKind = "a" | "b";
+
+export const tag = (kind: TagKind, id: number, close = false) => `<${close ? "/" : ""}${kind}${id}>`;
+
+export const hasTags = (text: string) => /<\/?[ab][1-9]\d*>/.test(text);
+
+/** How many tags are open at the end of `text`: 0 when it holds only whole tags. */
+export function openTags(text: string): number {
+  let depth = 0;
+  for (const [, slash] of text.matchAll(TAG)) depth += slash ? -1 : 1;
+  return depth;
+}
+
+/** The text with every tag taken out. */
+export const stripTags = (text: string) => text.replace(TAG, "");
+
+/** A tag and what it surrounds, in a parsed text. */
+export interface TagNode {
+  id: number;
+  kind: TagKind;
+  /** Text and tags inside it, in order. */
+  children: (string | TagNode)[];
+}
+
+/** A parsed text: the text and tags at its top level. */
+export interface TagTree {
+  children: (string | TagNode)[];
+}
+
+/** Parses a tagged text, or says what is wrong with its tags. */
+export function parseTags(text: string): TagTree | { problem: string } {
+  const root: TagTree = { children: [] };
+  const stack: (TagTree | TagNode)[] = [root];
+  const seen = new Set<number>();
+  let cursor = 0;
+  for (const match of text.matchAll(TAG)) {
+    const [, slash, kind, digits] = match;
+    const id = Number(digits);
+    const current = stack.at(-1) as TagTree | TagNode;
+    if (match.index > cursor) current.children.push(text.slice(cursor, match.index));
+    cursor = match.index + match[0].length;
+    if (slash) {
+      if (!("id" in current) || current.id !== id || current.kind !== kind) return { problem: "misnested" };
+      stack.pop();
+    } else {
+      if (seen.has(id)) return { problem: "repeated" };
+      seen.add(id);
+      const node: TagNode = { id, kind: kind as TagKind, children: [] };
+      current.children.push(node);
+      stack.push(node);
+    }
+  }
+  if (stack.length > 1) return { problem: "unclosed" };
+  if (cursor < text.length) root.children.push(text.slice(cursor));
+  return root;
+}
+
+const subtags = (node: TagTree | TagNode) => node.children.filter((c): c is TagNode => typeof c !== "string");
+
+const allTags = (node: TagTree | TagNode): TagNode[] => subtags(node).flatMap((n) => [n, ...allTags(n)]);
+
+const plainOf = (node: TagTree | TagNode): string =>
+  node.children.map((c) => (typeof c === "string" ? c : plainOf(c))).join("");
+
+export type TagCheck = { ok: true; tree: TagTree } | { ok: false; problem: string };
+
+/**
+ * Whether `translation` kept the tags of `source` as they were: the same
+ * tags, each once, inside the same tag and in the same order as their
+ * neighbours, and none left empty. The page's elements stay where they are
+ * and only their text changes, so a reply that moved a tag elsewhere, or
+ * swapped two, can't be put in the page as written.
+ */
+export function checkTags(source: string, translation: string): TagCheck {
+  const expected = parseTags(source);
+  // Text whose own words look like tags (rare: a page about markup) is sent as it is, and never checked.
+  if ("problem" in expected) return { ok: false, problem: "source" };
+  const tree = parseTags(translation);
+  if ("problem" in tree) return { ok: false, problem: tree.problem };
+  const want = new Map(allTags(expected).map((n) => [n.id, n]));
+  const got = allTags(tree);
+  if (got.some((n) => want.get(n.id)?.kind !== n.kind)) return { ok: false, problem: "unknown tag" };
+  if (got.length < want.size) return { ok: false, problem: "missing tag" };
+  const same = (a: TagTree | TagNode, b: TagTree | TagNode): boolean => {
+    const [x, y] = [subtags(a), subtags(b)];
+    return x.length === y.length && x.every((n, i) => n.id === y[i]?.id && same(n, y[i] as TagNode));
+  };
+  if (!same(expected, tree)) return { ok: false, problem: "moved" };
+  // Text in a link with none left would leave an empty link.
+  if (got.some((n) => !plainOf(n).trim() && plainOf(want.get(n.id) as TagNode).trim())) {
+    return { ok: false, problem: "empty tag" };
+  }
+  return { ok: true, tree };
+}
+
+/** Where `needle` occurs in `text` outside any tag, if it occurs exactly once. */
+function onlyPlace(text: string, needle: string): number | undefined {
+  const tagSpans = [...text.matchAll(TAG)].map((m) => [m.index, m.index + m[0].length] as const);
+  const places: number[] = [];
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
+    if (!tagSpans.some(([start, end]) => at < end && at + needle.length > start)) places.push(at);
+  }
+  return places.length === 1 ? places[0] : undefined;
+}
+
+/**
+ * Puts back tags a reply left out, where the words they surrounded came
+ * through unchanged: names, numbers and other words that stay the same in
+ * every language. Only a tag with no tags inside it, whose text occurs once
+ * in the reply, is put back. Undefined when the result still doesn't keep
+ * the source's tags.
+ */
+export function repairTags(source: string, translation: string): string | undefined {
+  const expected = parseTags(source);
+  const tree = parseTags(translation);
+  if ("problem" in expected || "problem" in tree) return undefined;
+  const present = new Set(allTags(tree).map((n) => n.id));
+  let repaired = translation;
+  for (const node of allTags(expected)) {
+    if (present.has(node.id)) continue;
+    const words = plainOf(node).trim();
+    if (!words || subtags(node).length > 0) return undefined;
+    const at = onlyPlace(repaired, words);
+    if (at === undefined) return undefined;
+    const end = at + words.length;
+    repaired = `${repaired.slice(0, at)}${tag(node.kind, node.id)}${words}${tag(node.kind, node.id, true)}${repaired.slice(end)}`;
+  }
+  return checkTags(source, repaired).ok ? repaired : undefined;
+}
+
+/**
+ * The translation to use for a text with tags: as written when it kept
+ * them, with dropped tags put back when repairTags can, and otherwise with
+ * its tags stripped, so the text goes in as plain text without formatting.
+ * Tags in a reply to a text that had none are stripped too.
+ */
+export function keepTags(source: string, translation: string): string {
+  if (!hasTags(source)) return stripTags(translation);
+  const check = checkTags(source, translation);
+  if (check.ok || check.problem === "source") return translation;
+  return repairTags(source, translation) ?? stripTags(translation);
+}

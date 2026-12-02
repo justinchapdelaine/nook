@@ -6,6 +6,7 @@ import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol
 import { hostClient, TaskError, toTaskError } from "./host";
 import { findRepetition } from "./repetition";
 import { inWrongScript } from "./scripts";
+import { hasTags, keepTags, stripTags } from "./tags";
 
 /** Longest text one request takes: with its answer, it fits the 8K context window even for Chinese or Japanese. */
 export const MAX_INPUT_CHARS = 4000;
@@ -24,12 +25,18 @@ export function maxTokensFor(text: string): number {
 const englishNames = new Intl.DisplayNames(["en"], { type: "language" });
 const languageName = (code: string) => englishNames.of(code) ?? code;
 
+/** What the prompt says about tags (see tags.ts), only when there are any. */
+const tagRule = (texts: readonly string[]) =>
+  texts.some(hasTags)
+    ? " Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Keep every tag exactly as written, around the translation of the words it surrounds, and don't add, remove or renumber tags."
+    : "";
+
 export function translatePrompt(text: string, from: string | undefined, to: string): ChatMessage[] {
   const source = from ? ` from ${languageName(from)}` : "";
   return [
     {
       role: "system",
-      content: `Translate the user's text${source} to ${languageName(to)}. Reply in plain text with the translation only, without Markdown, notes, quotes or explanations.`,
+      content: `Translate the user's text${source} to ${languageName(to)}. Reply in plain text with the translation only, without Markdown, notes, quotes or explanations.${tagRule([text])}`,
     },
     { role: "user", content: text },
   ];
@@ -153,7 +160,7 @@ export function batchPrompt(texts: readonly string[], from: string | undefined, 
       content:
         `Translate${source} to ${languageName(to)}. The user sends a JSON object of ${texts.length} separate texts from one web page, numbered 1 to ${texts.length}. ` +
         `Reply with JSON only, in this shape: {"translations":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
-        `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.`,
+        `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.${tagRule(texts)}`,
     },
     { role: "user", content: JSON.stringify(numbered) },
   ];
@@ -216,7 +223,8 @@ const usable = (translation: string, text: string, to: string) =>
   translation !== "" && !inWrongScript(translation, text, to);
 
 /**
- * A batch reply's translations, or undefined when it doesn't check out:
+ * A batch reply's translations, as the model wrote them, tags and all, or
+ * undefined when it doesn't check out:
  * a number missing, a translation left empty, one written in another language's
  * script (see inWrongScript), or translations that look misplaced (see
  * misaligned).
@@ -234,8 +242,11 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
     const t = translations[key];
     return typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : "";
   });
-  if (!result.every((t, i) => usable(t, texts[i] ?? "", to))) return undefined;
-  return misaligned(result, texts) ? undefined : result;
+  // The checks read the words, not the tags around them.
+  const plain = result.map(stripTags);
+  const plainTexts = texts.map(stripTags);
+  if (!plain.every((t, i) => usable(t, plainTexts[i] ?? "", to))) return undefined;
+  return misaligned(plain, plainTexts) ? undefined : result;
 }
 
 export interface BatchOptions {
@@ -256,6 +267,23 @@ export interface BatchOptions {
 }
 
 /**
+ * The request for a batch of texts, as translateBatch sends it (Nook Bench
+ * sends the same).
+ */
+export function batchRequest(
+  texts: readonly string[],
+  from: string | undefined,
+  to: string,
+): Pick<GenerateRequest, "messages" | "maxTokens" | "jsonSchema"> {
+  return {
+    messages: batchPrompt(texts, from, to),
+    // Quotes, commas and the JSON around the texts take a few tokens each.
+    maxTokens: Math.min(MAX_OUTPUT_TOKENS, maxTokensFor(texts.join("\n")) + 16 * texts.length),
+    jsonSchema: batchSchema(texts.length),
+  };
+}
+
+/**
  * Translates separate texts, as many as fitsBatch allows, in one request,
  * the reply held to a translation under each text's number. A reply that
  * doesn't check out (cut off, stuck repeating itself, a translation left
@@ -265,6 +293,11 @@ export interface BatchOptions {
  * text goes straight to translate(). The result has one translation per
  * text, in order; a text whose own translation came back empty, cut short,
  * in the wrong script or turned down by `accept` is undefined. A host failure rejects with TaskError.
+ *
+ * A text with tags (see tags.ts) gets its translation with the same tags,
+ * or, when the reply dropped or moved some that repairTags can't put back,
+ * with none: the translation then goes in as plain text. `accept` sees
+ * translations without their tags.
  */
 export function translateBatch(
   texts: readonly string[],
@@ -277,28 +310,22 @@ export function translateBatch(
     cancelled = true;
     current?.cancel();
   };
-  const source = texts.join("\n");
   const accept = options.accept ?? (async () => true);
   const acceptAll = async (translations: readonly string[]) =>
-    (await Promise.all(translations.map((t, i) => accept(t, texts[i] ?? "")))).every(Boolean);
+    (await Promise.all(translations.map((t, i) => accept(stripTags(t), stripTags(texts[i] ?? ""))))).every(Boolean);
+  const withTags = (translations: readonly (string | undefined)[]) =>
+    translations.map((t, i) => (t === undefined ? t : keepTags(texts[i] ?? "", t)));
   const result = (async () => {
     if (texts.length > 1) {
       const request = guardedRequest(
-        {
-          family: options.family,
-          priority: options.priority,
-          messages: batchPrompt(texts, options.from, options.to),
-          // Quotes, commas and the JSON around the texts take a few tokens each.
-          maxTokens: Math.min(MAX_OUTPUT_TOKENS, maxTokensFor(source) + 16 * texts.length),
-          jsonSchema: batchSchema(texts.length),
-        },
-        source,
+        { family: options.family, priority: options.priority, ...batchRequest(texts, options.from, options.to) },
+        texts.join("\n"),
         { onLoading: options.onLoading },
       );
       current = request;
       const { reply, cut } = await request.result;
       const parsed = cut ? undefined : parseBatch(reply, texts, options.to);
-      if (parsed && (await acceptAll(parsed))) return parsed;
+      if (parsed && (await acceptAll(parsed))) return withTags(parsed);
       console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     }
     const each: (string | undefined)[] = [];
@@ -308,10 +335,11 @@ export function translateBatch(
       current = single;
       // A reply cut short would lose the rest of the text, so it counts as failed.
       const { text: translation, cut } = await single.result;
-      const ok = !cut && usable(translation, text, options.to) && (await accept(translation, text));
+      const [plain, plainText] = [stripTags(translation), stripTags(text)];
+      const ok = !cut && usable(plain, plainText, options.to) && (await accept(plain, plainText));
       each.push(ok ? translation : undefined);
     }
-    return each;
+    return withTags(each);
   })();
   return { result, cancel };
 }

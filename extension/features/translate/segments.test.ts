@@ -18,6 +18,15 @@ describe("piecesOf", () => {
     expect(pieces.join(" ")).toBe(text);
   });
 
+  test("a long block with tags is never cut inside a tag", () => {
+    const sentence = "Le chat dort longtemps sur le canapé du salon. ";
+    const text = `${sentence.repeat(7)}<a1>${sentence.repeat(3)}</a1>${sentence.repeat(6)}`.trim();
+    const pieces = piecesOf(text, "fr");
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.filter((p) => p.includes("<a1>"))).toHaveLength(1);
+    expect(pieces.find((p) => p.includes("<a1>"))).toContain("</a1>");
+  });
+
   test("a sentence longer than a piece stays whole", () => {
     const long = `${"mot ".repeat(150)}fin.`;
     expect(piecesOf(`${long} Court.`)).toEqual([long, "Court."]);

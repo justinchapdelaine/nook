@@ -4,6 +4,8 @@
 // of those same nodes and Show original swaps it back, so the page's
 // elements, listeners and state are never rebuilt. Model output only ever
 // goes into text nodes.
+import type { TagNode, TagTree } from "../../core/tasks/tags";
+import { checkTags, hasTags, stripTags, tag } from "../../core/tasks/tags";
 
 /** Elements whose text is never translated, along with everything inside them. */
 const SKIP = new Set([
@@ -35,11 +37,42 @@ export interface Block {
   nodes: Text[];
   /** Each node's text before Nook touched it. */
   originals: string[];
-  /** The text to translate: the nodes' text with whitespace collapsed. */
+  /** The block's text: the nodes' text with whitespace collapsed. */
   text: string;
-  /** The node Nook added when the block has more than one (see setTranslation). */
-  added?: Text;
+  /** The block's links and other inline formatting, when it has any (see formattingOf). */
+  format?: Format;
+  /** Text nodes Nook added to the block (see setTranslation). */
+  added: Text[];
 }
+
+/** The text to send for a block: with its formatting marked by tags, when it has any. */
+export const sourceOf = (block: Block) => block.format?.tagged ?? block.text;
+
+/**
+ * A block's inline formatting: its text with tags (see core/tasks/tags.ts)
+ * around each link or formatted element, and where each tag's text goes.
+ */
+export interface Format {
+  tagged: string;
+  root: Slot;
+}
+
+/**
+ * A formatted element in a block, or the block itself, whose text goes
+ * between the tags. Elements that only wrap one other (a link around a
+ * span) are one slot, and so one tag.
+ */
+interface Slot {
+  /** The outermost of its elements, next to which text Nook adds goes. */
+  outer: Element;
+  /** The innermost, which holds its text nodes and the slots inside it. */
+  inner: Element;
+  kind: "a" | "b";
+  id: number;
+  /** In order: gaps of text nodes between its tags (null for a space or line break), and the slots inside it. */
+  children: (Gap | Slot)[];
+}
+type Gap = (Text | null)[];
 
 function skipped(element: Element): boolean {
   if (SKIP.has(element.tagName) || element.getAttribute("translate")?.toLowerCase() === "no") return true;
@@ -128,6 +161,8 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     nodes: Text[];
     /** The text of the nodes, with a space where whitespace or a line break came between them. */
     parts: string[];
+    /** The nodes, and the whitespace nodes and line breaks between them, in order. */
+    tokens: Node[];
   }
   const runs: Run[] = [];
   /** Each block's run still taking text: until a block that starts a line of its own comes between. */
@@ -139,15 +174,17 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     let run = open.get(element);
     if (!node.data.trim()) {
       run?.parts.push(" ");
+      run?.tokens.push(node);
       return;
     }
     if (!run) {
-      run = { element, nodes: [], parts: [] };
+      run = { element, nodes: [], parts: [], tokens: [] };
       runs.push(run);
       open.set(element, run);
     }
     run.nodes.push(node);
     run.parts.push(node.data);
+    run.tokens.push(node);
   };
   /**
    * An element the walk reaches: a line break spaces its block's run. A
@@ -159,7 +196,9 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   const reach = (element: Element) => {
     const parent = element.parentElement;
     if (element.tagName === "BR") {
-      if (parent) open.get(nearestBlock(parent))?.parts.push(" ");
+      const run = parent && open.get(nearestBlock(parent));
+      run?.parts.push(" ");
+      run?.tokens.push(element);
     } else if (nearestBlock(element) === element) {
       if (breaksLine.has(element)) open.clear();
       else if (parent) open.delete(nearestBlock(parent));
@@ -187,52 +226,188 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   }
 
   const blocks: Block[] = [];
-  for (const { element, nodes, parts } of runs) {
+  for (const { element, nodes, parts, tokens } of runs) {
     const text = parts.join("").replace(/\s+/g, " ").trim();
-    if (hasLetters(text)) blocks.push({ element, nodes, originals: nodes.map((n) => n.data), text });
+    if (!hasLetters(text)) continue;
+    const format = formattingOf(element, tokens);
+    blocks.push({ element, nodes, originals: nodes.map((n) => n.data), text, ...(format && { format }), added: [] });
   }
   return blocks;
+}
+
+const isSlot = (child: Gap | Slot): child is Slot => !Array.isArray(child);
+const hasText = (slot: Slot): boolean =>
+  slot.children.some((c) => (isSlot(c) ? hasText(c) : c.some((n) => n !== null)));
+
+/**
+ * Tidies a slot's tree, from the bottom up: a slot with no text becomes a
+ * space, neighbouring gaps join, and a slot whose only content is one other
+ * slot takes that slot's place (a link around a span is one tag, not two).
+ */
+function tidy(slot: Slot): void {
+  const children: (Gap | Slot)[] = [];
+  for (const child of slot.children) {
+    if (isSlot(child)) tidy(child);
+    const gap: Gap | undefined = !isSlot(child) ? child : hasText(child) ? undefined : [null];
+    const last = children.at(-1);
+    if (!gap) children.push(child);
+    else if (last && !isSlot(last)) last.push(...gap);
+    else children.push(gap);
+  }
+  const content = children.filter((c) => isSlot(c) || c.some((n) => n !== null));
+  const [only] = content;
+  if (content.length === 1 && only && isSlot(only)) {
+    slot.inner = only.inner;
+    if (only.kind === "a") slot.kind = "a";
+    slot.children = only.children;
+  } else {
+    slot.children = children;
+  }
+}
+
+/**
+ * A block's formatting, from its text nodes and the spaces between them:
+ * each inline element they sit in becomes a tagged slot. Undefined when the
+ * block has none worth marking (one formatted element around all its text
+ * is the same as none), or when its own text looks like tags.
+ */
+function formattingOf(element: Element, tokens: readonly Node[]): Format | undefined {
+  const root: Slot = { outer: element, inner: element, kind: "b", id: 0, children: [] };
+  for (const token of tokens) {
+    if (token instanceof Text && hasTags(token.data)) return undefined;
+    const path: Element[] = [];
+    for (let e = token.parentElement; e && e !== element; e = e.parentElement) path.unshift(e);
+    let slot = root;
+    for (const e of path) {
+      const last = slot.children.at(-1);
+      if (last && isSlot(last) && last.outer === e) {
+        slot = last;
+      } else {
+        const child: Slot = { outer: e, inner: e, kind: e.tagName === "A" ? "a" : "b", id: 0, children: [] };
+        slot.children.push(child);
+        slot = child;
+      }
+    }
+    const last = slot.children.at(-1);
+    const gap = last && !isSlot(last) ? last : [];
+    if (gap !== last) slot.children.push(gap);
+    gap.push(token instanceof Text && token.data.trim() ? token : null);
+  }
+  tidy(root);
+  if (!root.children.some(isSlot)) return undefined;
+  let next = 1;
+  const serialize = (slot: Slot): string =>
+    slot.children
+      .map((c) => {
+        if (!isSlot(c)) return c.map((n) => n?.data ?? " ").join("");
+        c.id = next++;
+        return `${tag(c.kind, c.id)}${serialize(c)}${tag(c.kind, c.id, true)}`;
+      })
+      .join("");
+  return { tagged: serialize(root).replace(/\s+/g, " ").trim(), root };
 }
 
 /** The whitespace a text starts and ends with, kept so the translation sits next to its neighbours as the original did. */
 const edges = (text: string) => [text.match(/^\s*/)?.[0] ?? "", text.match(/\s*$/)?.[0] ?? ""] as const;
 
 /**
- * Puts a translation in a block. A block with one text node gets it in
- * that node. A block with several (inline formatting such as bold or a
- * link) keeps them, emptied, and gets the translation in one new text node
+ * Puts a translation in a block. A translation that kept the block's tags
+ * (see core/tasks/tags.ts) goes into the same formatted elements: the text
+ * between each pair of tags into the first text node there, with the others
+ * emptied, so links keep working and bold text stays bold. Where a
+ * translation has text with no node to hold it (between two links that had
+ * none), a text node is added there.
+ *
+ * Without tags, a block with one text node gets the translation in that
+ * node. A block with several (inline formatting whose tags the translation
+ * lost) keeps them, emptied, and gets the translation in one new text node
  * placed directly in the block, before the first of them, outside any
  * formatting, so the whole block doesn't turn bold or into a link.
  */
 export function setTranslation(block: Block, translation: string): void {
+  for (const node of block.added) node.remove();
+  block.added = [];
   const [lead] = edges(block.originals[0] ?? "");
   const [, trail] = edges(block.originals.at(-1) ?? "");
-  const text = `${lead}${translation}${trail}`;
+  const check = block.format && checkTags(block.format.tagged, translation);
+  if (block.format && check?.ok) {
+    const writes = fill(block, block.format.root, check.tree);
+    const first = writes[0];
+    const last = writes.at(-1);
+    if (first) first[1] = lead + first[1];
+    if (last) last[1] += trail;
+    for (const [node, text] of writes) node.data = text;
+    return;
+  }
+  const text = `${lead}${stripTags(translation)}${trail}`;
   const [first] = block.nodes;
   if (block.nodes.length === 1 && first) {
     first.data = text;
     return;
   }
   for (const node of block.nodes) node.data = "";
-  if (block.added) {
-    block.added.data = text;
-  } else {
-    block.added = document.createTextNode(text);
-    let before: Node | null = first ?? null;
-    while (before && before.parentNode !== block.element) before = before.parentNode;
-    block.element.insertBefore(block.added, before);
-  }
+  const added = document.createTextNode(text);
+  let before: Node | null = first ?? null;
+  while (before && before.parentNode !== block.element) before = before.parentNode;
+  block.element.insertBefore(added, before);
+  block.added.push(added);
 }
 
 /**
- * Puts the original text back in the block's own nodes and removes any node
- * Nook added. `except` holds nodes the page has since rewritten itself,
- * whose text stays as the page wrote it.
+ * Matches a slot with its part of the translation, which checkTags found to
+ * have the same tags in the same order, and lists what each text node gets,
+ * in document order. Nodes it adds are put in the page at once, empty.
+ */
+function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, string][] {
+  const gaps: Gap[] = [[]];
+  const slots: Slot[] = [];
+  for (const child of slot.children) {
+    if (isSlot(child)) {
+      slots.push(child);
+      gaps.push([]);
+    } else {
+      gaps.at(-1)?.push(...child);
+    }
+  }
+  const texts = [""];
+  const tags: TagNode[] = [];
+  for (const child of translated.children) {
+    if (typeof child === "string") texts[texts.length - 1] += child;
+    else {
+      tags.push(child);
+      texts.push("");
+    }
+  }
+  const writes: [Text, string][] = [];
+  gaps.forEach((gap, i) => {
+    const text = texts[i] ?? "";
+    const [first, ...rest] = gap.filter((n) => n !== null);
+    if (first) {
+      writes.push([first, text], ...rest.map((n): [Text, string] => [n, ""]));
+    } else if (text.trim() || (text && gap.length === 0)) {
+      // A space the page already has between two tags stays the page's; new text gets a node of its own.
+      const added = document.createTextNode("");
+      const after = slots[i - 1];
+      slot.inner.insertBefore(added, slots[i]?.outer ?? after?.outer.nextSibling ?? null);
+      block.added.push(added);
+      writes.push([added, text]);
+    }
+    const inner = slots[i];
+    const tagged = tags[i];
+    if (inner && tagged) writes.push(...fill(block, inner, tagged));
+  });
+  return writes;
+}
+
+/**
+ * Puts the original text back in the block's own nodes and removes the
+ * nodes Nook added. `except` holds nodes the page has since rewritten
+ * itself, whose text stays as the page wrote it.
  */
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
   block.nodes.forEach((node, i) => {
     if (!except.has(node)) node.data = block.originals[i] ?? "";
   });
-  block.added?.remove();
-  block.added = undefined;
+  for (const node of block.added) node.remove();
+  block.added = [];
 }

@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { batchPrompt, batchSchema, fitsBatch, MAX_BATCH_CHARS, misaligned, parseBatch } from "./translate";
+import {
+  batchPrompt,
+  batchSchema,
+  fitsBatch,
+  MAX_BATCH_CHARS,
+  misaligned,
+  parseBatch,
+  translatePrompt,
+} from "./translate";
 
 test("the batch prompt sends the texts numbered and names the count", () => {
   const [system, user] = batchPrompt(["Un", "Deux"], "fr", "en");
@@ -88,4 +96,21 @@ test("misaligned lets through translations of usual lengths, short names and lan
 test("misaligned doesn't take a list of names handed back as it was for a misplaced translation", () => {
   const names = "Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen";
   expect(misaligned([names, "The cat sleeps"], [names, "Le chat dort"])).toBe(false);
+});
+
+test("the prompts explain tags only when a text has some", () => {
+  expect(batchPrompt(["Un", "Deux"], "fr", "en")[0]?.content).not.toContain("tags");
+  expect(batchPrompt(["Un <a1>lien</a1>", "Deux"], "fr", "en")[0]?.content).toContain("Keep every tag exactly");
+  expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[0]?.content).toContain("Keep every tag exactly");
+  expect(translatePrompt("Un mot", "fr", "en")[0]?.content).not.toContain("tags");
+});
+
+test("parseBatch hands translations back with their tags, judging only their words", () => {
+  const texts = ["Lire <a1>le guide</a1>", "Le chat dort"];
+  expect(parseBatch('{"translations":{"1":"Read <a1>the guide</a1>","2":"The cat sleeps"}}', texts, "en")).toEqual([
+    "Read <a1>the guide</a1>",
+    "The cat sleeps",
+  ]);
+  // Tags alone are not a translation.
+  expect(parseBatch('{"translations":{"1":"<a1></a1>","2":"The cat sleeps"}}', texts, "en")).toBeUndefined();
 });

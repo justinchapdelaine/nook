@@ -1,6 +1,7 @@
 // How text is cut up for translation: a long block into pieces at sentence
 // boundaries, and a selection into paragraphs. Pure functions, so they run
 // in Node.
+import { openTags } from "../../core/tasks/tags";
 import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
 
 /** A block longer than this is split at sentence boundaries into pieces up to this long. */
@@ -21,7 +22,8 @@ const segmenter = (lang: string | undefined) => {
 /**
  * Cuts a block's text into pieces of at most MAX_PIECE_CHARS, at sentence
  * boundaries, keeping short sentences together. A single sentence longer
- * than that stays whole, up to MAX_INPUT_CHARS.
+ * than that stays whole, up to MAX_INPUT_CHARS. A text with tags is never
+ * cut inside a tag, so each piece has whole tags.
  */
 export function piecesOf(text: string, lang?: string): string[] {
   if (text.length <= MAX_PIECE_CHARS) return [text];
@@ -29,7 +31,7 @@ export function piecesOf(text: string, lang?: string): string[] {
   const pieces: string[] = [];
   let piece = "";
   for (const sentence of sentences) {
-    if (piece && piece.length + sentence.length > MAX_PIECE_CHARS) {
+    if (piece && piece.length + sentence.length > MAX_PIECE_CHARS && openTags(piece) === 0) {
       pieces.push(piece);
       piece = "";
     }

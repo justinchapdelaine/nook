@@ -11,7 +11,7 @@
 import { getSettings } from "../../core/settings";
 import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
-import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation } from "./blocks";
+import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
 import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
@@ -240,7 +240,7 @@ class PageSession {
   }
 
   private add(block: Block): void {
-    const pieces = piecesOf(block.text, this.pageLanguage).map((text): Piece => ({ text, state: "waiting" }));
+    const pieces = piecesOf(sourceOf(block), this.pageLanguage).map((text): Piece => ({ text, state: "waiting" }));
     const entry: Entry = { block, pieces, state: "pending", distance: 0 };
     this.queue.push(entry);
     this.total++;
@@ -394,7 +394,7 @@ class PageSession {
       this.to,
     );
     this.write(() => setTranslation(entry.block, text));
-    if (entry.block.added) this.owner.set(entry.block.added, entry);
+    for (const node of entry.block.added) this.owner.set(node, entry);
     this.settle(entry, "translated");
     const { element } = entry.block;
     if (!this.reducedMotion && element !== document.body) {
@@ -495,11 +495,11 @@ class PageSession {
       return;
     }
     const { added } = entry.block;
-    if (added && changed.has(added)) {
-      // The page wrote into the node Nook added, so that node is now the page's text, and the
+    if (added.some((node) => changed.has(node))) {
+      // The page wrote into a node Nook added, so the block's text is now the page's, and the
       // emptied nodes stay as the page sees them.
-      this.owner.delete(added);
-      entry.block.added = undefined;
+      for (const node of added) this.owner.delete(node);
+      entry.block.added = [];
     } else {
       // Its other nodes hold Nook's text; they go back to the original, and the block is translated again whole.
       this.write(() => restoreOriginal(entry.block, changed));
