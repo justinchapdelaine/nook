@@ -135,30 +135,56 @@ export function fitsBatch(texts: readonly string[], next: string): boolean {
   return texts.reduce((sum, text) => sum + text.length, next.length) <= MAX_BATCH_CHARS;
 }
 
+/** The numbers a batch's texts go by, "1" to the batch's size. */
+const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1));
+
+/**
+ * The texts go numbered, and each translation comes back under its text's
+ * number. A plain array let small models slide translations into the next
+ * text's place (seen on Wikipedia's front page); the number written before
+ * each translation keeps it with its text.
+ */
 export function batchPrompt(texts: readonly string[], from: string | undefined, to: string): ChatMessage[] {
   const source = from ? ` from ${languageName(from)}` : "";
+  const numbered = Object.fromEntries(keys(texts.length).map((key, i) => [key, texts[i]]));
   return [
     {
       role: "system",
       content:
-        `Translate${source} to ${languageName(to)}. The user sends a JSON array of ${texts.length} separate texts from one web page. ` +
-        `Reply with JSON only, in this shape: {"translations":["..."]}, with exactly ${texts.length} strings: the translation of each text, in the same order. ` +
+        `Translate${source} to ${languageName(to)}. The user sends a JSON object of ${texts.length} separate texts from one web page, numbered 1 to ${texts.length}. ` +
+        `Reply with JSON only, in this shape: {"translations":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
         `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.`,
     },
-    { role: "user", content: JSON.stringify(texts) },
+    { role: "user", content: JSON.stringify(numbered) },
   ];
 }
 
-/** The reply's JSON schema: exactly `count` strings, so a reply can't drop, merge or add texts. */
+/** The reply's JSON schema: a translation under each text's number and no other, so a reply can't drop, merge or add texts. */
 export function batchSchema(count: number): string {
+  const numbers = keys(count);
   return JSON.stringify({
     type: "object",
     properties: {
-      translations: { type: "array", minItems: count, maxItems: count, items: { type: "string" } },
+      translations: {
+        type: "object",
+        properties: Object.fromEntries(numbers.map((key) => [key, { type: "string" }])),
+        required: numbers,
+        additionalProperties: false,
+      },
     },
     required: ["translations"],
     additionalProperties: false,
   });
+}
+
+/**
+ * Whether a text reads as running prose, which a translation always changes:
+ * four words or more, mostly lower case. A list of names or a title, often
+ * the same in every language, isn't.
+ */
+function prose(text: string): boolean {
+  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
+  return words.length >= 4 && words.filter((w) => /^\P{L}*\p{Ll}/u.test(w)).length > words.length / 2;
 }
 
 /**
@@ -170,16 +196,6 @@ export function batchSchema(count: number): string {
  * batch's own ratio is the yardstick), or a sentence handed back as it
  * was, sends the batch back to be translated text by text.
  */
-/**
- * Whether a text reads as running prose, which a translation always changes:
- * four words or more, mostly lower case. A list of names or a title, often
- * the same in every language, isn't.
- */
-function prose(text: string): boolean {
-  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
-  return words.length >= 4 && words.filter((w) => /^\P{L}*\p{Ll}/u.test(w)).length > words.length / 2;
-}
-
 export function misaligned(translations: readonly string[], texts: readonly string[]): boolean {
   // The padding keeps short texts, such as a menu item, from swinging the ratio.
   const PAD = 12;
@@ -196,7 +212,7 @@ export function misaligned(translations: readonly string[], texts: readonly stri
 
 /**
  * A batch reply's translations, or undefined when it doesn't check out:
- * wrong count, a translation left empty, one written in another language's
+ * a number missing, a translation left empty, one written in another language's
  * script (see inWrongScript), or translations that look misplaced (see
  * misaligned).
  */
@@ -207,9 +223,12 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
   } catch {
     return undefined;
   }
-  const translations = (parsed as { translations?: unknown } | null)?.translations;
-  if (!Array.isArray(translations) || translations.length !== texts.length) return undefined;
-  const result = translations.map((t, i) => (typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : ""));
+  const translations = (parsed as { translations?: Record<string, unknown> } | null)?.translations;
+  if (typeof translations !== "object" || translations === null) return undefined;
+  const result = keys(texts.length).map((key, i) => {
+    const t = translations[key];
+    return typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : "";
+  });
   if (!result.every((t, i) => t !== "" && !inWrongScript(t, texts[i] ?? "", to))) return undefined;
   return misaligned(result, texts) ? undefined : result;
 }
@@ -222,17 +241,25 @@ export interface BatchOptions {
   to: string;
   /** Called while the model loads, with a fraction from 0 to 1. */
   onLoading?(fraction: number): void;
+  /**
+   * A check of the caller's own on each translation, such as that it isn't
+   * still in the source language. A batch with a translation it turns down
+   * is translated text by text, and a text whose own translation it turns
+   * down counts as failed.
+   */
+  accept?(translation: string, text: string): Promise<boolean>;
 }
 
 /**
  * Translates separate texts, as many as fitsBatch allows, in one request,
- * the reply held to a JSON array of the same length. A reply that doesn't
- * check out (cut off, stuck repeating itself, or a translation left empty)
+ * the reply held to a translation under each text's number. A reply that
+ * doesn't check out (cut off, stuck repeating itself, a translation left
+ * empty, or one turned down by parseBatch or `accept`)
  * is not retried as a batch: each text is then translated on its own, so
  * one bad reply costs a few small requests rather than the batch. A single
  * text goes straight to translate(). The result has one translation per
- * text, in order; a text whose own translation came back empty, cut short
- * or in the wrong script is undefined. A host failure rejects with TaskError.
+ * text, in order; a text whose own translation came back empty, cut short,
+ * in the wrong script or turned down by `accept` is undefined. A host failure rejects with TaskError.
  */
 export function translateBatch(
   texts: readonly string[],
@@ -246,6 +273,9 @@ export function translateBatch(
     current?.cancel();
   };
   const source = texts.join("\n");
+  const accept = options.accept ?? (async () => true);
+  const acceptAll = async (translations: readonly string[]) =>
+    (await Promise.all(translations.map((t, i) => accept(t, texts[i] ?? "")))).every(Boolean);
   const result = (async () => {
     if (texts.length > 1) {
       const request = guardedRequest(
@@ -263,7 +293,7 @@ export function translateBatch(
       current = request;
       const { reply, cut } = await request.result;
       const parsed = cut ? undefined : parseBatch(reply, texts, options.to);
-      if (parsed) return parsed;
+      if (parsed && (await acceptAll(parsed))) return parsed;
       console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     }
     const each: (string | undefined)[] = [];
@@ -273,7 +303,8 @@ export function translateBatch(
       current = single;
       // A reply cut short would lose the rest of the text, and one in the wrong script isn't a translation: both count as failed.
       const { text: translation, cut } = await single.result;
-      each.push(cut || !translation || inWrongScript(translation, text, options.to) ? undefined : translation);
+      const failed = cut || !translation || inWrongScript(translation, text, options.to);
+      each.push(failed || !(await accept(translation, text)) ? undefined : translation);
     }
     return each;
   })();

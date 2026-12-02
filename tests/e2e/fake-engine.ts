@@ -9,10 +9,11 @@
 //   "merge"     puts the reply's paragraphs on one line, as small models do
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 //
-// A request whose schema asks for "translations" is a page batch: each text
-// in the JSON array is upper-cased, with these words changing the reply:
+// A request whose schema asks for "translations" is a page batch: each
+// numbered text is upper-cased, with these words changing the reply:
 //   "badbatch"  the batch reply is never valid, so each text goes on its own
 //   "drift"     that text's translation drifts into Chinese, as Qwen does; alone it is fine
+//   "echo"      that text comes back as it was, untranslated; alone it is fine
 //   "slow"      the reply comes after 1 s
 //
 // Any other request with a JSON schema is tab grouping: each numbered line goes in a
@@ -54,13 +55,20 @@ export function createEngine(): Engine {
         ? (JSON.parse(request.jsonSchema) as { required: string[] }).required[0]
         : undefined;
       if (task === "translations") {
-        const texts = JSON.parse(text) as string[];
+        const texts = Object.values(JSON.parse(text) as Record<string, string>);
         if (/\bslow\b/i.test(text)) await sleep(1000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(
           /\bbadbatch\b/i.test(text)
             ? '{"translations":['
-            : JSON.stringify({ translations: texts.map((t) => (/\bdrift\b/i.test(t) ? "猫" : "") + t.toUpperCase()) }),
+            : JSON.stringify({
+                translations: Object.fromEntries(
+                  texts.map((t, i) => [
+                    String(i + 1),
+                    /\becho\b/i.test(t) ? t : (/\bdrift\b/i.test(t) ? "猫" : "") + t.toUpperCase(),
+                  ]),
+                ),
+              }),
         );
         return { finishReason: "stop" };
       }
