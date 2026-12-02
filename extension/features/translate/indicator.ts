@@ -27,7 +27,7 @@ button.action {
 `;
 
 export interface IndicatorView {
-  /** The status line. It is a live region, so set it when translating starts or ends, not on every block. */
+  /** The status line. Screen readers announce each change, so set it when translating starts or ends, not on every block. */
   setStatus(text: string): void;
   /** Blocks done out of `total`; hides the bar when `total` is undefined. */
   setProgress(done: number, total?: number): void;
@@ -61,6 +61,8 @@ export function openIndicator(onClose: () => void): IndicatorView {
       }
     },
     setAction(next) {
+      // Focus on a button about to hide moves to the close button rather than being lost.
+      if (!next && action.matches(":focus")) view.closeButton.focus();
       run = next?.run;
       action.hidden = !next;
       action.textContent = next?.label ?? "";

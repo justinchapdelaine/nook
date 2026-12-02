@@ -17,13 +17,7 @@ const BASE_STYLE = `
   color: light-dark(#1b1c1f, #e3e3e8);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
   text-align: start;
-  opacity: 0;
-  transition-property: opacity, display, overlay;
-  transition-duration: 0.15s;
-  transition-behavior: allow-discrete;
-}
-.panel:popover-open {
-  opacity: 1;
+  transition: opacity 0.15s;
   @starting-style { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -56,13 +50,19 @@ export interface Panel {
   panel: HTMLElement;
   /** The top row: the status line, then anything added, then the close button. */
   row: HTMLElement;
-  /** The status line, a polite live region: screen readers announce each change. */
+  /** The status line. */
   status: HTMLElement;
-  /** Sets the status line, leaving it alone when the text is the same. */
-  setStatus(text: string): void;
+  /** The close button, last in the top row. */
+  closeButton: HTMLElement;
+  /**
+   * Sets the status line, leaving it alone when the text is the same.
+   * Screen readers announce each change unless `announce` is false (for
+   * one in a run of quick updates, such as a loading percentage).
+   */
+  setStatus(text: string, announce?: boolean): void;
   /** Whether an event happened inside the panel. Outside the closed shadow root, events inside it seem to come from its host. */
   isInside(event: Event): boolean;
-  /** Removes the panel; `onClose` runs once, however it closes. */
+  /** Removes the panel, and gives focus back to where it was if it was in the panel; `onClose` runs once, however it closes. */
   close(): void;
 }
 
@@ -84,7 +84,6 @@ export function openPanel(className: string, label: string, style: string, onClo
   row.className = "row";
   const status = document.createElement("span");
   status.className = "status";
-  status.setAttribute("role", "status");
   const closeButton = document.createElement("button");
   closeButton.type = "button";
   closeButton.className = "close";
@@ -96,11 +95,20 @@ export function openPanel(className: string, label: string, style: string, onClo
   document.documentElement.append(host);
   panel.showPopover();
 
+  // Where focus came from when it first moved into the panel, to go back to when the panel closes.
+  let focusFrom: HTMLElement | undefined;
+  panel.addEventListener("focusin", (event) => {
+    const from = event.relatedTarget;
+    if (!focusFrom && from instanceof HTMLElement && !root.contains(from)) focusFrom = from;
+  });
+
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
+    const hadFocus = root.activeElement !== null;
     host.remove();
+    if (hadFocus) focusFrom?.focus({ preventScroll: true });
     onClose();
   };
   closeButton.addEventListener("click", close);
@@ -108,8 +116,12 @@ export function openPanel(className: string, label: string, style: string, onClo
     panel,
     row,
     status,
-    setStatus(text) {
-      if (status.textContent !== text) status.textContent = text;
+    closeButton,
+    setStatus(text, announce = true) {
+      if (status.textContent === text) return;
+      status.textContent = text;
+      // ariaNotify rather than a live region: a region made in the same task as its first text often isn't announced.
+      if (announce) (panel as HTMLElement & { ariaNotify?(text: string): void }).ariaNotify?.(text);
     },
     isInside: (event) => event.composedPath().includes(host),
     close,

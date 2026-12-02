@@ -43,8 +43,8 @@ header {
 const GAP = 8;
 
 export interface BubbleView {
-  /** The line above the text: what is happening, or what happened. `working` adds a pulsing dot. */
-  setStatus(text: string, working?: boolean): void;
+  /** The line above the text: what is happening, or what happened. `working` adds a pulsing dot; `announce` is as in Panel.setStatus. */
+  setStatus(text: string, working?: boolean, announce?: boolean): void;
   /** `lang` marks the text's language, for screen readers and fonts. */
   setText(text: string, lang?: string): void;
   close(): void;
@@ -96,8 +96,8 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   // changed, and append to the text when it only grew.
   const body = text.appendChild(document.createTextNode(""));
   return {
-    setStatus(value, working = false) {
-      view.setStatus(value);
+    setStatus(value, working = false, announce = true) {
+      view.setStatus(value, announce);
       view.status.classList.toggle("working", working);
     },
     setText(value, lang) {

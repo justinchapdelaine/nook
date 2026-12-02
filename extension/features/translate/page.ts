@@ -11,7 +11,7 @@
 import { getSettings } from "../../core/settings";
 import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
-import { collectBlocks, restoreOriginal, setTranslation } from "./blocks";
+import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation } from "./blocks";
 import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
@@ -96,7 +96,12 @@ class PageSession {
   /** Each pulsing element's animation, and the entries being translated in it (text on both sides of an inner block is two). */
   private pulses = new Map<Element, { animation: Animation; entries: Set<Entry> }>();
   private requests = new Set<{ cancel(): void }>();
-  private observer = new MutationObserver((records) => this.mutated(records));
+  /** The page's changes made while the first blocks are collected, held until those blocks are known; undefined after. */
+  private held: MutationRecord[] | undefined = [];
+  private observer = new MutationObserver((records) => {
+    if (this.held) this.held.push(...records);
+    else this.mutated(records);
+  });
   private indicator: IndicatorView | undefined;
   private stopped = false;
   private pumping = false;
@@ -129,18 +134,23 @@ class PageSession {
   /** Reads the settings and the page's language, then starts translating. */
   private async begin(): Promise<void> {
     // A document with no body, such as an SVG or XML file shown on its own, has no page text to translate.
-    if (!document.body) {
+    const { body } = document;
+    if (!body) {
       this.end("This page has no text Nook can translate.");
       return;
     }
+    // Watched from before the walk, so no change the page makes from here on is missed.
+    this.observer.observe(body, { childList: true, subtree: true, characterData: true });
+    const blocks = await collectBlocksPaced(body);
+    if (this.stopped) return;
     let sample = "";
-    for (const block of collectBlocks(document.body)) {
+    for (const block of blocks) {
       if (sample.length >= SAMPLE_CHARS) break;
       sample += `${block.text}\n`;
     }
     const [settings, pageLanguage, reliable] = await Promise.all([
       getSettings(),
-      detectLanguage(sample, document.body),
+      detectLanguage(sample, body),
       detectReliably(sample),
     ]);
     if (this.stopped) return;
@@ -152,10 +162,11 @@ class PageSession {
       this.end(`This page is already in ${languageLabel(this.to)}.`);
       return;
     }
-    // Collected again now, with no wait before the observer starts, so a change the page made
-    // while the settings and language were read can't be missed.
-    for (const block of collectBlocks(document.body)) this.add(block);
-    this.observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    for (const block of blocks) this.add(block);
+    // What the page changed meanwhile is handled now that the blocks it may have changed are known.
+    const held = [...(this.held ?? []), ...this.observer.takeRecords()];
+    this.held = undefined;
+    this.mutated(held);
     addEventListener("scroll", this.markStale, { passive: true, capture: true });
     addEventListener("resize", this.markStale, { passive: true });
     void this.pump();
@@ -337,7 +348,14 @@ class PageSession {
       from,
       to,
       accept: from ? (translation, text) => translated(translation, text, from, to) : undefined,
-      onLoading: (fraction) => this.indicator?.setProgress(fraction, 1),
+      onLoading: (fraction) => {
+        if (fraction >= 1) {
+          this.update();
+          return;
+        }
+        this.indicator?.setProgress(fraction, 1);
+        this.indicator?.setStatus("Loading the model…");
+      },
     });
     this.requests.add(request);
     request.result.then(

@@ -86,6 +86,28 @@ const hasLetters = (text: string) => /\p{L}/u.test(text);
  * count as spaces, so "<b>a</b> <i>b</i>" isn't sent as "ab".
  */
 export function collectBlocks(root: Node, include: (node: Text) => boolean = () => true): Block[] {
+  const steps = walk(root, include);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** Nodes the walk visits between breaks, so a long page doesn't hold the main thread in one task. */
+const NODES_PER_STEP = 500;
+
+/** collectBlocks for a whole page: the same blocks, with the walk giving way to the page's own work as it goes. */
+export async function collectBlocksPaced(root: Node): Promise<Block[]> {
+  const steps = walk(root, () => true);
+  let step = steps.next();
+  while (!step.done) {
+    await scheduler.yield();
+    step = steps.next();
+  }
+  return step.value;
+}
+
+/** The walk behind collectBlocks, pausing (a bare yield) every NODES_PER_STEP nodes. */
+function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Block[]> {
   const blockOf = new Map<Element, Element>();
   /** Elements that start a line of their own: a block inside a block, not an inline-block within a line. */
   const breaksLine = new Set<Element>();
@@ -153,7 +175,12 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
       acceptNode: (node) =>
         node instanceof Element && skipped(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
     });
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // The tree is listed first, in one go, and the slow part (reading each element's style) is
+    // spread out after: a page that changes its DOM during a break can't send the walk astray.
+    const nodes: Node[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
+    for (const [i, node] of nodes.entries()) {
+      if (i > 0 && i % NODES_PER_STEP === 0) yield;
       if (node instanceof Text) take(node);
       else if (node instanceof Element) reach(node);
     }

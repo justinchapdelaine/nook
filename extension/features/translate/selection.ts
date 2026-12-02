@@ -60,6 +60,8 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
     // One paragraph a request, streamed in order: sent whole, small models (0.8B often) merge paragraphs.
     let shown = "";
     let cut: Translation["cut"];
+    // The loading percentage is announced once, not at every step.
+    let loading = false;
     for (const part of paragraphs(text)) {
       if (!part.trim()) {
         shown += part;
@@ -70,7 +72,10 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
         priority: "user",
         from,
         to,
-        onLoading: (fraction) => bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true),
+        onLoading: (fraction) => {
+          bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true, !loading);
+          loading = true;
+        },
         onText: (sofar) => {
           if (sofar) bubble.setStatus(working, true);
           bubble.setText(shown + sofar, to);

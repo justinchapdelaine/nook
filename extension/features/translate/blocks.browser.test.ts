@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Block } from "./blocks";
-import { collectBlocks, restoreOriginal, setTranslation } from "./blocks";
+import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation } from "./blocks";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -99,6 +99,16 @@ describe("collectBlocks", () => {
     document.body.innerHTML = "<p>Un</p><p>Deux</p>";
     const first = document.querySelector("p")?.firstChild;
     expect(collectBlocks(document.body, (node) => node !== first).map((b) => b.text)).toEqual(["Deux"]);
+  });
+
+  test("the paced walk finds the same blocks over many steps, even when the page changes during it", async () => {
+    document.body.innerHTML = Array.from({ length: 600 }, (_, i) => `<p>Ligne <b>${i}</b> ici</p>`).join("");
+    const expected = collectBlocks(document.body).map((b) => b.text);
+    const paced = collectBlocksPaced(document.body);
+    document.body.firstElementChild?.remove();
+    const blocks = await paced;
+    expect(blocks.map((b) => b.text)).toEqual(expected);
+    expect(blocks[0]?.element.isConnected).toBe(false);
   });
 });
 
