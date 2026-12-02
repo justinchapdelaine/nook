@@ -50,6 +50,9 @@ test("keepTags keeps good tags, repairs what it can and otherwise strips them", 
   expect(keepTags("<a1>Nook</a1> works", "Nook marche")).toBe("<a1>Nook</a1> marche");
   expect(keepTags("A <b1>B</b1>", "a b")).toBe("a b");
   expect(keepTags("A <b1>B</b1> <b2>C</b2>", "a <b2>c</b2> <b1>b</b1>")).toBe("a c b");
+  // Tags the model wrote in another case or with spaces are taken as Nook's, or stripped whatever their spelling.
+  expect(keepTags("A <a1>B</a1>", "a <A1>b</ A1>")).toBe("a <a1>b</a1>");
+  expect(keepTags("A <a1>B</a1> <b2>C</b2>", "a <A1>b</A1> c")).toBe("a b c");
   // A text with no tags gets none back.
   expect(keepTags("A B", "a <b1>b</b1>")).toBe("a b");
 });

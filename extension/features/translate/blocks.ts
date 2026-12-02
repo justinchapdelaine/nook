@@ -273,8 +273,9 @@ function tidy(slot: Slot): void {
 /**
  * A block's formatting, from its text nodes and the spaces between them:
  * each inline element they sit in becomes a tagged slot. Undefined when the
- * block has none worth marking (one formatted element around all its text
- * is the same as none), or when its own text looks like tags.
+ * block has none worth marking, or when its own text looks like tags. One
+ * formatted element around all of the text needs no tag, but is kept as
+ * where the translation goes, so a link stays a link.
  */
 function formattingOf(element: Element, tokens: readonly Node[]): Format | undefined {
   // Most blocks have all their text directly in the block element: nothing to mark.
@@ -302,7 +303,8 @@ function formattingOf(element: Element, tokens: readonly Node[]): Format | undef
     gap.push(token instanceof Text && token.data.trim() ? token : null);
   }
   tidy(root);
-  if (!root.children.some(isSlot)) return undefined;
+  // No tags, and no wrapper around all of the text (a link with a line break in it) to keep the translation in.
+  if (!root.children.some(isSlot) && root.inner === element) return undefined;
   let next = 1;
   const serialize = (slot: Slot): string =>
     slot.children

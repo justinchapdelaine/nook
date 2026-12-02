@@ -23,8 +23,22 @@ export function openTags(text: string): number {
   return depth;
 }
 
-/** The text with every tag taken out. */
-export const stripTags = (text: string) => text.replace(TAG, "");
+/**
+ * A tag as a model may rewrite it: another case, or spaces inside
+ * ("<A1>", "< /b2 >"). Turned back into Nook's own spelling before a reply
+ * is checked, and taken out with the rest when it is stripped.
+ */
+const LOOSE_TAG = /<\s*(\/?)\s*([ab])\s*([1-9]\d*)\s*>/gi;
+
+/** The text with every tag taken out, however the model spelled it. */
+export const stripTags = (text: string) => text.replace(LOOSE_TAG, "");
+
+/** A reply with its tags spelled as Nook sent them. */
+const tidyTags = (text: string) =>
+  text.replace(
+    LOOSE_TAG,
+    (_, slash: string, kind: string, digits: string) => `<${slash}${kind.toLowerCase()}${digits}>`,
+  );
 
 /** A tag and what it surrounds, in a parsed text. */
 export interface TagNode {
@@ -157,8 +171,11 @@ export function repairTags(source: string, translation: string): string | undefi
  * Tags in a reply to a text that had none are stripped too.
  */
 export function keepTags(source: string, translation: string): string {
-  if (!hasTags(source)) return stripTags(translation);
+  // Text that looks like tags in a source sent without any is the page's own, and stays.
+  if (!hasTags(source)) return new RegExp(LOOSE_TAG.source, "i").test(source) ? translation : stripTags(translation);
   const check = checkTags(source, translation);
-  if (check.ok || check.problem === "source") return translation;
-  return repairTags(source, translation) ?? stripTags(translation);
+  if (!check.ok && check.problem === "source") return translation;
+  const tidied = tidyTags(translation);
+  if (check.ok || checkTags(source, tidied).ok) return tidied;
+  return repairTags(source, tidied) ?? stripTags(translation);
 }

@@ -155,6 +155,16 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.querySelector("a")).toBe(link);
   });
 
+  test("a link around all of a block's text, split by a line break, keeps the translation inside it", () => {
+    const html = `<p><a href="/x">Avant<br>après</a></p>`;
+    const [block] = page(html);
+    expect(sourceOf(block as Block)).toBe("Avant après");
+    setTranslation(block as Block, "Before after");
+    expect(document.body.innerHTML).toBe(`<p><a href="/x">Before after<br></a></p>`);
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
   test("text with no node of its own between two tags gets a new node, removed on restore", () => {
     const html = `<p><b>Note</b><a href="#">lien</a></p>`;
     const [block] = page(html);

@@ -15,7 +15,7 @@ import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sou
 import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
-import { detectLanguage, detectReliably, SAMPLE_CHARS, sameLanguage } from "./language";
+import { detectLanguage, detectReliably, SAMPLE_CHARS, sameLanguage, translated } from "./language";
 import { languageLabel } from "./languages";
 import { joinPieces, piecesOf } from "./segments";
 
@@ -46,24 +46,6 @@ interface Entry {
   state: "pending" | "translated" | "failed" | "skipped";
   /** Pixels from the viewport when the queue was last sorted: 0 on screen, Infinity when not shown. */
   distance: number;
-}
-
-/** A text's words, as written. */
-const wordsOf = (text: string) => text.match(/\p{L}+/gu) ?? [];
-
-/**
- * Whether `translation` was translated at all. A small model sometimes hands
- * text back as it was, or with a word or two changed: most of its words are
- * the source's, written the same way, and it is still reliably in the
- * source language. Names, which stay the same in every language, aren't
- * reliably in any language, so they pass.
- */
-async function translated(translation: string, text: string, from: string, to: string): Promise<boolean> {
-  const words = wordsOf(translation);
-  const source = new Set(wordsOf(text));
-  if (words.filter((w) => source.has(w)).length <= words.length / 2) return true;
-  const lang = await detectReliably(translation);
-  return !lang || !sameLanguage(lang, from) || sameLanguage(lang, to);
 }
 
 let session: PageSession | undefined;
