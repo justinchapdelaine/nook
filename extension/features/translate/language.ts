@@ -6,7 +6,7 @@
 import { primaryLanguage } from "../../core/settings";
 
 /** Enough text for a reliable guess; detection gets slower, not better, past this. */
-const SAMPLE_CHARS = 2000;
+export const SAMPLE_CHARS = 2000;
 
 export interface Detection {
   isReliable: boolean;
@@ -31,13 +31,20 @@ export function chooseLanguage(
   }
 }
 
-export async function detectLanguage(text: string, near: Element | null): Promise<string | undefined> {
-  let detection: Detection | undefined;
+async function detect(text: string): Promise<Detection | undefined> {
   try {
-    detection = await chrome.i18n.detectLanguage(text.slice(0, SAMPLE_CHARS));
+    return await chrome.i18n.detectLanguage(text.slice(0, SAMPLE_CHARS));
   } catch (error) {
     console.warn("Nook: language detection failed", error);
+    return undefined;
   }
+}
+
+/** The text's language when detection on the text alone is reliable, else undefined. Short text often isn't. */
+export const detectReliably = async (text: string) => chooseLanguage(await detect(text), undefined);
+
+export async function detectLanguage(text: string, near: Element | null): Promise<string | undefined> {
+  const detection = await detect(text);
   const lang = near?.closest("[lang]")?.getAttribute("lang") ?? document.documentElement.getAttribute("lang");
   return chooseLanguage(detection, lang ?? undefined);
 }

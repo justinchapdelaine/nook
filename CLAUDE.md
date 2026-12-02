@@ -54,7 +54,7 @@ Chosen after discovery; the reasoning is in [docs/discovery.md](docs/discovery.m
 
 - Keep changes to the requested work, with explicit contracts between modules rather than hidden coupling.
 - Keep it simple, and build only what is needed now. Remove duplication where it helps, not by reflex.
-- For extension work and any UI shown on web pages, use the Modern Web Guidance skills, including its Chrome extensions skill, rather than relying on memory of the APIs.
+- For all code that runs in the browser (the extension and the bench), use the Modern Web Guidance skills, including its Chrome extensions skill, at every step: building, fixes, simplify passes and code reviews. Don't rely on memory of the APIs. Node scripts, CI, test and build config, and docs don't need it.
 - Update docs when a change makes them wrong. Record important knowledge in the repo or in code comments, not only in conversation.
 
 ## Git and pull requests

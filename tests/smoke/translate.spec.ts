@@ -1,12 +1,13 @@
 // End to end with the real model: the settings page downloads Qwen3.5 0.8B
 // (the q4f32 build, since the cloud's software GPU has no shader-f16), a
-// selection is translated, a reply is cancelled part-way, and a few tabs are
-// grouped by topic with the reply held to a JSON schema. It skips itself
+// selection is translated, a reply is cancelled part-way, a page is translated
+// and put back, and a few tabs are grouped by topic with the reply held to a
+// JSON schema. It skips itself
 // when the browser has no WebGPU adapter or the weights can't be downloaded.
 import type { Page, Worker } from "@playwright/test";
 import { expect, smokeTest as test } from "../e2e/fixtures";
 import { openTabs, run, windowTabs } from "../e2e/tab-helpers";
-import { bubble, settings, translateOn } from "../e2e/translate-helpers";
+import { bubble, indicator, pickTranslatePage, settings, translateOn } from "../e2e/translate-helpers";
 
 const WEIGHTS = "https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f32_1-MLC/resolve/main/mlc-chat-config.json";
 
@@ -65,6 +66,19 @@ test("the real model downloads, translates a selection, stops when cancelled and
   await translateOn(page, serviceWorker, "/french", "Bonjour.");
   await expect.poll(() => finished(page), { timeout: 10 * 60_000, intervals: [2_000] }).toMatch(/^Translated/);
   console.log(`Short reply after a cancel took ${((Date.now() - start) / 1000).toFixed(1)} s`);
+
+  // Translate page: batches with JSON output, put in place, then the original put back.
+  await page.goto("http://example.com/article");
+  const original = await page.evaluate(() => document.body.innerHTML);
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect
+    .poll(async () => (await indicator(page))?.status ?? "", { timeout: 10 * 60_000, intervals: [2_000] })
+    .toMatch(/^Translated/);
+  const title = await page.locator("#title").textContent();
+  console.log(`Page title: ${title}; indicator: ${JSON.stringify(await indicator(page))}`);
+  expect(title).not.toBe("Le chat et le canapé");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
 
   // Grouping by topic: one request with JSON output, checked, then applied.
   await page.goto(`chrome-extension://${extensionId}/options.html`);

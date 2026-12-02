@@ -6,9 +6,17 @@
 //   "loop"  repeats "la " until stopped, to test the repetition guard
 //   "slow"  streams slowly, to test cancelling a reply part-way
 //   "markdown"  wraps the reply in Markdown emphasis, as small models do
+//   "merge"     puts the reply's paragraphs on one line, as small models do
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 //
-// A request with a JSON schema is tab grouping: each numbered line goes in a
+// A request whose schema asks for "translations" is a page batch: each
+// numbered text is upper-cased, with these words changing the reply:
+//   "badbatch"  the batch reply is never valid, so each text goes on its own
+//   "drift"     that text's translation drifts into Chinese, as Qwen does; alone it is fine
+//   "echo"      that text comes back as it was, untranslated; alone it is fine
+//   "slow"      the reply comes after 1 s
+//
+// Any other request with a JSON schema is tab grouping: each numbered line goes in a
 // group named after the first word of its title, such as "Recipe".
 // Tab titles containing these words change the reply:
 //   "badjson"  the reply is never valid JSON
@@ -42,15 +50,39 @@ export function createEngine(): Engine {
     },
     async generate(request, onDelta, signal) {
       const text = request.messages.at(-1)?.content ?? "";
-      if (request.jsonSchema) {
+      // The schema's one required property says which task this is.
+      const task = request.jsonSchema
+        ? (JSON.parse(request.jsonSchema) as { required: string[] }).required[0]
+        : undefined;
+      if (task === "translations") {
+        const texts = Object.values(JSON.parse(text) as Record<string, string>);
+        if (/\bslow\b/i.test(text)) await sleep(1000);
+        if (signal.aborted) return { finishReason: "abort" };
+        onDelta(
+          /\bbadbatch\b/i.test(text)
+            ? '{"translations":['
+            : JSON.stringify({
+                translations: Object.fromEntries(
+                  texts.map((t, i) => [
+                    String(i + 1),
+                    /\becho\b/i.test(t) ? t : (/\bdrift\b/i.test(t) ? "猫" : "") + t.toUpperCase(),
+                  ]),
+                ),
+              }),
+        );
+        return { finishReason: "stop" };
+      }
+      if (task === "groups") {
         if (/\bslow\b/i.test(text)) await sleep(2000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(fakeGrouping(text, request.temperature));
         return { finishReason: "stop" };
       }
+      if (task !== undefined) throw new Error(`The fake engine knows no task with a "${task}" reply`);
       const looping = /\bloop\b/i.test(text);
       const delay = /\bslow\b/i.test(text) ? 300 : 10;
-      const reply = /\bmarkdown\b/i.test(text) ? `*${text.toUpperCase()}*` : text.toUpperCase();
+      const upper = /\bmerge\b/i.test(text) ? text.toUpperCase().replace(/\s+/g, " ") : text.toUpperCase();
+      const reply = /\bmarkdown\b/i.test(text) ? `*${upper}*` : upper;
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };
         if (i / 3 >= request.maxTokens) return { finishReason: "length" };

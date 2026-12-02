@@ -1,6 +1,6 @@
 {
   "name": "nook",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "@playwright/test": "^1.63.0",
     "@types/chrome": "^0.3.8",
     "@types/node": "^26.6.11",
+    "@vitest/browser-playwright": "^5.1.2",
     "@webgpu/types": "^0.1.74",
     "playwright": "^1.63.0",
     "typescript": "^7.0.2",

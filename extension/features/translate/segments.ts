@@ -1,0 +1,51 @@
+// How text is cut up for translation: a long block into pieces at sentence
+// boundaries, and a selection into paragraphs. Pure functions, so they run
+// in Node.
+import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
+
+/** A block longer than this is split at sentence boundaries into pieces up to this long. */
+export const MAX_PIECE_CHARS = 400;
+
+/** Languages written without spaces between sentences. */
+const NO_SPACES = new Set(["ja", "zh"]);
+
+const segmenters = new Map<string | undefined, Intl.Segmenter>();
+const segmenter = (lang: string | undefined) => {
+  const known = segmenters.get(lang);
+  if (known) return known;
+  const made = new Intl.Segmenter(lang, { granularity: "sentence" });
+  segmenters.set(lang, made);
+  return made;
+};
+
+/**
+ * Cuts a block's text into pieces of at most MAX_PIECE_CHARS, at sentence
+ * boundaries, keeping short sentences together. A single sentence longer
+ * than that stays whole, up to MAX_INPUT_CHARS.
+ */
+export function piecesOf(text: string, lang?: string): string[] {
+  if (text.length <= MAX_PIECE_CHARS) return [text];
+  const sentences = [...segmenter(lang).segment(text)].map((s) => s.segment);
+  const pieces: string[] = [];
+  let piece = "";
+  for (const sentence of sentences) {
+    if (piece && piece.length + sentence.length > MAX_PIECE_CHARS) {
+      pieces.push(piece);
+      piece = "";
+    }
+    piece += sentence;
+    // A sentence too long for one request (rare: text with no full stops) is cut where it must be.
+    while (piece.length > MAX_INPUT_CHARS) {
+      pieces.push(piece.slice(0, MAX_INPUT_CHARS));
+      piece = piece.slice(MAX_INPUT_CHARS);
+    }
+  }
+  if (piece) pieces.push(piece);
+  return pieces.map((p) => p.trim()).filter(Boolean);
+}
+
+/** Puts translated pieces of one block back together, in the target language's way. */
+export const joinPieces = (pieces: readonly string[], to: string) => pieces.join(NO_SPACES.has(to) ? "" : " ");
+
+/** A selection's paragraphs (its lines), with the line breaks between them kept as parts of their own. */
+export const paragraphs = (text: string) => text.split(/(\s*\n\s*)/);

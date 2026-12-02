@@ -47,6 +47,18 @@ export interface TranslateSelectionMessage {
   selectionText?: string;
 }
 
+/**
+ * From the service worker to the translator it just injected into the top
+ * frame: translate the page, or, when it is translated or being translated,
+ * put the original back. No reply.
+ */
+export interface TranslatePageMessage {
+  type: "translate:page";
+}
+
+/** What the service worker sends the translator. */
+export type TranslatorMessage = TranslateSelectionMessage | TranslatePageMessage;
+
 /** From the translator: no model is downloaded, so open the settings page at the download step. No reply. */
 export interface OpenSetupMessage {
   type: "setup:open";

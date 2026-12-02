@@ -1,18 +1,7 @@
 // Translate selection and the model setup, against the scripted fake engine
 // (tests/e2e/fake-engine.ts), which "translates" by upper-casing the text.
-import type { Page } from "@playwright/test";
 import { expect, nookTest as test } from "./fixtures";
-import { bubble, downloadModel, pickTranslateSelection, settings, translateOn } from "./translate-helpers";
-
-async function openSettings(page: Page, extensionId: string) {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
-  await expect(page.locator("#model-status")).not.toBeEmpty();
-}
-
-async function download(page: Page, extensionId: string) {
-  await openSettings(page, extensionId);
-  await downloadModel(page);
-}
+import { bubble, download, openSettings, pickTranslateSelection, settings, translateOn } from "./translate-helpers";
 
 test.beforeEach(async ({ serviceWorker }) => {
   await settings(serviceWorker, { targetLanguage: "en" });

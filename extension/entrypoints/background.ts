@@ -7,7 +7,7 @@ import { defineBackground } from "wxt/utils/define-background";
 declare const __NOOK_TEST_BUILD__: boolean;
 
 import { clearBadge, flashBadge, showBadge } from "../core/badge";
-import type { NookMessage, TabAction, TabActionResult, TranslateSelectionMessage } from "../core/messages";
+import type { NookMessage, TabAction, TabActionResult, TranslatorMessage } from "../core/messages";
 import { isTabAction } from "../core/messages";
 import { closeOffscreen, ensureOffscreen } from "../core/offscreen";
 import { TABS_PERMISSION } from "../core/permissions";
@@ -23,6 +23,7 @@ const TAB_MENUS: { id: TabAction; title: string }[] = [
 ];
 const SETTINGS_MENU = "settings";
 const TRANSLATE_SELECTION = "translate-selection";
+const TRANSLATE_PAGE = "translate-page";
 
 const showAsking = () =>
   void showBadge("…", "grouping tabs by topic…").catch((error: unknown) =>
@@ -104,14 +105,14 @@ function report({ action, count, error, by }: TabActionResult): Promise<void> {
 }
 
 /**
- * Injects the translator into the frame and asks it to translate the
- * selection. The menu click or shortcut that leads here grants activeTab,
- * which is what lets Nook into the page; nothing is injected otherwise.
+ * Injects the translator into a frame and sends it `message`. The menu
+ * click or shortcut that leads here grants activeTab, which is what lets
+ * Nook into the page; nothing is injected otherwise.
  */
-async function translateSelection(
+async function sendTranslator(
   tab: chrome.tabs.Tab | undefined,
+  message: TranslatorMessage,
   frameId = 0,
-  selectionText?: string,
   frameUrl?: string,
 ) {
   if (tab?.id === undefined) return;
@@ -126,19 +127,19 @@ async function translateSelection(
       return;
     }
     await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, files: ["/translate.js"] });
-    await chrome.tabs.sendMessage(
-      tab.id,
-      { type: "translate:selection", selectionText } satisfies TranslateSelectionMessage,
-      {
-        frameId,
-      },
-    );
+    await chrome.tabs.sendMessage(tab.id, message, { frameId });
   } catch (error) {
     // Browser pages, the web store and some frames can't be scripted.
     console.warn("Nook: can't translate in this page", error);
     await flashBadge("!", "error", "can't translate on this page").catch(() => {});
   }
 }
+
+const translateSelection = (tab: chrome.tabs.Tab | undefined, frameId = 0, selectionText?: string, frameUrl?: string) =>
+  sendTranslator(tab, { type: "translate:selection", selectionText }, frameId, frameUrl);
+
+/** The whole page is the top frame; frames inside it are left as they are. */
+const translatePage = (tab: chrome.tabs.Tab | undefined) => sendTranslator(tab, { type: "translate:page" });
 
 const openSetup = () => chrome.tabs.create({ url: chrome.runtime.getURL("/options.html#model") });
 
@@ -153,12 +154,15 @@ export default defineBackground({
       for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["action", "tab"] });
       chrome.contextMenus.create({ id: SETTINGS_MENU, title: "Settings", contexts: ["action"] });
       chrome.contextMenus.create({ id: TRANSLATE_SELECTION, title: "Translate selection", contexts: ["selection"] });
+      // The page's own menu, and the toolbar icon's. Picked again on a translated page, it shows the original.
+      chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page", "action"] });
     });
 
     chrome.contextMenus.onClicked.addListener((info, tab) => {
       if (isTabAction(info.menuItemId)) void runTabAction(info.menuItemId, tab?.windowId);
       else if (info.menuItemId === TRANSLATE_SELECTION)
         void translateSelection(tab, info.frameId, info.selectionText, info.frameUrl);
+      else if (info.menuItemId === TRANSLATE_PAGE) void translatePage(tab);
       else if (info.menuItemId === SETTINGS_MENU) {
         chrome.runtime
           .openOptionsPage()
@@ -169,6 +173,7 @@ export default defineBackground({
     chrome.commands.onCommand.addListener((command, tab) => {
       if (isTabAction(command)) void runTabAction(command, tab?.windowId);
       else if (command === TRANSLATE_SELECTION) void translateSelection(tab);
+      else if (command === TRANSLATE_PAGE) void translatePage(tab);
     });
 
     chrome.runtime.onMessage.addListener((message: NookMessage | OffscreenMessage, sender, sendResponse) => {
@@ -200,7 +205,7 @@ export default defineBackground({
     // The end-to-end tests can't click a page menu or press a browser
     // shortcut, so their builds expose the menu's action. Store builds don't.
     if (__NOOK_TEST_BUILD__) {
-      Object.assign(globalThis, { nookTranslateSelection: translateSelection });
+      Object.assign(globalThis, { nookTranslateSelection: translateSelection, nookTranslatePage: translatePage });
     }
   },
 });

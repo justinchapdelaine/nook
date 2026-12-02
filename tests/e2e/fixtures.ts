@@ -25,6 +25,23 @@ const PAGES: Record<string, string> = {
     <p id="text">Le chat dort sur le canapé depuis ce matin, et personne ne veut le réveiller.</p>`,
   "/form": `<!doctype html><html lang="en"><title>Form</title>
     <textarea id="field">Le chat dort sur le canapé depuis ce matin.</textarea>`,
+  // A French article with what page translation must handle: formatting, a list, a table, code,
+  // a form field, an English quote, a long paragraph, a list on one line with separators drawn by CSS,
+  // and a section far below the first screen.
+  "/article": `<!doctype html><html lang="fr"><title>Article</title>
+    <h1 id="title">Le chat et le canapé</h1>
+    <p id="plain">Le chat dort sur le canapé depuis ce matin, et personne ne veut le réveiller.</p>
+    <p id="formatted">Le chat est <b>très</b> fatigué, dit <a id="link" href="/vet">le vétérinaire</a> du quartier.</p>
+    <ul><li id="item">Une couverture bien chaude pour la nuit</li><li>Un bol de lait tiède</li></ul>
+    <table><tr><td id="cell">Le chat mange deux fois par jour</td></tr></table>
+    <pre><code id="code">const chat = "endormi";</code></pre>
+    <input id="field" value="Le chat dort">
+    <p id="quote">The cat has been asleep on the sofa since this morning, and nobody wants to wake it up today.</p>
+    <p id="long">${"Le chat dort longtemps sur le canapé du salon. ".repeat(12)}</p>
+    <style>.row, .row li { display: inline; } .row li:not(:last-child)::after { content: " · "; }</style>
+    <div><b>En cours</b> : <ul class="row"><li id="ev1">La guerre civile au Soudan</li><li id="ev2">La coupe du monde de football</li></ul></div>
+    <div style="height: 3000px"></div>
+    <p id="far">Le chat se réveille enfin quand le soleil se couche sur la ville.</p>`,
   "/english": `<!doctype html><html lang="en"><title>Article</title>
     <p id="text">The cat has been asleep on the sofa since this morning, and nobody wants to wake it.</p>`,
 };

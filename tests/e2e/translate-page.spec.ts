@@ -1,0 +1,297 @@
+// Translate page, against the scripted fake engine (tests/e2e/fake-engine.ts),
+// which "translates" by upper-casing each text.
+import type { Page, Worker } from "@playwright/test";
+import { expect, nookTest as test } from "./fixtures";
+import {
+  bubble,
+  download,
+  indicator,
+  pickTranslatePage,
+  pickTranslateSelection,
+  pressIndicatorAction,
+  settings,
+} from "./translate-helpers";
+
+const text = (page: Page, selector: string) => page.locator(selector).evaluate((e) => e.textContent ?? "");
+
+/** Whether any element in the page is animating, as blocks being translated do. */
+const animating = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .querySelectorAll("*")
+      .values()
+      .some((e) => e.getAnimations().length > 0),
+  );
+
+async function translateArticle(page: Page, serviceWorker: Worker, path = "/article") {
+  await page.goto(`http://example.com${path}`);
+  await pickTranslatePage(serviceWorker, page.url());
+}
+
+const finished = async (page: Page) => (await indicator(page))?.status ?? "";
+
+test.beforeEach(async ({ serviceWorker }) => {
+  await settings(serviceWorker, { targetLanguage: "en" });
+});
+
+test("the page is translated in place and put back exactly on Show original", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  const original = await page.evaluate(() => document.body.innerHTML);
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  expect(await indicator(page)).toEqual({ status: "Translated from French.", action: "Show original" });
+
+  expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
+  expect(await text(page, "#plain")).toBe(
+    "LE CHAT DORT SUR LE CANAPÉ DEPUIS CE MATIN, ET PERSONNE NE VEUT LE RÉVEILLER.",
+  );
+  expect(await text(page, "#item")).toBe("UNE COUVERTURE BIEN CHAUDE POUR LA NUIT");
+  expect(await text(page, "#cell")).toBe("LE CHAT MANGE DEUX FOIS PAR JOUR");
+  // Far below the first screen, and a long paragraph sent as several pieces and put back together.
+  expect(await text(page, "#far")).toBe("LE CHAT SE RÉVEILLE ENFIN QUAND LE SOLEIL SE COUCHE SUR LA VILLE.");
+  expect(await text(page, "#long")).toBe("LE CHAT DORT LONGTEMPS SUR LE CANAPÉ DU SALON. ".repeat(12));
+  // Formatting: the translation sits directly in the paragraph, and the bold and link stay, empty.
+  const formatted = await page.locator("#formatted").evaluate((p) => ({
+    text: p.textContent,
+    first: p.firstChild?.nodeType === Node.TEXT_NODE ? p.firstChild.textContent : null,
+    bold: p.querySelector("b")?.textContent,
+    link: p.querySelector("a")?.textContent,
+  }));
+  expect(formatted).toEqual({
+    text: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER.",
+    first: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER.",
+    bold: "",
+    link: "",
+  });
+  // Items of a list laid out on one line are translated each in its own place, between the page's separators.
+  expect([await text(page, "#ev1"), await text(page, "#ev2")]).toEqual([
+    "LA GUERRE CIVILE AU SOUDAN",
+    "LA COUPE DU MONDE DE FOOTBALL",
+  ]);
+  // Code, form fields and text already in English are left alone.
+  expect(await text(page, "#code")).toBe('const chat = "endormi";');
+  expect(await page.locator("#field").inputValue()).toBe("Le chat dort");
+  expect(await text(page, "#quote")).toMatch(/^The cat has been asleep/);
+
+  await pressIndicatorAction(page);
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
+  await expect.poll(() => indicator(page)).toBeNull();
+
+  // Picked again, the page is translated again (from the page's cache, at once), and picked once more it is put back.
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
+});
+
+test("blocks on screen go first, even after scrolling", async ({ page, extensionId, serviceWorker }) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.locator("#far").scrollIntoViewIfNeeded();
+  // Record the order blocks change in.
+  await page.evaluate(() => {
+    const order: string[] = [];
+    Object.assign(window, { order });
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const id = (r.target.parentElement ?? (r.target as Element)).closest("[id]")?.id;
+        if (id && !order.includes(id)) order.push(id);
+      }
+    }).observe(document.body, { subtree: true, characterData: true, childList: true });
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  const order = (await page.evaluate(() => (window as unknown as { order: string[] }).order)) as string[];
+  expect(order[0]).toBe("far");
+});
+
+test("text the page adds or rewrites later is translated too", async ({ page, extensionId, serviceWorker }) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await page.evaluate(() => {
+    const added = document.createElement("p");
+    added.id = "added";
+    added.textContent = "Le chien arrive dans le jardin.";
+    document.body.append(added);
+    // A page re-rendering a translated paragraph with new text.
+    const plain = document.querySelector("#plain")?.firstChild as Text;
+    plain.data = "Le chat ouvre un œil.";
+    // A page writing into the text node Nook added to a formatted paragraph.
+    const formatted = document.querySelector("#formatted")?.firstChild as Text;
+    formatted.data = "Le chat est réveillé.";
+  });
+  await expect.poll(() => text(page, "#formatted")).toBe("LE CHAT EST RÉVEILLÉ.");
+  await expect.poll(() => text(page, "#added")).toBe("LE CHIEN ARRIVE DANS LE JARDIN.");
+  await expect.poll(() => text(page, "#plain")).toBe("LE CHAT OUVRE UN ŒIL.");
+  // Show original leaves the page's own new text alone.
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#added")).toBe("Le chien arrive dans le jardin.");
+  expect(await text(page, "#plain")).toBe("Le chat ouvre un œil.");
+  expect(await text(page, "#formatted")).toBe("Le chat est réveillé.");
+});
+
+test("a page rewriting several nodes of a translated block at once keeps all of its text on Show original", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // As a framework re-rendering "{count} files in {folder}" does: two of the paragraph's own nodes in one go.
+  await page.evaluate(() => {
+    const formatted = document.querySelector("#formatted") as HTMLParagraphElement;
+    (formatted.querySelector("b")?.firstChild as Text).data = "un peu";
+    (formatted.querySelector("a")?.firstChild as Text).data = "la voisine";
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe("Le chat est un peu fatigué, dit la voisine du quartier.");
+});
+
+test("text the page keeps replacing, like a clock, is left alone after a few times", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // Each tick replaces the paragraph's text node, as `textContent = ...` does.
+  for (let tick = 1; tick <= 5; tick++) {
+    await page.evaluate((n) => {
+      (document.querySelector("#far") as HTMLElement).textContent = `Mis à jour il y a ${n} minutes par le chat.`;
+    }, tick);
+    await expect.poll(() => finished(page)).toBe("Translated from French.");
+  }
+  // Time for a translation to land, were one on its way.
+  await page.waitForTimeout(1000);
+  expect(await text(page, "#far")).toBe("Mis à jour il y a 5 minutes par le chat.");
+});
+
+test("Cancel stops translating and keeps what is done; blocks being translated pulse", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  // Every batch takes a second.
+  await page.evaluate(() => {
+    for (const p of document.querySelectorAll("p, li, td, h1")) (p.lastChild as Text).appendData(" slow");
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(async () => (await indicator(page))?.action).toBe("Cancel");
+  await expect.poll(() => animating(page)).toBe(true);
+  await expect.poll(() => text(page, "#plain")).toMatch(/SLOW$/);
+  await pressIndicatorAction(page);
+  await expect.poll(() => finished(page)).toBe("Stopped.");
+  expect(await indicator(page)).toEqual({ status: "Stopped.", action: "Show original" });
+  // The page rewrites a translated paragraph after the cancel; Show original must keep the page's text.
+  await page.evaluate(() => {
+    (document.querySelector("#plain")?.firstChild as Text).data = "Nouveau texte slow";
+  });
+  expect(await text(page, "#far")).toMatch(/^Le chat/);
+  await page.waitForTimeout(1500);
+  expect(await text(page, "#far")).toMatch(/^Le chat/);
+  expect(await animating(page)).toBe(false);
+  await pressIndicatorAction(page);
+  expect(await text(page, "#plain")).toBe("Nouveau texte slow");
+});
+
+test("a batch reply that doesn't check out is translated text by text", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#plain")?.append(" badbatch"));
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  expect(await text(page, "#plain")).toMatch(/RÉVEILLER\. BADBATCH$/);
+  expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
+});
+
+test("a batch translation that drifts into another language's script is redone on its own", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#plain")?.append(" drift"));
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  expect(await text(page, "#plain")).toMatch(/^LE CHAT DORT.*DRIFT$/);
+  expect(await page.evaluate(() => /\p{Script=Han}/u.test(document.body.textContent ?? ""))).toBe(false);
+});
+
+test("a batch translation handed back still in the source language is redone on its own", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#plain")?.append(" Echo"));
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  expect(await text(page, "#plain")).toBe(
+    "LE CHAT DORT SUR LE CANAPÉ DEPUIS CE MATIN, ET PERSONNE NE VEUT LE RÉVEILLER. ECHO",
+  );
+});
+
+test("a page already in the target language isn't translated", async ({ page, extensionId, serviceWorker }) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker, "/english");
+  await expect.poll(() => finished(page)).toBe("This page is already in English.");
+  expect(await text(page, "#text")).toMatch(/^The cat/);
+  // Asking again replaces the indicator rather than stacking another on it.
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("This page is already in English.");
+  const panels = await page.evaluate(
+    () => [...document.documentElement.children].filter((e) => e.shadowRoot === null && e.tagName === "DIV").length,
+  );
+  expect(panels).toBe(1);
+});
+
+test("translating a page before the model is downloaded opens the download step", async ({
+  context,
+  page,
+  serviceWorker,
+}) => {
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  await translateArticle(page, serviceWorker);
+  await opened;
+  await expect.poll(() => finished(page)).toContain("needs to download its language model");
+  expect(await text(page, "#title")).toBe("Le chat et le canapé");
+});
+
+test("a selection of several paragraphs is translated one paragraph at a time", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  // "merge" makes the fake put a reply's paragraphs on one line, as small models do when sent them together.
+  await page.goto("http://example.com/french");
+  await page.evaluate(() => {
+    const p = document.querySelector("#text") as HTMLParagraphElement;
+    p.insertAdjacentHTML("afterend", '<p id="second">Le chien merge dort aussi dans le jardin.</p>');
+    p.append(" merge");
+    const range = document.createRange();
+    range.setStartBefore(p);
+    range.setEndAfter(document.querySelector("#second") as Element);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+  });
+  await pickTranslateSelection(serviceWorker, page.url());
+  await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
+  expect((await bubble(page))?.text).toMatch(/LE RÉVEILLER\. MERGE\n+LE CHIEN MERGE DORT AUSSI DANS LE JARDIN\.$/);
+});

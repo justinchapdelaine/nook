@@ -17,9 +17,10 @@ dist/
 bench/public/model-libs/
 extension/public/model-libs/
 
-# Test output: Vitest coverage and browser-mode screenshots, Playwright reports
+# Test output: Vitest coverage, browser-mode screenshots and attachments, Playwright reports
 coverage/
 __screenshots__/
+.vitest/
 test-results/
 playwright-report/
 blob-report/
