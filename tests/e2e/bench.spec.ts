@@ -85,3 +85,18 @@ test("E8: the grouping run skips models that are not downloaded and lists its wi
   await expect.poll(async () => (await results(page)).e8?.models).toEqual({});
   expect((await results(page)).e8.windows).toEqual({ trip: 18, work: 20, shopping: 22, streaming: 18, mixed: 25 });
 });
+
+test("E9: the formatting run collects its sentences with Nook's own code and skips models not downloaded", async ({
+  page,
+  extensionId,
+}) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e9"]');
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
+  await expect.poll(async () => (await results(page)).e9?.models).toEqual({});
+  const { sentences, example } = (await results(page)).e9;
+  expect(sentences).toBe(24);
+  expect(example).toMatch(/<b1>.*<a2>.*<\/a2>.*<\/b1>/);
+});
