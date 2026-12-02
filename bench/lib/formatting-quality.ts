@@ -42,7 +42,11 @@ export interface FormattingItem {
  * makes them, and a batch whose reply doesn't check out text by text.
  * Returns the replies as written (tags kept) and the time per text.
  */
-async function translateAll(texts: readonly string[], from: string, to: string, send: Send) {
+/** The page's own check that a translation isn't still in the source language (see translateBatch's `accept`). */
+export type Accept = (translation: string, text: string) => Promise<boolean>;
+
+async function translateAll(texts: readonly string[], from: string, to: string, send: Send, accept: Accept) {
+  const accepted = (t: string, text: string) => accept(stripTags(t), stripTags(text));
   const out: string[] = [];
   let ms = 0;
   let batchesRedone = 0;
@@ -53,7 +57,7 @@ async function translateAll(texts: readonly string[], from: string, to: string, 
       const reply = await send(batchRequest(batch, from, to));
       ms += reply.totalMs;
       const parsed = parseBatch(reply.text, batch, to);
-      if (parsed) {
+      if (parsed && (await Promise.all(parsed.map((t, j) => accepted(t, batch[j] ?? "")))).every(Boolean)) {
         out.push(...parsed);
         continue;
       }
@@ -62,8 +66,9 @@ async function translateAll(texts: readonly string[], from: string, to: string, 
     for (const text of batch) {
       const single = await send(translateRequest(text, from, to));
       ms += single.totalMs;
-      // Nook counts a reply cut at the length limit as failed and keeps the original; here it scores as lost.
-      out.push(single.finishReason === "length" ? "" : single.text.trim());
+      // Nook counts a reply cut at the length limit, or turned down, as failed and keeps the original; here it scores as lost.
+      const failed = single.finishReason === "length" || !(await accepted(single.text, text));
+      out.push(failed ? "" : single.text.trim());
     }
   }
   return { out, msPerText: ms / texts.length, batchesRedone };
@@ -77,6 +82,7 @@ export async function scoreFormatting(
   runsPrompt: (runs: string[]) => ChatMessage[],
   send: Send,
   status: (message: string) => void,
+  accept: Accept = async () => true,
 ) {
   status(`to ${to}: tagged`);
   const tagged = await translateAll(
@@ -84,6 +90,7 @@ export async function scoreFormatting(
     from,
     to,
     send,
+    accept,
   );
   status(`to ${to}: plain`);
   const plain = await translateAll(
@@ -91,6 +98,7 @@ export async function scoreFormatting(
     from,
     to,
     send,
+    accept,
   );
 
   let kept = 0;

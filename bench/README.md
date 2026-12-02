@@ -55,7 +55,7 @@ E8 measures the grouping Nook ships, not a bench copy of it: it imports the prom
 
 ## Inline formatting (E9)
 
-E9 measures Nook's own formatting path: each fixture sentence (the FLORES sentences E6 marks with bold text and a link, sometimes nested) is laid out as a paragraph and collected by `extension/features/translate/blocks.ts`, so the tags sent are the ones Nook would send. The requests, the reply check and the tag checks are imported from `extension/core/tasks/`; batches are made as the page translator makes them, and a batch whose reply doesn't check out is sent text by text, as Nook does. Temperature 0, no retries.
+E9 measures Nook's own formatting path: each fixture sentence (the FLORES sentences E6 marks with bold text and a link, sometimes nested) is laid out as a paragraph and collected by `extension/features/translate/blocks.ts`, so the tags sent are the ones Nook would send. The requests, the reply check and the tag checks are imported from `extension/core/tasks/`; batches are made as the page translator makes them, and a batch whose reply doesn't check out, or has a translation still in the source language, is sent text by text, as Nook does; a text that still fails then, or whose reply was cut at the length limit, counts as lost, as Nook keeps its original. Temperature 0, no retries.
 
 - **Into** French, German, Spanish, Japanese and Chinese, from English. 2B, and 0.8B when ticked.
 - **Counts.** `kept`: the reply kept every tag, in place. `repaired`: Nook's repair step put dropped tags back around words that came through unchanged. `lost`, with `problems` by kind (missing, moved, misnested, empty). `runsKept`: of the sentences not kept, how many a second request as separate runs (E6's format) brought back with their formatting.

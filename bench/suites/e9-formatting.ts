@@ -5,6 +5,7 @@
 
 import { parseTags, type TagNode, type TagTree } from "../../extension/core/tasks/tags";
 import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
+import { translated } from "../../extension/features/translate/language";
 import shared from "../../models/models.json";
 import type { Lang } from "../lib/fixtures";
 import { markSentence, SENTENCES } from "../lib/fixtures";
@@ -84,6 +85,7 @@ export async function runFormatting(ctx: RunContext) {
               async ({ messages, maxTokens, jsonSchema }) =>
                 client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {})),
               (message) => ctx.status(`${model.label}: ${message}`),
+              (translation, text) => translated(translation, text, "en", code),
             );
             ctx.log(
               `${model.label} to ${code}: ${scored.kept} of ${scored.count} kept their tags, ${scored.repaired} repaired, runs fixed ${scored.runsKept} of ${scored.lost + scored.repaired}.`,
