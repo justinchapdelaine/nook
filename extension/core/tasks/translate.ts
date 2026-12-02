@@ -124,7 +124,7 @@ export function translate(text: string, options: TranslateOptions): PendingReque
 }
 
 /** Most texts one batch request takes (Nook Bench E6: 4 is about 15% faster per text than 1, with no loss). */
-export const BATCH_SIZE = 4;
+const BATCH_SIZE = 4;
 /** Most text one batch carries, so its reply stays a few seconds long and well inside the token limit. */
 export const MAX_BATCH_CHARS = 1200;
 
@@ -196,19 +196,24 @@ function prose(text: string): boolean {
  * batch's own ratio is the yardstick), or a sentence handed back as it
  * was, sends the batch back to be translated text by text.
  */
+/** Added to every length in misaligned, so short texts, such as a menu item, don't swing the ratio. */
+const PAD = 12;
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+
 export function misaligned(translations: readonly string[], texts: readonly string[]): boolean {
-  // The padding keeps short texts, such as a menu item, from swinging the ratio.
-  const PAD = 12;
   const length = (list: readonly string[]) => list.reduce((sum, t) => sum + t.length + PAD, 0);
   const overall = length(translations) / length(texts);
   return translations.some((translation, i) => {
     const text = texts[i] ?? "";
     const ratio = (translation.length + PAD) / (text.length + PAD) / overall;
     if (ratio < 1 / 2.5 || ratio > 2.5) return true;
-    const same = (t: string) => t.replace(/\s+/g, " ").trim();
-    return prose(text) && same(translation) === same(text);
+    return prose(text) && sameText(translation, text);
   });
 }
+
+/** Whether one translation of `text` can be used at all: not empty, and in the target language's script. */
+const usable = (translation: string, text: string, to: string) =>
+  translation !== "" && !inWrongScript(translation, text, to);
 
 /**
  * A batch reply's translations, or undefined when it doesn't check out:
@@ -229,7 +234,7 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
     const t = translations[key];
     return typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : "";
   });
-  if (!result.every((t, i) => t !== "" && !inWrongScript(t, texts[i] ?? "", to))) return undefined;
+  if (!result.every((t, i) => usable(t, texts[i] ?? "", to))) return undefined;
   return misaligned(result, texts) ? undefined : result;
 }
 
@@ -301,10 +306,10 @@ export function translateBatch(
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
       const single = translate(text, options);
       current = single;
-      // A reply cut short would lose the rest of the text, and one in the wrong script isn't a translation: both count as failed.
+      // A reply cut short would lose the rest of the text, so it counts as failed.
       const { text: translation, cut } = await single.result;
-      const failed = cut || !translation || inWrongScript(translation, text, options.to);
-      each.push(failed || !(await accept(translation, text)) ? undefined : translation);
+      const ok = !cut && usable(translation, text, options.to) && (await accept(translation, text));
+      each.push(ok ? translation : undefined);
     }
     return each;
   })();

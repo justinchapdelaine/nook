@@ -52,9 +52,9 @@ export function inWrongScript(reply: string, source: string, to: string): boolea
     return false;
   }
   const expected = target ? SCRIPTS[target] : undefined;
-  if (!expected) return false;
+  if (!target || !expected) return false;
   const allowed = new Set(["Latin", ...expected, ...scriptsIn(source)]);
   if (scriptsIn(reply).some((script) => !allowed.has(script))) return true;
-  const own = target ? OWN[target] : undefined;
+  const own = OWN[target];
   return own !== undefined && !own.test(reply) && (reply.match(/\p{Script=Han}/gu)?.length ?? 0) >= MIN_HAN;
 }

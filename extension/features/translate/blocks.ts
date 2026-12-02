@@ -131,7 +131,10 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
   const reach = (element: Element) => {
     if (element.tagName === "BR" && element.parentElement)
       open.get(nearestBlock(element.parentElement))?.parts.push(" ");
-    else if (nearestBlock(element) === element && breaksLine.has(element)) open.clear();
+    else {
+      nearestBlock(element); // Reads its layout, filling in breaksLine.
+      if (breaksLine.has(element)) open.clear();
+    }
   };
 
   // A root inside a skipped element (a page can add text anywhere) has nothing to collect.

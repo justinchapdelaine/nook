@@ -108,20 +108,18 @@ class PageSession {
   async start(): Promise<void> {
     shown?.close();
     // Closing it while translating stops translating; once done, the translation stays and the menu still restores it.
-    this.indicator = openIndicator(() => {
+    const indicator = openIndicator(() => {
       this.indicator = undefined;
       if (shown === indicator) shown = undefined;
       if (!this.stopped) this.end();
     });
-    const indicator = this.indicator;
+    this.indicator = indicator;
     shown = indicator;
-    this.indicator.setStatus("Translating the page…");
+    indicator.setStatus("Translating the page…");
     try {
       await this.begin();
     } catch (error) {
-      if (this.stopped) return;
-      this.end("Translation stopped.");
-      void reportFailure(error, (status) => this.indicator?.setStatus(status));
+      if (!this.stopped) this.fail(error);
     }
   }
 
@@ -187,7 +185,17 @@ class PageSession {
     this.requests.clear();
     for (const pulse of this.pulses.values()) pulse.cancel();
     this.pulses.clear();
-    if (status === undefined) return;
+    if (status !== undefined) this.showDone(status);
+  }
+
+  /** Stops for good on a failure, and says why. */
+  private fail(error: unknown): void {
+    this.end("Translation stopped.");
+    void reportFailure(error, (status) => this.indicator?.setStatus(status));
+  }
+
+  /** The indicator once work is over: `status`, with Show original when anything is translated. */
+  private showDone(status: string): void {
     this.indicator?.setProgress(0);
     this.indicator?.setStatus(status);
     this.indicator?.setAction(
@@ -265,19 +273,23 @@ class PageSession {
       this.stale = false;
     }
     // Skipping text already in the target language needs a reliable answer, which short text
-    // often doesn't give; the blocks nearest the front are detected together.
-    for (const entry of this.queue.slice(0, DETECT_AHEAD)) entry.from ??= detectReliably(entry.block.text);
+    // often doesn't give; blocks are detected DETECT_AHEAD at a time, from the one being looked at.
+    const detectFrom = (start: number) => {
+      for (const entry of this.queue.slice(start, start + DETECT_AHEAD))
+        entry.from ??= detectReliably(entry.block.text);
+    };
+    detectFrom(0);
 
     const batch: { entry: Entry; piece: Piece }[] = [];
     const texts: string[] = [];
     let from: string | undefined;
     let visible = false;
-    collecting: for (const entry of this.queue) {
+    collecting: for (const [i, entry] of this.queue.entries()) {
       if (!entry.block.element.isConnected) {
         this.settle(entry, "skipped");
         continue;
       }
-      entry.from ??= detectReliably(entry.block.text);
+      if (!entry.from) detectFrom(i);
       const detected = await entry.from;
       if (this.stopped) return false;
       if (detected && sameLanguage(detected, this.to)) {
@@ -326,16 +338,14 @@ class PageSession {
           const { piece } = batch[i] as { piece: Piece };
           piece.state = "done";
           piece.translation = translation;
-          if (translation !== undefined) cache.set(cacheKey(this.family, from, this.to, piece.text), translation);
+          if (translation !== undefined) cache.set(cacheKey(this.family, from, to, piece.text), translation);
         });
         for (const entry of entries) this.finishIfDone(entry);
         void this.pump();
       },
       (error: unknown) => {
         this.requests.delete(request);
-        if (this.stopped) return;
-        this.end("Translation stopped.");
-        void reportFailure(error, (status) => this.indicator?.setStatus(status));
+        if (!this.stopped) this.fail(error);
       },
     );
     return true;
@@ -388,11 +398,7 @@ class PageSession {
       this.indicator?.setAction({ label: "Cancel", run: () => this.end(`Stopped.${this.failedNote()}`) });
       return;
     }
-    this.indicator?.setProgress(0);
-    this.indicator?.setStatus(`Translated${fromLabel}.${this.failedNote()}`);
-    this.indicator?.setAction(
-      this.translated.size > 0 ? { label: "Show original", run: () => this.showOriginal() } : undefined,
-    );
+    this.showDone(`Translated${fromLabel}.${this.failedNote()}`);
   }
 
   private failedNote(): string {
@@ -402,7 +408,8 @@ class PageSession {
 
   /** Picks up text the page adds or changes while it is translated. */
   private mutated(records: MutationRecord[]): void {
-    const roots: Node[] = [];
+    // A set, so a block whose nodes the page rewrites together is collected again once.
+    const roots = new Set<Node>();
     // The page may rewrite several nodes of one block at once; all of them are known before the block is let go of.
     const changed = new Map<Entry, Set<Text>>();
     for (const record of records) {
@@ -413,9 +420,9 @@ class PageSession {
         const count = (this.rewrites.get(node) ?? 0) + 1;
         this.rewrites.set(node, count);
         // The whole block is collected again, with the page's new text, so it isn't left half translated.
-        if (count <= MAX_REWRITES) roots.push(entry?.block.element ?? node);
+        if (count <= MAX_REWRITES) roots.add(entry?.block.element ?? node);
       } else {
-        roots.push(...record.addedNodes);
+        for (const node of record.addedNodes) roots.add(node);
       }
     }
     // The page rewrote the text: Nook lets go of the block, as there is no longer an original to put back.
@@ -432,20 +439,21 @@ class PageSession {
 
   private release(entry: Entry, changed: ReadonlySet<Text>): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
+    if (entry.state !== "translated") {
+      this.settle(entry, "skipped");
+      return;
+    }
     const { added } = entry.block;
-    if (entry.state === "translated" && added && changed.has(added)) {
+    if (added && changed.has(added)) {
       // The page wrote into the node Nook added, so that node is now the page's text, and the
       // emptied nodes stay as the page sees them.
       this.owner.delete(added);
       entry.block.added = undefined;
-      this.translated.delete(entry);
-      entry.state = "skipped";
-    } else if (entry.state === "translated") {
+    } else {
       // Its other nodes hold Nook's text; they go back to the original, and the block is translated again whole.
       this.write(() => restoreOriginal(entry.block, changed));
-      this.translated.delete(entry);
-      entry.state = "skipped";
     }
-    this.settle(entry, "skipped");
+    this.translated.delete(entry);
+    entry.state = "skipped";
   }
 }
