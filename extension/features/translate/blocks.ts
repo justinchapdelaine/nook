@@ -127,13 +127,20 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
     run.nodes.push(node);
     run.parts.push(node.data);
   };
-  /** An element the walk reaches: a line break spaces its block's run, and a block on its own line ends the runs open around it. */
+  /**
+   * An element the walk reaches: a line break spaces its block's run. A
+   * block on its own line ends the runs open around it; one within a line
+   * (an inline-block, a list item or a separated item laid out inline) ends
+   * its parent block's run, so the text on either side is translated each
+   * in its own place rather than run together around it.
+   */
   const reach = (element: Element) => {
-    if (element.tagName === "BR" && element.parentElement)
-      open.get(nearestBlock(element.parentElement))?.parts.push(" ");
-    else {
-      nearestBlock(element); // Reads its layout, filling in breaksLine.
+    const parent = element.parentElement;
+    if (element.tagName === "BR") {
+      if (parent) open.get(nearestBlock(parent))?.parts.push(" ");
+    } else if (nearestBlock(element) === element) {
       if (breaksLine.has(element)) open.clear();
+      else if (parent) open.delete(nearestBlock(parent));
     }
   };
 

@@ -30,8 +30,8 @@ const OWN: Record<string, RegExp> = {
   Jpan: /[\p{Script=Hiragana}\p{Script=Katakana}]/u,
   Kore: /\p{Script=Hangul}/u,
 };
-/** Chinese characters enough to be a sentence, not a name or a single term. */
-const MIN_HAN = 10;
+/** Chinese characters enough to be running prose, not a name, heading or compound term (which Japanese can write in kanji alone). */
+const MIN_HAN = 20;
 
 const CHECKED = [...new Set(Object.values(SCRIPTS).flat())];
 const PATTERNS = new Map(CHECKED.map((script) => [script, new RegExp(`\\p{Script=${script}}`, "u")]));

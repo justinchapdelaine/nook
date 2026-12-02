@@ -154,6 +154,26 @@ test("a page rewriting several nodes of a translated block at once keeps all of 
   expect(await text(page, "#formatted")).toBe("Le chat est un peu fatigué, dit la voisine du quartier.");
 });
 
+test("text the page keeps replacing, like a clock, is left alone after a few times", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // Each tick replaces the paragraph's text node, as `textContent = ...` does.
+  for (let tick = 1; tick <= 5; tick++) {
+    await page.evaluate((n) => {
+      (document.querySelector("#far") as HTMLElement).textContent = `Mis à jour il y a ${n} minutes par le chat.`;
+    }, tick);
+    await expect.poll(() => finished(page)).toBe("Translated from French.");
+  }
+  // Time for a translation to land, were one on its way.
+  await page.waitForTimeout(1000);
+  expect(await text(page, "#far")).toBe("Mis à jour il y a 5 minutes par le chat.");
+});
+
 test("Cancel stops translating and keeps what is done; blocks being translated pulse", async ({
   page,
   extensionId,

@@ -91,7 +91,10 @@ class PageSession {
   /** The entry each collected text node, or text node Nook added, belongs to. */
   private owner = new WeakMap<Text, Entry>();
   private rewrites = new WeakMap<Text, number>();
-  private pulses = new Map<Element, Animation>();
+  /** How often the page has replaced each element's text with new text nodes. */
+  private refills = new WeakMap<Element, number>();
+  /** Each pulsing element's animation, and the entries being translated in it (text on both sides of an inner block is two). */
+  private pulses = new Map<Element, { animation: Animation; entries: Set<Entry> }>();
   private requests = new Set<{ cancel(): void }>();
   private observer = new MutationObserver((records) => this.mutated(records));
   private indicator: IndicatorView | undefined;
@@ -135,12 +138,17 @@ class PageSession {
       if (sample.length >= SAMPLE_CHARS) break;
       sample += `${block.text}\n`;
     }
-    const [settings, pageLanguage] = await Promise.all([getSettings(), detectLanguage(sample, document.body)]);
+    const [settings, pageLanguage, reliable] = await Promise.all([
+      getSettings(),
+      detectLanguage(sample, document.body),
+      detectReliably(sample),
+    ]);
     if (this.stopped) return;
     this.to = settings.targetLanguage;
     this.family = settings.model;
     this.pageLanguage = pageLanguage;
-    if (pageLanguage && sameLanguage(pageLanguage, this.to)) {
+    // Only the text itself says a page needs no translating: many sites set lang="en" whatever they say.
+    if (reliable && sameLanguage(reliable, this.to)) {
       this.end(`This page is already in ${languageLabel(this.to)}.`);
       return;
     }
@@ -183,7 +191,7 @@ class PageSession {
     removeEventListener("resize", this.markStale);
     for (const request of this.requests) request.cancel();
     this.requests.clear();
-    for (const pulse of this.pulses.values()) pulse.cancel();
+    for (const { animation } of this.pulses.values()) animation.cancel();
     this.pulses.clear();
     if (status !== undefined) this.showDone(status);
   }
@@ -236,7 +244,7 @@ class PageSession {
     this.done++;
     if (state === "failed") this.failed++;
     if (state === "translated") this.translated.add(entry);
-    this.unpulse(entry.block.element);
+    this.unpulse(entry);
   }
 
   /** How far a block is from the viewport, in pixels: 0 when on screen, Infinity when not shown at all. */
@@ -285,13 +293,15 @@ class PageSession {
     let from: string | undefined;
     let visible = false;
     collecting: for (const [i, entry] of this.queue.entries()) {
+      if (!entry.from) detectFrom(i);
+      const detected = await entry.from;
+      if (this.stopped) return false;
+      // The page may have rewritten the block, or removed it, while its language was detected.
+      if (entry.state !== "pending") continue;
       if (!entry.block.element.isConnected) {
         this.settle(entry, "skipped");
         continue;
       }
-      if (!entry.from) detectFrom(i);
-      const detected = await entry.from;
-      if (this.stopped) return false;
       if (detected && sameLanguage(detected, this.to)) {
         this.settle(entry, "skipped");
         continue;
@@ -319,7 +329,7 @@ class PageSession {
 
     const entries = new Set(batch.map((b) => b.entry));
     for (const { piece } of batch) piece.state = "sent";
-    for (const entry of entries) this.pulse(entry.block.element);
+    for (const entry of entries) this.pulse(entry);
     const to = this.to;
     const request = translateBatch(texts, {
       family: this.family,
@@ -368,22 +378,38 @@ class PageSession {
     this.write(() => setTranslation(entry.block, text));
     if (entry.block.added) this.owner.set(entry.block.added, entry);
     this.settle(entry, "translated");
-    if (!this.reducedMotion) {
-      entry.block.element.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+    const { element } = entry.block;
+    if (!this.reducedMotion && element !== document.body) {
+      element.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
     }
   }
 
-  /** Blocks being translated pulse gently; with reduced motion they are dimmed instead. */
-  private pulse(element: Element): void {
-    if (this.pulses.has(element)) return;
+  /**
+   * Blocks being translated pulse gently; with reduced motion they are
+   * dimmed instead. Text directly in the body doesn't, or the whole page
+   * would.
+   */
+  private pulse(entry: Entry): void {
+    const { element } = entry.block;
+    if (element === document.body) return;
+    const known = this.pulses.get(element);
+    if (known) {
+      known.entries.add(entry);
+      return;
+    }
     const keyframes = this.reducedMotion
       ? [{ opacity: 0.6 }, { opacity: 0.6 }]
       : [{ opacity: 1 }, { opacity: 0.5 }, { opacity: 1 }];
-    this.pulses.set(element, element.animate(keyframes, { duration: 1600, iterations: Number.POSITIVE_INFINITY }));
+    const animation = element.animate(keyframes, { duration: 1600, iterations: Number.POSITIVE_INFINITY });
+    this.pulses.set(element, { animation, entries: new Set([entry]) });
   }
 
-  private unpulse(element: Element): void {
-    this.pulses.get(element)?.cancel();
+  /** Stops an entry's pulse, once no other entry in the same element is still being translated. */
+  private unpulse(entry: Entry): void {
+    const { element } = entry.block;
+    const pulse = this.pulses.get(element);
+    if (!pulse?.entries.delete(entry) || pulse.entries.size > 0) return;
+    pulse.animation.cancel();
     this.pulses.delete(element);
   }
 
@@ -421,6 +447,13 @@ class PageSession {
         this.rewrites.set(node, count);
         // The whole block is collected again, with the page's new text, so it isn't left half translated.
         if (count <= MAX_REWRITES) roots.add(entry?.block.element ?? node);
+      } else if (record.removedNodes.length > 0 && [...record.addedNodes].some((n) => n instanceof Text)) {
+        // The page replaced an element's text (textContent = ...), as a clock or "5 seconds ago" does
+        // each tick; past MAX_REWRITES the element is left as the page writes it.
+        const target = record.target as Element;
+        const count = (this.refills.get(target) ?? 0) + 1;
+        this.refills.set(target, count);
+        if (count <= MAX_REWRITES) for (const node of record.addedNodes) roots.add(node);
       } else {
         for (const node of record.addedNodes) roots.add(node);
       }

@@ -66,7 +66,7 @@ describe("collectBlocks", () => {
     expect(lines?.text).toBe("Ligne un Ligne deux");
   });
 
-  test("text on either side of a block inside it makes two blocks, but an inline-block within a line doesn't", () => {
+  test("text on either side of a block inside it makes two blocks, and so does an inline-block within a line", () => {
     const blocks = page(`
       <div>Avant<p>Dedans</p>Après</div>
       <p>Un <span style="display: inline-block">badge</span> au milieu</p>`);
@@ -74,8 +74,9 @@ describe("collectBlocks", () => {
       ["DIV", "Avant"],
       ["P", "Dedans"],
       ["DIV", "Après"],
-      ["P", "Un au milieu"],
+      ["P", "Un"],
       ["SPAN", "badge"],
+      ["P", "au milieu"],
     ]);
   });
 
