@@ -4,7 +4,7 @@
 // of those same nodes and Show original swaps it back, so the page's
 // elements, listeners and state are never rebuilt. Model output only ever
 // goes into text nodes.
-import type { TagNode, TagTree } from "../../core/tasks/tags";
+import type { TagKind, TagNode, TagTree } from "../../core/tasks/tags";
 import { checkTags, hasTags, stripTags, tag } from "../../core/tasks/tags";
 
 /** Elements whose text is never translated, along with everything inside them. */
@@ -43,6 +43,12 @@ export interface Block {
   format?: Format;
   /** Text nodes Nook added to the block (see setTranslation). */
   added: Text[];
+  /**
+   * Whether the translation went in with its formatting. Without it, Nook's
+   * own added node holds the whole translation and the block's nodes are
+   * emptied.
+   */
+  formatted?: boolean;
 }
 
 /** The text to send for a block: with its formatting marked by tags, when it has any. */
@@ -67,8 +73,7 @@ interface Slot {
   outer: Element;
   /** The innermost, which holds its text nodes and the slots inside it. */
   inner: Element;
-  kind: "a" | "b";
-  id: number;
+  kind: TagKind;
   /** In order: gaps of text nodes between its tags (null for a space or line break), and the slots inside it. */
   children: (Gap | Slot)[];
 }
@@ -272,18 +277,21 @@ function tidy(slot: Slot): void {
  * is the same as none), or when its own text looks like tags.
  */
 function formattingOf(element: Element, tokens: readonly Node[]): Format | undefined {
-  const root: Slot = { outer: element, inner: element, kind: "b", id: 0, children: [] };
+  // Most blocks have all their text directly in the block element: nothing to mark.
+  if (tokens.every((t) => t.parentElement === element)) return undefined;
+  const root: Slot = { outer: element, inner: element, kind: "b", children: [] };
   for (const token of tokens) {
     if (token instanceof Text && hasTags(token.data)) return undefined;
     const path: Element[] = [];
-    for (let e = token.parentElement; e && e !== element; e = e.parentElement) path.unshift(e);
+    for (let e = token.parentElement; e && e !== element; e = e.parentElement) path.push(e);
+    path.reverse();
     let slot = root;
     for (const e of path) {
       const last = slot.children.at(-1);
       if (last && isSlot(last) && last.outer === e) {
         slot = last;
       } else {
-        const child: Slot = { outer: e, inner: e, kind: e.tagName === "A" ? "a" : "b", id: 0, children: [] };
+        const child: Slot = { outer: e, inner: e, kind: e.tagName === "A" ? "a" : "b", children: [] };
         slot.children.push(child);
         slot = child;
       }
@@ -300,8 +308,8 @@ function formattingOf(element: Element, tokens: readonly Node[]): Format | undef
     slot.children
       .map((c) => {
         if (!isSlot(c)) return c.map((n) => n?.data ?? " ").join("");
-        c.id = next++;
-        return `${tag(c.kind, c.id)}${serialize(c)}${tag(c.kind, c.id, true)}`;
+        const id = next++;
+        return `${tag(c.kind, id)}${serialize(c)}${tag(c.kind, id, true)}`;
       })
       .join("");
   return { tagged: serialize(root).replace(/\s+/g, " ").trim(), root };
@@ -329,17 +337,17 @@ export function setTranslation(block: Block, translation: string): void {
   block.added = [];
   const [lead] = edges(block.originals[0] ?? "");
   const [, trail] = edges(block.originals.at(-1) ?? "");
-  const check = block.format && checkTags(block.format.tagged, translation);
+  const check = block.format ? checkTags(block.format.tagged, translation) : undefined;
+  block.formatted = check?.ok;
   if (block.format && check?.ok) {
     const writes = fill(block, block.format.root, check.tree);
-    const first = writes[0];
-    const last = writes.at(-1);
-    if (first) first[1] = lead + first[1];
-    if (last) last[1] += trail;
-    for (const [node, text] of writes) node.data = text;
+    writes.forEach(([node, text], i) => {
+      node.data = `${i === 0 ? lead : ""}${text}${i === writes.length - 1 ? trail : ""}`;
+    });
     return;
   }
-  const text = `${lead}${stripTags(translation)}${trail}`;
+  // Only tags Nook sent are stripped: a block with none may show text that looks like tags itself.
+  const text = `${lead}${block.format ? stripTags(translation) : translation}${trail}`;
   const [first] = block.nodes;
   if (block.nodes.length === 1 && first) {
     first.data = text;
@@ -402,12 +410,12 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
 /**
  * Puts the original text back in the block's own nodes and removes the
  * nodes Nook added. `except` holds nodes the page has since rewritten
- * itself, whose text stays as the page wrote it.
+ * itself, whose text stays as the page wrote it, in the page.
  */
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
   block.nodes.forEach((node, i) => {
     if (!except.has(node)) node.data = block.originals[i] ?? "";
   });
-  for (const node of block.added) node.remove();
+  for (const node of block.added) if (!except.has(node)) node.remove();
   block.added = [];
 }

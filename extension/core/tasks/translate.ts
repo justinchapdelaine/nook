@@ -114,14 +114,19 @@ function guardedRequest(
   return { result, cancel: pending.cancel };
 }
 
+/** The request for one text, as translate() sends it (Nook Bench sends the same). */
+export const translateRequest = (text: string, from: string | undefined, to: string) => ({
+  messages: translatePrompt(text, from, to),
+  maxTokens: maxTokensFor(text),
+});
+
 export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
   const clean = cleanerFor(text);
   const request = guardedRequest(
     {
       family: options.family,
       priority: options.priority,
-      messages: translatePrompt(text, options.from, options.to),
-      maxTokens: maxTokensFor(text),
+      ...translateRequest(text, options.from, options.to),
     },
     text,
     { onLoading: options.onLoading, onReply: (reply) => options.onText?.(clean(reply)) },
@@ -311,8 +316,11 @@ export function translateBatch(
     current?.cancel();
   };
   const accept = options.accept ?? (async () => true);
+  // The checks read the words, not the tags around them.
+  const plainTexts = texts.map(stripTags);
+  const accepted = (translation: string, i: number) => accept(stripTags(translation), plainTexts[i] ?? "");
   const acceptAll = async (translations: readonly string[]) =>
-    (await Promise.all(translations.map((t, i) => accept(stripTags(t), stripTags(texts[i] ?? ""))))).every(Boolean);
+    (await Promise.all(translations.map(accepted))).every(Boolean);
   const withTags = (translations: readonly (string | undefined)[]) =>
     translations.map((t, i) => (t === undefined ? t : keepTags(texts[i] ?? "", t)));
   const result = (async () => {
@@ -329,14 +337,14 @@ export function translateBatch(
       console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     }
     const each: (string | undefined)[] = [];
-    for (const text of texts) {
+    for (const [i, text] of texts.entries()) {
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
       const single = translate(text, options);
       current = single;
       // A reply cut short would lose the rest of the text, so it counts as failed.
       const { text: translation, cut } = await single.result;
-      const [plain, plainText] = [stripTags(translation), stripTags(text)];
-      const ok = !cut && usable(plain, plainText, options.to) && (await accept(plain, plainText));
+      const ok =
+        !cut && usable(stripTags(translation), plainTexts[i] ?? "", options.to) && (await accepted(translation, i));
       each.push(ok ? translation : undefined);
     }
     return withTags(each);

@@ -494,14 +494,15 @@ class PageSession {
       this.settle(entry, "skipped");
       return;
     }
-    const { added } = entry.block;
-    if (added.some((node) => changed.has(node))) {
-      // The page wrote into a node Nook added, so the block's text is now the page's, and the
-      // emptied nodes stay as the page sees them.
-      for (const node of added) this.owner.delete(node);
+    const { added, formatted } = entry.block;
+    for (const node of added) this.owner.delete(node);
+    if (!formatted && added.some((node) => changed.has(node))) {
+      // The page wrote into the node Nook added to hold the whole translation, so the block's
+      // text is now the page's, and the emptied nodes stay as the page sees them.
       entry.block.added = [];
     } else {
       // Its other nodes hold Nook's text; they go back to the original, and the block is translated again whole.
+      // A node Nook added that the page wrote into stays, as the page's.
       this.write(() => restoreOriginal(entry.block, changed));
     }
     this.translated.delete(entry);

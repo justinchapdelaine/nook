@@ -26,17 +26,17 @@
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
 import type { Engine } from "../../extension/core/runtime/engine";
+import { TAG } from "../../extension/core/tasks/tags";
 
 const CACHE = "nook-fake-models";
 const cacheKey = (id: string) => `https://fake.invalid/${id}`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Upper-cases the text around any tags, and drops the tags when asked to. */
-const upper = (text: string) =>
-  text
-    .split(/(<\/?[ab]\d+>)/)
-    .map((part, i) => (i % 2 === 0 ? part.toUpperCase() : /\bdroptags\b/i.test(text) ? "" : part))
-    .join("");
+const upper = (text: string) => {
+  const drop = /\bdroptags\b/i.test(text);
+  return text.toUpperCase().replace(new RegExp(TAG.source, "gi"), (t) => (drop ? "" : t.toLowerCase()));
+};
 
 export function createEngine(): Engine {
   return {

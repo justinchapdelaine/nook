@@ -8,13 +8,13 @@
 // the text between them only ever goes into text nodes.
 
 /** One tag: <a1>, </a1>, <b2>… Only these two letters, numbered from 1. */
-const TAG = /<(\/?)([ab])([1-9]\d*)>/g;
+export const TAG = /<(\/?)([ab])([1-9]\d*)>/g;
 
 export type TagKind = "a" | "b";
 
 export const tag = (kind: TagKind, id: number, close = false) => `<${close ? "/" : ""}${kind}${id}>`;
 
-export const hasTags = (text: string) => /<\/?[ab][1-9]\d*>/.test(text);
+export const hasTags = (text: string) => new RegExp(TAG.source).test(text);
 
 /** How many tags are open at the end of `text`: 0 when it holds only whole tags. */
 export function openTags(text: string): number {
@@ -105,12 +105,22 @@ export function checkTags(source: string, translation: string): TagCheck {
   return { ok: true, tree };
 }
 
-/** Where `needle` occurs in `text` outside any tag, if it occurs exactly once. */
+/**
+ * Whether two neighbouring characters belong to one word: letters or digits
+ * both, outside Chinese and Japanese, which write words without spaces.
+ */
+const sameWord = (a = "", b = "") =>
+  /^[\p{L}\p{N}]{2}$/u.test(a + b) && !/[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u.test(a + b);
+
+/** Where `needle` occurs in `text` as whole words, outside any tag, if it occurs exactly once. */
 function onlyPlace(text: string, needle: string): number | undefined {
   const tagSpans = [...text.matchAll(TAG)].map((m) => [m.index, m.index + m[0].length] as const);
   const places: number[] = [];
   for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
-    if (!tagSpans.some(([start, end]) => at < end && at + needle.length > start)) places.push(at);
+    const end = at + needle.length;
+    if (tagSpans.some(([start, stop]) => at < stop && end > start)) continue;
+    if (sameWord(text[at - 1], needle[0]) || sameWord(needle.at(-1), text[end])) continue;
+    places.push(at);
   }
   return places.length === 1 ? places[0] : undefined;
 }

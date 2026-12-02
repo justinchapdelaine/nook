@@ -37,6 +37,10 @@ test("repairTags puts back a dropped tag around words that came through unchange
   // Words the reply translated, or that occur twice, can't be placed.
   expect(repairTags(named, "Voir <a1>Wikipédia</a1> pour plus.")).toBeUndefined();
   expect(repairTags("<a1>Nook</a1> and Nook", "Nook et Nook")).toBeUndefined();
+  // Only whole words: "Nook" inside "Nooks" isn't it, but a name next to Japanese text is.
+  expect(repairTags("See <a1>Nook</a1>", "Voir les Nooks")).toBeUndefined();
+  expect(repairTags("<b1>5</b1> cats", "15 chats")).toBeUndefined();
+  expect(repairTags("See <a1>Nook</a1>", "Nookを見る")).toBe("<a1>Nook</a1>を見る");
   // Nor can a tag with tags inside it.
   expect(repairTags(source, "Lisez le guide complet et <b3>ceci</b3>.")).toBeUndefined();
 });

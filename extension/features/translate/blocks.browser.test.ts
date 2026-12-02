@@ -198,6 +198,21 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.querySelector("b")).toBe(bold);
   });
 
+  test("text that only looks like tags stays in a block's translation", () => {
+    const [block] = page("<p>Tapez <b>&lt;b1&gt;</b> ici</p>");
+    setTranslation(block as Block, "Type <b1> here");
+    expect(block?.element.textContent).toBe("Type <b1> here");
+  });
+
+  test("a page writing into a node Nook added to a formatted block keeps it; the rest goes back", () => {
+    const [block] = page(`<p><b>Note</b><a href="#">lien</a></p>`);
+    setTranslation(block as Block, "<b1>Remarque</b1> : <a2>link</a2> ici");
+    const added = block?.added.at(-1) as Text;
+    added.data = " ici !";
+    restoreOriginal(block as Block, new Set([added]));
+    expect(document.body.innerHTML).toBe(`<p><b>Note</b><a href="#">lien</a> ici !</p>`);
+  });
+
   test("restoring can leave a node the page rewrote with the page's text", () => {
     const [block] = page("<p>Un <b>deux</b></p>");
     setTranslation(block as Block, "One two");
