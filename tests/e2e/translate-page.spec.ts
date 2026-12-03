@@ -55,18 +55,20 @@ test("the page is translated in place and put back exactly on Show original", as
   // Far below the first screen, and a long paragraph sent as several pieces and put back together.
   expect(await text(page, "#far")).toBe("LE CHAT SE RÉVEILLE ENFIN QUAND LE SOLEIL SE COUCHE SUR LA VILLE.");
   expect(await text(page, "#long")).toBe("LE CHAT DORT LONGTEMPS SUR LE CANAPÉ DU SALON. ".repeat(12));
-  // Formatting: the translation sits directly in the paragraph, and the bold and link stay, empty.
+  // Formatting: the bold text and the link keep their own translation, and the link still goes where it did.
   const formatted = await page.locator("#formatted").evaluate((p) => ({
     text: p.textContent,
-    first: p.firstChild?.nodeType === Node.TEXT_NODE ? p.firstChild.textContent : null,
     bold: p.querySelector("b")?.textContent,
     link: p.querySelector("a")?.textContent,
+    href: p.querySelector("a")?.getAttribute("href"),
+    nodes: p.childNodes.length,
   }));
   expect(formatted).toEqual({
     text: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER.",
-    first: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER.",
-    bold: "",
-    link: "",
+    bold: "TRÈS",
+    link: "LE VÉTÉRINAIRE",
+    href: "/vet",
+    nodes: 5,
   });
   // Items of a list laid out on one line are translated each in its own place, between the page's separators.
   expect([await text(page, "#ev1"), await text(page, "#ev2")]).toEqual([
@@ -122,18 +124,21 @@ test("text the page adds or rewrites later is translated too", async ({ page, ex
     // A page re-rendering a translated paragraph with new text.
     const plain = document.querySelector("#plain")?.firstChild as Text;
     plain.data = "Le chat ouvre un œil.";
-    // A page writing into the text node Nook added to a formatted paragraph.
+    // A page re-rendering one text node of a formatted paragraph: the rest goes back and the whole is translated again.
     const formatted = document.querySelector("#formatted")?.firstChild as Text;
-    formatted.data = "Le chat est réveillé.";
+    formatted.data = "Le chat est réveillé, ";
   });
-  await expect.poll(() => text(page, "#formatted")).toBe("LE CHAT EST RÉVEILLÉ.");
+  await expect
+    .poll(() => text(page, "#formatted"))
+    .toBe("LE CHAT EST RÉVEILLÉ, TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER.");
+  expect(await text(page, "#formatted b")).toBe("TRÈS");
   await expect.poll(() => text(page, "#added")).toBe("LE CHIEN ARRIVE DANS LE JARDIN.");
   await expect.poll(() => text(page, "#plain")).toBe("LE CHAT OUVRE UN ŒIL.");
   // Show original leaves the page's own new text alone.
   await pickTranslatePage(serviceWorker, page.url());
   expect(await text(page, "#added")).toBe("Le chien arrive dans le jardin.");
   expect(await text(page, "#plain")).toBe("Le chat ouvre un œil.");
-  expect(await text(page, "#formatted")).toBe("Le chat est réveillé.");
+  expect(await text(page, "#formatted")).toBe("Le chat est réveillé, très fatigué, dit le vétérinaire du quartier.");
 });
 
 test("a page rewriting several nodes of a translated block at once keeps all of its text on Show original", async ({
@@ -216,6 +221,42 @@ test("a batch reply that doesn't check out is translated text by text", async ({
   await expect.poll(() => finished(page)).toBe("Translated from French.");
   expect(await text(page, "#plain")).toMatch(/RÉVEILLER\. BADBATCH$/);
   expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
+});
+
+test("a translation that loses its tags goes in as plain text, outside the formatting", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" droptags"));
+  const original = await page.evaluate(() => document.body.innerHTML);
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  const formatted = await page.locator("#formatted").evaluate((p) => ({
+    first: p.firstChild?.nodeType === Node.TEXT_NODE ? p.firstChild.textContent : null,
+    bold: p.querySelector("b")?.textContent,
+    link: p.querySelector("a")?.textContent,
+  }));
+  expect(formatted).toEqual({
+    first: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPTAGS",
+    bold: "",
+    link: "",
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
+
+  // A page writing into the text node Nook added makes that text the page's, which Show original leaves alone.
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await page.evaluate(() => {
+    const added = document.querySelector("#formatted")?.firstChild as Text;
+    added.data = "Le chat est réveillé. droptags";
+  });
+  await expect.poll(() => text(page, "#formatted")).toBe("LE CHAT EST RÉVEILLÉ. DROPTAGS");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe("Le chat est réveillé. droptags");
 });
 
 test("a batch translation that drifts into another language's script is redone on its own", async ({

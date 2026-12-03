@@ -7,7 +7,7 @@
 - Qwen3.5-2B runs through WebLLM in Helium at about 93 tokens per second, or 4.3 s per screen of article text. It is the default model.
 - The engine lives in a dedicated worker inside an offscreen document. It survives idle time and service worker restarts, and reloads from cache in about 1 s.
 - Every Helium API Nook needs works, except `chrome.tabs.detectLanguage`, which never answers. Nook detects page language itself.
-- Open: how inline formatting survives translation and quality in the weaker languages. 0.8B ships as the light option (decided in phase 2). See [Open decisions](#open-decisions).
+- Open: quality in the weaker languages. Inline formatting was decided in phase 5 after E9. 0.8B ships as the light option (decided in phase 2). See [Open decisions](#open-decisions).
 
 ## Repo organization
 
@@ -102,6 +102,7 @@ Each phase ends with a PR and is done when the listed things are true. The order
 
 - A short bench round on the real `core/tasks` code tests the candidates in [Inline formatting](#inline-formatting) and picks one.
 - The chosen approach replaces the plain-text path for blocks with inline formatting and links. Validation and the fallback stay.
+- **Built in phase 5** ([architecture.md](architecture.md#translate-page)). Formatted blocks go in the existing batches with XML-style tags (`<a1>` for a link, `<b2>` for other formatting); a translation that keeps them goes back into the same elements, so links work. A reply that drops a tag around words that stayed the same gets it put back (candidate 3); anything else falls back to plain text (candidate 1). Tags must keep their order, since only text changes and elements never move: moving the page's elements would make restoring and frameworks' re-renders fragile. The bench round is E9 ([bench/README.md](../bench/README.md#inline-formatting-e9)). Like E8, it imports the shipped request, reply check and tag checks rather than moving the bench onto `core/runtime`, which stays for a later round that needs it. It also measures candidate 2 (separate runs after a lost tag) for comparison; runs ship only if E9 shows they are worth a second request. They are not: see the decision below.
 
 ### 6. Polish and store readiness
 
@@ -132,7 +133,7 @@ How inline formatting and links survive full-page translation. E6: XML-style tag
 2. Tags first, with separate runs as the fallback.
 3. Tags, then a repair pass that puts missing markers back around the words they wrapped, by matching against the source.
 
-**Needed by:** phase 5. Phase 4 ships plain text, so nothing waits on it.
+**Decided in phase 5:** 3, then 1: tags, a repair for tags around unchanged words, and plain text otherwise. E9 ([bench-results.md](bench-results.md#inline-formatting-e9)) confirmed it: on 2B, tags cost 0.5 to 3 chrF and kept formatting in 43 of 72 French, German and Spanish sentences, but almost none in Japanese and Chinese. Runs as the fallback brought formatting back at a large cost in quality (French chrF 64 to 53, Japanese 29 to 9) and a second request, so they don't ship. Ideas for later: a worked example in the prompt, and putting back a closing tag the model left out.
 
 ### Weak languages
 

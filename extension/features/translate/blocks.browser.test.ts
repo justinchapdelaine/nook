@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Block } from "./blocks";
-import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation } from "./blocks";
+import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -112,7 +112,78 @@ describe("collectBlocks", () => {
   });
 });
 
+describe("formatting", () => {
+  test("links and other formatting are marked with numbered tags, nested as in the page", () => {
+    const [block] = page(`<p>Lire <a href="#">le guide <b>complet</b></a> et <em>ceci</em>.</p>`);
+    expect(sourceOf(block as Block)).toBe("Lire <a1>le guide <b2>complet</b2></a1> et <b3>ceci</b3>.");
+    expect(block?.text).toBe("Lire le guide complet et ceci.");
+  });
+
+  test("a block with one formatted element around all its text, or no formatting, has no tags", () => {
+    const blocks = page(`<li><a href="#"><span>Accueil</span></a></li><p>Un <b>deux</b> trois</p><p>Simple</p>`);
+    expect(blocks.map(sourceOf)).toEqual(["Accueil", "Un <b1>deux</b1> trois", "Simple"]);
+  });
+
+  test("an element only wrapping another is one tag, a link if either is one", () => {
+    const [block] = page(`<p>Voir <span><a href="#">ici</a></span> et <b> <i>là</i> </b></p>`);
+    expect(sourceOf(block as Block)).toBe("Voir <a1>ici</a1> et <b2>là</b2>");
+  });
+
+  test("formatting with no text of its own is left out, and text that looks like tags isn't marked", () => {
+    const [icons, markup] = page(`<p>Un <i></i><b>deux</b> <img alt=""> trois</p><p>Tapez <b>&lt;b1&gt;</b> ici</p>`);
+    expect(sourceOf(icons as Block)).toBe("Un <b1>deux</b1> trois");
+    expect(sourceOf(markup as Block)).toBe("Tapez <b1> ici");
+  });
+});
+
 describe("setTranslation and restoreOriginal", () => {
+  test("a translation that kept the tags goes into the same elements, and the link keeps working", () => {
+    const html = `<p>Lire <a href="/guide">le guide <b>complet</b></a> et <em>ceci</em>.</p>`;
+    const [block] = page(html);
+    const link = document.querySelector("a");
+    let clicks = 0;
+    link?.addEventListener("click", (event) => {
+      event.preventDefault();
+      clicks++;
+    });
+    setTranslation(block as Block, "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3>.");
+    expect(document.body.innerHTML).toBe(`<p>Read <a href="/guide">the <b>full</b> guide</a> and <em>this</em>.</p>`);
+    link?.click();
+    expect(clicks).toBe(1);
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+    expect(document.querySelector("a")).toBe(link);
+  });
+
+  test("a link around all of a block's text, split by a line break, keeps the translation inside it", () => {
+    const html = `<p><a href="/x">Avant<br>après</a></p>`;
+    const [block] = page(html);
+    expect(sourceOf(block as Block)).toBe("Avant après");
+    setTranslation(block as Block, "Before after");
+    expect(document.body.innerHTML).toBe(`<p><a href="/x">Before after<br></a></p>`);
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
+  test("text with no node of its own between two tags gets a new node, removed on restore", () => {
+    const html = `<p><b>Note</b><a href="#">lien</a></p>`;
+    const [block] = page(html);
+    setTranslation(block as Block, "<b1>Remarque</b1> : <a2>link</a2> ici");
+    expect(document.body.innerHTML).toBe(`<p><b>Remarque</b> : <a href="#">link</a> ici</p>`);
+    expect(block?.added).toHaveLength(2);
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
+  test("a translation whose tags moved goes in as plain text instead", () => {
+    const html = `<p>Un <b>rouge</b> <a href="#">vélo</a></p>`;
+    const [block] = page(html);
+    setTranslation(block as Block, "A <a2>bike</a2> that is <b1>red</b1>");
+    expect(document.body.innerHTML).toBe(`<p>A bike that is red<b></b> <a href="#"></a></p>`);
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
   test("a block with one text node changes that node, keeping the whitespace around it", () => {
     const [block] = page("<p> Bonjour </p>");
     const node = block?.nodes[0];
@@ -129,12 +200,27 @@ describe("setTranslation and restoreOriginal", () => {
     const bold = document.querySelector("b");
     setTranslation(block as Block, "The cat is very tired.");
     expect(document.body.innerHTML).toBe(`<p>The cat is very tired.<b></b> <a href="#"></a></p>`);
-    // Translating again reuses the added node.
+    // Translating again replaces the added node.
     setTranslation(block as Block, "The cat is tired.");
     expect(document.body.innerHTML).toBe(`<p>The cat is tired.<b></b> <a href="#"></a></p>`);
     restoreOriginal(block as Block);
     expect(document.body.innerHTML).toBe(html);
     expect(document.querySelector("b")).toBe(bold);
+  });
+
+  test("text that only looks like tags stays in a block's translation", () => {
+    const [block] = page("<p>Tapez <b>&lt;b1&gt;</b> ici</p>");
+    setTranslation(block as Block, "Type <b1> here");
+    expect(block?.element.textContent).toBe("Type <b1> here");
+  });
+
+  test("a page writing into a node Nook added to a formatted block keeps it; the rest goes back", () => {
+    const [block] = page(`<p><b>Note</b><a href="#">lien</a></p>`);
+    setTranslation(block as Block, "<b1>Remarque</b1> : <a2>link</a2> ici");
+    const added = block?.added.at(-1) as Text;
+    added.data = " ici !";
+    restoreOriginal(block as Block, new Set([added]));
+    expect(document.body.innerHTML).toBe(`<p><b>Note</b><a href="#">lien</a> ici !</p>`);
   });
 
   test("restoring can leave a node the page rewrote with the page's text", () => {

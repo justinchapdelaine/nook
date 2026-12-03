@@ -1,0 +1,106 @@
+// E9, inline formatting through translation: sentences with a link and bold
+// text are laid out as a paragraph, collected by Nook's own block code, sent
+// with tags as Nook sends them, and scored for each fallback (see
+// lib/formatting-quality.ts).
+
+import { parseTags, type TagNode, type TagTree } from "../../extension/core/tasks/tags";
+import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
+import { translated } from "../../extension/features/translate/language";
+import shared from "../../models/models.json";
+import type { Lang } from "../lib/fixtures";
+import { markSentence, SENTENCES } from "../lib/fixtures";
+import type { FormattingItem } from "../lib/formatting-quality";
+import { scoreFormatting } from "../lib/formatting-quality";
+import { renderRuns, renderTagged } from "../lib/markers";
+import { translateRuns } from "../lib/prompts";
+import type { RunContext } from "./context";
+import { preferredVariant, request, usable, withModel } from "./context";
+
+/** Target languages, as the bench's fixtures name them and as Nook does. */
+const TARGETS: [Lang, string][] = [
+  ["fra", "fr"],
+  ["deu", "de"],
+  ["spa", "es"],
+  ["jpn", "ja"],
+  ["zho", "zh"],
+];
+
+/** Lays out a tagged sentence as a paragraph: <a…> as a link, <b…> as bold. Text goes in as text nodes. */
+function paragraph(tree: TagTree | TagNode, into: Element): void {
+  for (const child of tree.children) {
+    if (typeof child === "string") {
+      into.append(child);
+      continue;
+    }
+    const element = document.createElement(child.kind === "a" ? "a" : "b");
+    if (child.kind === "a") element.setAttribute("href", "#");
+    paragraph(child, element);
+    into.append(element);
+  }
+}
+
+/** The fixture sentences as Nook collects them from a page, with the bench's runs and each target's reference. */
+function items(to: Lang): FormattingItem[] {
+  const holder = document.createElement("div");
+  document.body.append(holder);
+  try {
+    return SENTENCES.map((sentence, i) => {
+      const marked = markSentence(sentence.text.eng, i);
+      const tree = parseTags(renderTagged(marked, "xml"));
+      if ("problem" in tree) throw new Error(`Fixture ${i} has bad tags: ${tree.problem}`);
+      const p = document.createElement("p");
+      paragraph(tree, p);
+      holder.replaceChildren(p);
+      const [block] = collectBlocks(p);
+      if (!block?.format) throw new Error(`Fixture ${i} has no formatting once collected`);
+      return { source: sourceOf(block), plain: block.text, runs: renderRuns(marked), reference: sentence.text[to] };
+    });
+  } finally {
+    holder.remove();
+  }
+}
+
+export async function runFormatting(ctx: RunContext) {
+  // Collected up front, so a fixture Nook would collect differently stops the run before any model loads.
+  const fixtures = new Map(TARGETS.map(([lang]) => [lang, items(lang)]));
+  const families = ["Qwen3.5-2B", ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : [])];
+  const results: Record<string, unknown> = {};
+  for (const family of families) {
+    const model = usable(ctx, preferredVariant(ctx, family), family);
+    if (!model) continue;
+    const client = ctx.offscreen;
+    const languages: Record<string, unknown> = {};
+    try {
+      const run = await withModel(
+        ctx,
+        client,
+        model,
+        async () => {
+          for (const [lang, code] of TARGETS) {
+            const scored = await scoreFormatting(
+              fixtures.get(lang) ?? [],
+              "en",
+              code,
+              (runs) => translateRuns(runs, "eng", lang),
+              async ({ messages, maxTokens, jsonSchema }) =>
+                client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {})),
+              (message) => ctx.status(`${model.label}: ${message}`),
+              (translation, text) => translated(translation, text, "en", code),
+            );
+            ctx.log(
+              `${model.label} to ${code}: ${scored.kept} of ${scored.count} kept their tags, ${scored.repaired} repaired, runs fixed ${scored.runsKept} of ${scored.lost + scored.repaired}.`,
+            );
+            languages[code] = scored;
+          }
+        },
+        shared.contextWindow,
+      );
+      results[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, languages };
+    } catch (error) {
+      ctx.log(`${model.label} failed: ${error}`);
+      results[model.id] = { error: String(error), languages };
+    }
+  }
+  const sources = fixtures.get("fra")?.map((i) => i.source) ?? [];
+  return { sentences: sources.length, example: sources[3], temperature: 0, models: results };
+}

@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { batchPrompt, batchSchema, fitsBatch, MAX_BATCH_CHARS, misaligned, parseBatch } from "./translate";
+import {
+  batchPrompt,
+  batchSchema,
+  fitsBatch,
+  MAX_BATCH_CHARS,
+  misaligned,
+  parseBatch,
+  translatePrompt,
+} from "./translate";
 
 test("the batch prompt sends the texts numbered and names the count", () => {
   const [system, user] = batchPrompt(["Un", "Deux"], "fr", "en");
@@ -66,6 +74,33 @@ test("misaligned catches a text spread over the next one's place, or handed back
   ).toBe(true);
 });
 
+test("misaligned catches a text whose numbers all went missing, as when it got another text's translation", () => {
+  // What 2B did on Wikipedia's front page: the end of the first line put in 1971's place, and 1971's own translation
+  // dropped. The whole batch came back shorter, so each length looked in proportion.
+  const texts = [
+    "Mouvement social en France (mouvement lycéen et étudiant)",
+    "1967 : en Afrique du Sud, le chirurgien Christiaan Barnard effectue la première transplantation cardiaque humaine.",
+    "1971 : début de la troisième guerre indo-pakistanaise, conséquence de la guerre de libération du Bangladesh au Pakistan oriental.",
+    "Révolution des Flamants roses",
+  ];
+  const translations = [
+    "Social movement in France",
+    "1967: in South Africa, the surgeon Christiaan Barnard performed the first human heart transplant.",
+    "(youth and student movement)",
+    "Rose Revolution",
+  ];
+  expect(misaligned(translations, texts)).toBe(true);
+  translations[2] =
+    "1971: start of the third Indo-Pakistani war, a result of the Bangladesh Liberation War in East Pakistan.";
+  expect(misaligned(translations, texts)).toBe(false);
+  // Numbers written with other separators, in full-width digits, or partly another way still count as kept.
+  expect(misaligned(["more than 3,800 dead and 358,000 injured"], ["plus de 3 800 morts et 358 000 blessés"])).toBe(
+    false,
+  );
+  expect(misaligned(["１９７１年、戦争が始まった。"], ["1971 : début de la guerre."])).toBe(false);
+  expect(misaligned(["3800多人死亡，35.8万人受伤"], ["plus de 3 800 morts et 358 000 blessés"])).toBe(false);
+});
+
 test("misaligned lets through translations of usual lengths, short names and languages that write shorter", () => {
   expect(
     misaligned(
@@ -88,4 +123,21 @@ test("misaligned lets through translations of usual lengths, short names and lan
 test("misaligned doesn't take a list of names handed back as it was for a misplaced translation", () => {
   const names = "Jean-Jacques Descamps, Alfredo Escalera, Doug Gjertsen";
   expect(misaligned([names, "The cat sleeps"], [names, "Le chat dort"])).toBe(false);
+});
+
+test("the prompts explain tags only when a text has some", () => {
+  expect(batchPrompt(["Un", "Deux"], "fr", "en")[0]?.content).not.toContain("tags");
+  expect(batchPrompt(["Un <a1>lien</a1>", "Deux"], "fr", "en")[0]?.content).toContain("Keep every tag exactly");
+  expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[0]?.content).toContain("Keep every tag exactly");
+  expect(translatePrompt("Un mot", "fr", "en")[0]?.content).not.toContain("tags");
+});
+
+test("parseBatch hands translations back with their tags, judging only their words", () => {
+  const texts = ["Lire <a1>le guide</a1>", "Le chat dort"];
+  expect(parseBatch('{"translations":{"1":"Read <a1>the guide</a1>","2":"The cat sleeps"}}', texts, "en")).toEqual([
+    "Read <a1>the guide</a1>",
+    "The cat sleeps",
+  ]);
+  // Tags alone are not a translation.
+  expect(parseBatch('{"translations":{"1":"<a1></a1>","2":"The cat sleeps"}}', texts, "en")).toBeUndefined();
 });
