@@ -11,7 +11,7 @@ GPU memory was read by hand from Task Manager, which shows the total in use. The
 - **Host the engine in an offscreen document, in a dedicated worker.** The service worker lost the model every time it was left alone, and once it was stopped in the middle of a reply. Now recorded in [architecture.md](architecture.md).
 - **Qwen3.5-2B is the default model.** It beats 0.8B on quality in every language pair, and is faster per screen because 0.8B writes more. Keep 0.8B only as the light option for machines with little VRAM.
 - **Tab grouping should use constrained JSON output.** Even without it, 2B produced valid groups 18 times out of 20.
-- **The marker format is still open.** See [Markers and batching](#markers-and-batching-e6).
+- **Inline formatting is sent as XML-style tags, and a reply that loses them goes in as plain text.** Separate runs as the fallback cost too much quality. See [Inline formatting](#inline-formatting-e9).
 
 ## Model download (one-time)
 
@@ -150,3 +150,29 @@ Run 2026-11-29 on the same machine with bench 0.1.5, and again with 0.1.7 to add
 - **One topic per tab is much worse.** Every reply checked out, but 2B marked nearly every tab "Other" (no groups at all in 9 of 15 runs), and 0.8B wrote topics in a repeating cycle unrelated to the tabs ("Education: 1 17", "Politics: 2 18", …). Writing tab 1's topic before reading the rest seems to leave a small model nothing to group against. The shipped format, where the model names groups and lists their tabs, stays.
 - **The numbers repeat exactly.** The second run gave the same scores for the four shared prompts, so a single run per prompt is enough to compare them on this machine.
 - **0.8B is not fit for grouping.** It puts nearly every tab of a window in one group ("Shopping", "Education"), hence its high recall and low precision. This settles the plan's question of shipping 0.8B for tab grouping only: it should not be.
+
+## Inline formatting (E9)
+
+Run 2026-12-03 on the same machine with bench 0.1.9: 24 FLORES sentences, each with a bold span and a link (sometimes nested), collected and sent as Nook's page translation sends them, from English at temperature 0. How E9 works is in [bench/README.md](../bench/README.md#inline-formatting-e9). "Kept" counts sentences whose reply kept every tag in place; "runs fixed" counts, of the rest, how many a second request as separate runs brought back formatted. chrF is of the same sentences sent without formatting (plain), of the tagged replies with the tags taken out (tagged), and with the runs replies in place of the lost ones (then runs).
+
+| Model, into | Kept | Repaired | Runs fixed | chrF plain | chrF tagged | chrF then runs | Time per text, plain / tagged |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2B, French | 16/24 | 0 | 8/8 | 65.3 | 64.0 | 52.8 | 0.46 / 1.02 s |
+| 2B, German | 13/24 | 0 | 10/11 | 50.1 | 49.6 | 48.9 | 0.43 / 0.65 s |
+| 2B, Spanish | 14/24 | 0 | 10/10 | 51.8 | 48.9 | 43.3 | 0.43 / 0.64 s |
+| 2B, Japanese | 0/24 | 0 | 24/24 | 30.6 | 29.2 | 8.7 | 0.93 / 1.04 s |
+| 2B, Chinese | 5/24 | 0 | 17/19 | 30.9 | 29.1 | 24.9 | 0.42 / 1.28 s |
+| 0.8B, French | 5/24 | 0 | 18/19 | 58.4 | 55.8 | 40.6 | 0.48 / 0.69 s |
+| 0.8B, German | 7/24 | 1 | 17/17 | 47.9 | 43.8 | 32.6 | 0.46 / 0.65 s |
+| 0.8B, Spanish | 7/24 | 0 | 16/17 | 47.2 | 45.7 | 36.3 | 0.52 / 0.82 s |
+| 0.8B, Japanese | 5/24 | 0 | 11/19 | 26.3 | 19.6 | 12.3 | 0.55 / 2.41 s |
+| 0.8B, Chinese | 4/24 | 0 | 17/20 | 25.2 | 22.1 | 14.8 | 0.41 / 0.70 s |
+
+- **Tags cost little quality.** On 2B, the tagged replies with their tags taken out score 0.5 to 3 chrF below plain translation. 0.8B loses a little more (1.4 to 7).
+- **2B keeps formatting in most European sentences, and almost none in Japanese and Chinese.** 43 of 72 French, German and Spanish sentences kept every tag. Into Japanese it dropped every tag in all 24; into Chinese it kept 5. Losses into European languages are mostly a closing tag left out (17 of 29), the tag then running to the end of the sentence; into Japanese and Chinese, the tags are simply left out. 0.8B mostly writes a tag twice.
+- **Separate runs bring formatting back but spoil the translation.** A second request as runs fixed nearly every lost sentence, but each run is translated without the rest of its sentence, so the result scores far worse than plain text: French 64 down to 53, Japanese 29 down to 9. It also takes a second request, about 0.7 to 1 s more on 2B for each such sentence. Losing a link is better than a garbled sentence, so runs are not the fallback.
+- **The repair step rarely fires here.** It put tags back in 1 sentence of 240. It only places tags around words that come through unchanged, such as names and numbers, and the fixture spans are mostly ordinary words cut mid-phrase ("said, "Right", "diabetic," he"). Real links more often surround a name or a whole phrase, so it stays: it is small, and safe when it does nothing.
+- **Tagged texts take longer**: 1.1 to 3 times as long as the same text plain on 2B, more than the tags' few tokens explain. Most blocks on a page have no formatting, so a page slows down far less, but it is worth a look in a later round.
+- **The fixtures are hard on purpose.** E6 places its spans at random word boundaries, so many cut across a phrase in a way a page rarely does, and word order between languages can't keep them. Real pages should keep more of their formatting than this.
+
+**Decision:** tags, then the repair step, then plain text, as built in phase 5. Japanese and Chinese mostly fall back to plain text with 2B; that is the model's limit, not something to work around per language, and a stronger model in config would lift it. Ideas not yet tried: a worked example in the prompt, and putting back a closing tag the model left out when the words it should end at can be found.
