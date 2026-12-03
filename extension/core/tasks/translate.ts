@@ -205,8 +205,9 @@ function prose(text: string): boolean {
  * spreads one long text over the next texts' places, or hands a text back
  * untranslated. A translation far longer or shorter than its text,
  * compared with the batch as a whole (languages differ in length, so the
- * batch's own ratio is the yardstick), or a sentence handed back as it
- * was, sends the batch back to be translated text by text.
+ * batch's own ratio is the yardstick), a sentence handed back as it
+ * was, or a text whose numbers all went missing, sends the batch back to
+ * be translated text by text.
  */
 /** Added to every length in misaligned, so short texts, such as a menu item, don't swing the ratio. */
 const PAD = 12;
@@ -219,8 +220,30 @@ export function misaligned(translations: readonly string[], texts: readonly stri
     const text = texts[i] ?? "";
     const ratio = (translation.length + PAD) / (text.length + PAD) / overall;
     if (ratio < 1 / 2.5 || ratio > 2.5) return true;
-    return prose(text) && sameText(translation, text);
+    return (prose(text) && sameText(translation, text)) || lostNumbers(translation, text);
   });
+}
+
+/** Numbers of two digits or more, with spaces, commas or dots between digit groups taken out, and full-width digits as ASCII. */
+const numbersIn = (text: string) =>
+  text
+    .normalize("NFKC")
+    .replace(/(?<=\d)[\s,.'\u00a0\u202f]+(?=\d)/g, "")
+    .match(/\d{2,}/g) ?? [];
+
+/**
+ * Whether a text with numbers (a year, a date, a count) got a translation
+ * with none of them. Numbers come through translation, so this is a text
+ * that got another text's translation: on Wikipedia's front page a list
+ * item for 1971 got the end of the line above it, of a length close
+ * enough to pass the ratio. One number being written another way
+ * (35.8万 for 358 000) doesn't count while another one comes through.
+ */
+function lostNumbers(translation: string, text: string): boolean {
+  const numbers = numbersIn(text);
+  if (numbers.length === 0) return false;
+  const kept = numbersIn(translation).join(" ");
+  return !numbers.some((n) => kept.includes(n));
 }
 
 /** Whether one translation of `text` can be used at all: not empty, and in the target language's script. */

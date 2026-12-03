@@ -74,6 +74,33 @@ test("misaligned catches a text spread over the next one's place, or handed back
   ).toBe(true);
 });
 
+test("misaligned catches a text whose numbers all went missing, as when it got another text's translation", () => {
+  // What 2B did on Wikipedia's front page: the end of the first line put in 1971's place, and 1971's own translation
+  // dropped. The whole batch came back shorter, so each length looked in proportion.
+  const texts = [
+    "Mouvement social en France (mouvement lycéen et étudiant)",
+    "1967 : en Afrique du Sud, le chirurgien Christiaan Barnard effectue la première transplantation cardiaque humaine.",
+    "1971 : début de la troisième guerre indo-pakistanaise, conséquence de la guerre de libération du Bangladesh au Pakistan oriental.",
+    "Révolution des Flamants roses",
+  ];
+  const translations = [
+    "Social movement in France",
+    "1967: in South Africa, the surgeon Christiaan Barnard performed the first human heart transplant.",
+    "(youth and student movement)",
+    "Rose Revolution",
+  ];
+  expect(misaligned(translations, texts)).toBe(true);
+  translations[2] =
+    "1971: start of the third Indo-Pakistani war, a result of the Bangladesh Liberation War in East Pakistan.";
+  expect(misaligned(translations, texts)).toBe(false);
+  // Numbers written with other separators, in full-width digits, or partly another way still count as kept.
+  expect(misaligned(["more than 3,800 dead and 358,000 injured"], ["plus de 3 800 morts et 358 000 blessés"])).toBe(
+    false,
+  );
+  expect(misaligned(["１９７１年、戦争が始まった。"], ["1971 : début de la guerre."])).toBe(false);
+  expect(misaligned(["3800多人死亡，35.8万人受伤"], ["plus de 3 800 morts et 358 000 blessés"])).toBe(false);
+});
+
 test("misaligned lets through translations of usual lengths, short names and languages that write shorter", () => {
   expect(
     misaligned(
