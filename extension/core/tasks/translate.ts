@@ -360,9 +360,10 @@ export async function batchTranslations(
   // The checks read the words, not the tags around them.
   const plainTexts = texts.map(stripTags);
   /** One text sent on its own, or undefined when its reply can't be used: cut short (it would lose the rest), unusable or turned down. */
-  const alone = async (text: string, plainText: string, i: number) => {
+  const alone = async (text: string, i: number) => {
     const { text: translation, cut } = await send.single(text, i);
     const plain = stripTags(translation);
+    const plainText = plainTexts[i] ?? "";
     return !cut && usable(plain, plainText, to) && (await accept(plain, plainText)) ? translation : undefined;
   };
   let replies: (string | undefined)[] | undefined;
@@ -378,13 +379,12 @@ export async function batchTranslations(
   const redone = replies === undefined && texts.length > 1;
   if (!replies) {
     replies = [];
-    for (const [i, text] of texts.entries()) replies.push(await alone(text, plainTexts[i] ?? "", i));
+    for (const [i, text] of texts.entries()) replies.push(await alone(text, i));
   }
   const translations: (string | undefined)[] = [];
   let retried = 0;
   for (const [i, reply] of replies.entries()) {
-    const text = texts[i] ?? "";
-    const kept = reply === undefined ? undefined : keepTags(text, reply);
+    const kept = reply === undefined ? undefined : keepTags(texts[i] ?? "", reply);
     if (reply === undefined || kept !== undefined) {
       translations.push(kept);
       continue;
@@ -392,7 +392,7 @@ export async function batchTranslations(
     // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
     console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
     retried++;
-    translations.push(await alone(plainTexts[i] ?? "", plainTexts[i] ?? "", i));
+    translations.push(await alone(plainTexts[i] ?? "", i));
   }
   return { translations, replies, redone, retried };
 }
