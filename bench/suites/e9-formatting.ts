@@ -39,8 +39,8 @@ function paragraph(tree: TagTree | TagNode, into: Element): void {
   }
 }
 
-/** The fixture sentences as Nook collects them from a page, with the bench's runs and each target's reference. */
-function items(to: Lang): FormattingItem[] {
+/** The fixture sentences as Nook collects them from a page, with the bench's runs (each target's reference is added later). */
+function items(): Omit<FormattingItem, "reference">[] {
   const holder = document.createElement("div");
   document.body.append(holder);
   try {
@@ -53,7 +53,7 @@ function items(to: Lang): FormattingItem[] {
       holder.replaceChildren(p);
       const [block] = collectBlocks(p);
       if (!block?.format) throw new Error(`Fixture ${i} has no formatting once collected`);
-      return { source: sourceOf(block), plain: block.text, runs: renderRuns(marked), reference: sentence.text[to] };
+      return { source: sourceOf(block), plain: block.text, runs: renderRuns(marked) };
     });
   } finally {
     holder.remove();
@@ -62,7 +62,7 @@ function items(to: Lang): FormattingItem[] {
 
 export async function runFormatting(ctx: RunContext) {
   // Collected up front, so a fixture Nook would collect differently stops the run before any model loads.
-  const fixtures = new Map(TARGETS.map(([lang]) => [lang, items(lang)]));
+  const fixtures = items();
   const families = ["Qwen3.5-2B", ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : [])];
   const results: Record<string, unknown> = {};
   for (const family of families) {
@@ -78,7 +78,7 @@ export async function runFormatting(ctx: RunContext) {
         async () => {
           for (const [lang, code] of TARGETS) {
             const scored = await scoreFormatting(
-              fixtures.get(lang) ?? [],
+              fixtures.map((item, i) => ({ ...item, reference: SENTENCES[i]?.text[lang] ?? "" })),
               "en",
               code,
               (runs) => translateRuns(runs, "eng", lang),
@@ -101,6 +101,5 @@ export async function runFormatting(ctx: RunContext) {
       results[model.id] = { error: String(error), languages };
     }
   }
-  const sources = fixtures.get("fra")?.map((i) => i.source) ?? [];
-  return { sentences: sources.length, example: sources[3], temperature: 0, models: results };
+  return { sentences: fixtures.length, example: fixtures[3]?.source, temperature: 0, models: results };
 }

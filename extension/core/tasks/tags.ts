@@ -14,7 +14,7 @@ export type TagKind = "a" | "b";
 
 export const tag = (kind: TagKind, id: number, close = false) => `<${close ? "/" : ""}${kind}${id}>`;
 
-export const hasTags = (text: string) => new RegExp(TAG.source).test(text);
+export const hasTags = (text: string) => text.search(TAG) >= 0;
 
 /** How many tags are open at the end of `text`: 0 when it holds only whole tags. */
 export function openTags(text: string): number {
@@ -172,10 +172,10 @@ export function repairTags(source: string, translation: string): string | undefi
  */
 export function keepTags(source: string, translation: string): string {
   // Text that looks like tags in a source sent without any is the page's own, and stays.
-  if (!hasTags(source)) return new RegExp(LOOSE_TAG.source, "i").test(source) ? translation : stripTags(translation);
-  const check = checkTags(source, translation);
-  if (!check.ok && check.problem === "source") return translation;
+  if (!hasTags(source)) return source.search(LOOSE_TAG) >= 0 ? translation : stripTags(translation);
   const tidied = tidyTags(translation);
-  if (check.ok || checkTags(source, tidied).ok) return tidied;
+  const check = checkTags(source, tidied);
+  if (check.ok) return tidied;
+  if (check.problem === "source") return translation;
   return repairTags(source, tidied) ?? stripTags(translation);
 }

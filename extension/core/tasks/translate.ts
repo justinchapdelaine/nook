@@ -65,7 +65,7 @@ export interface Translation {
  * even when asked not to, and Nook shows plain text, so asterisks the source
  * didn't have are dropped.
  */
-const cleanerFor = (source: string) =>
+export const cleanerFor = (source: string) =>
   source.includes("*") ? (reply: string) => reply.trim() : (reply: string) => reply.replaceAll("*", "").trim();
 
 /**
@@ -316,6 +316,51 @@ export function batchRequest(
   };
 }
 
+/** A reply as batchTranslations needs it: the text, and whether it was cut short (length limit or repetition). */
+export interface SentReply {
+  text: string;
+  cut: boolean;
+}
+
+/** How batchTranslations reaches the model: the whole batch at once, or one text on its own (its reply cleaned as translate() cleans it). */
+export interface BatchSender {
+  batch(texts: readonly string[]): Promise<SentReply>;
+  single(text: string, index: number): Promise<SentReply>;
+}
+
+/**
+ * The decisions behind translateBatch, with the model behind `send`, so
+ * Nook Bench runs the same steps. Returns each text's translation as the
+ * model wrote it, tags and all (undefined when it failed), and whether the
+ * batch reply was turned down and the texts sent one by one.
+ */
+export async function batchTranslations(
+  texts: readonly string[],
+  to: string,
+  send: BatchSender,
+  accept: (translation: string, text: string) => Promise<boolean> = async () => true,
+): Promise<{ translations: (string | undefined)[]; redone: boolean }> {
+  // The checks read the words, not the tags around them.
+  const plainTexts = texts.map(stripTags);
+  const accepted = (translation: string, i: number) => accept(stripTags(translation), plainTexts[i] ?? "");
+  if (texts.length > 1) {
+    const { text: reply, cut } = await send.batch(texts);
+    const parsed = cut ? undefined : parseBatch(reply, texts, to);
+    if (parsed && (await Promise.all(parsed.map(accepted))).every(Boolean)) {
+      return { translations: parsed, redone: false };
+    }
+    console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
+  }
+  const translations: (string | undefined)[] = [];
+  for (const [i, text] of texts.entries()) {
+    // A reply cut short would lose the rest of the text, so it counts as failed.
+    const { text: translation, cut } = await send.single(text, i);
+    const ok = !cut && usable(stripTags(translation), plainTexts[i] ?? "", to) && (await accepted(translation, i));
+    translations.push(ok ? translation : undefined);
+  }
+  return { translations, redone: texts.length > 1 };
+}
+
 /**
  * Translates separate texts, as many as fitsBatch allows, in one request,
  * the reply held to a translation under each text's number. A reply that
@@ -343,39 +388,27 @@ export function translateBatch(
     cancelled = true;
     current?.cancel();
   };
-  const accept = options.accept ?? (async () => true);
-  // The checks read the words, not the tags around them.
-  const plainTexts = texts.map(stripTags);
-  const accepted = (translation: string, i: number) => accept(stripTags(translation), plainTexts[i] ?? "");
-  const acceptAll = async (translations: readonly string[]) =>
-    (await Promise.all(translations.map(accepted))).every(Boolean);
-  const withTags = (translations: readonly (string | undefined)[]) =>
-    translations.map((t, i) => (t === undefined ? t : keepTags(texts[i] ?? "", t)));
-  const result = (async () => {
-    if (texts.length > 1) {
+  const send: BatchSender = {
+    batch: async (batch) => {
       const request = guardedRequest(
-        { family: options.family, priority: options.priority, ...batchRequest(texts, options.from, options.to) },
-        texts.join("\n"),
+        { family: options.family, priority: options.priority, ...batchRequest(batch, options.from, options.to) },
+        batch.join("\n"),
         { onLoading: options.onLoading },
       );
       current = request;
       const { reply, cut } = await request.result;
-      const parsed = cut ? undefined : parseBatch(reply, texts, options.to);
-      if (parsed && (await acceptAll(parsed))) return withTags(parsed);
-      console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
-    }
-    const each: (string | undefined)[] = [];
-    for (const [i, text] of texts.entries()) {
+      return { text: reply, cut: cut !== undefined };
+    },
+    single: async (text) => {
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
       const single = translate(text, options);
       current = single;
-      // A reply cut short would lose the rest of the text, so it counts as failed.
       const { text: translation, cut } = await single.result;
-      const ok =
-        !cut && usable(stripTags(translation), plainTexts[i] ?? "", options.to) && (await accepted(translation, i));
-      each.push(ok ? translation : undefined);
-    }
-    return withTags(each);
-  })();
+      return { text: translation, cut: cut !== undefined };
+    },
+  };
+  const result = batchTranslations(texts, options.to, send, options.accept).then(({ translations }) =>
+    translations.map((t, i) => (t === undefined ? t : keepTags(texts[i] ?? "", t))),
+  );
   return { result, cancel };
 }

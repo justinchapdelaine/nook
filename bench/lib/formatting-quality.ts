@@ -8,11 +8,13 @@
 // the requests, so the unit tests run it in Node.
 
 import { checkTags, repairTags, stripTags } from "../../extension/core/tasks/tags";
+import type { BatchSender } from "../../extension/core/tasks/translate";
 import {
   batchRequest,
+  batchTranslations,
+  cleanerFor,
   fitsBatch,
   maxTokensFor,
-  parseBatch,
   translateRequest,
 } from "../../extension/core/tasks/translate";
 import { corpusChrf } from "./chrf";
@@ -37,39 +39,35 @@ export interface FormattingItem {
   reference: string;
 }
 
-/**
- * Translates texts as Nook's page translation does: batches as fitsBatch
- * makes them, and a batch whose reply doesn't check out text by text.
- * Returns the replies as written (tags kept) and the time per text.
- */
 /** The page's own check that a translation isn't still in the source language (see translateBatch's `accept`). */
 export type Accept = (translation: string, text: string) => Promise<boolean>;
 
+/**
+ * Translates texts as Nook's page translation does, through the same
+ * batchTranslations: batches as fitsBatch makes them, and a batch whose
+ * reply doesn't check out text by text. Returns the replies as written
+ * (tags kept; "" for a text Nook would leave untranslated, which scores as
+ * lost) and the time per text.
+ */
 async function translateAll(texts: readonly string[], from: string, to: string, send: Send, accept: Accept) {
-  const accepted = (t: string, text: string) => accept(stripTags(t), stripTags(text));
-  const out: string[] = [];
   let ms = 0;
+  const timed = async (request: Parameters<Send>[0], clean = (reply: string) => reply) => {
+    const reply = await send(request);
+    ms += reply.totalMs;
+    return { text: clean(reply.text), cut: reply.finishReason === "length" };
+  };
+  const sender: BatchSender = {
+    batch: (batch) => timed(batchRequest(batch, from, to)),
+    single: (text) => timed(translateRequest(text, from, to), cleanerFor(text)),
+  };
+  const out: string[] = [];
   let batchesRedone = 0;
   for (let i = 0; i < texts.length; ) {
     const batch: string[] = [];
     while (i < texts.length && fitsBatch(batch, texts[i] as string)) batch.push(texts[i++] as string);
-    if (batch.length > 1) {
-      const reply = await send(batchRequest(batch, from, to));
-      ms += reply.totalMs;
-      const parsed = parseBatch(reply.text, batch, to);
-      if (parsed && (await Promise.all(parsed.map((t, j) => accepted(t, batch[j] ?? "")))).every(Boolean)) {
-        out.push(...parsed);
-        continue;
-      }
-      batchesRedone++;
-    }
-    for (const text of batch) {
-      const single = await send(translateRequest(text, from, to));
-      ms += single.totalMs;
-      // Nook counts a reply cut at the length limit, or turned down, as failed and keeps the original; here it scores as lost.
-      const failed = single.finishReason === "length" || !(await accepted(single.text, text));
-      out.push(failed ? "" : single.text.trim());
-    }
+    const { translations, redone } = await batchTranslations(batch, to, sender, accept);
+    out.push(...translations.map((t) => t ?? ""));
+    if (redone) batchesRedone++;
   }
   return { out, msPerText: ms / texts.length, batchesRedone };
 }
@@ -112,18 +110,18 @@ export async function scoreFormatting(
   for (const [i, item] of items.entries()) {
     const reply = tagged.out[i] ?? "";
     const check = checkTags(item.source, reply);
-    const repaired = check.ok ? undefined : repairTags(item.source, reply);
-    if (check.ok) kept++;
-    else if (repaired) {
+    if (check.ok) {
+      kept++;
+      withRuns.push(stripTags(reply));
+      continue;
+    }
+    const repaired = repairTags(item.source, reply);
+    if (repaired) {
       repairedCount++;
       if (repairs.length < 6) repairs.push({ source: item.source, reply, repaired });
     } else {
       problems[check.problem] = (problems[check.problem] ?? 0) + 1;
       if (losses.length < 6) losses.push({ source: item.source, reply, problem: check.problem });
-    }
-    if (check.ok) {
-      withRuns.push(stripTags(reply));
-      continue;
     }
     status(`to ${to}: runs for text ${i + 1}`);
     const runs = await send({

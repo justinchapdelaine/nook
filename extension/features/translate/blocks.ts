@@ -404,14 +404,14 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
     } else if (text.trim() || (text && gap.length === 0)) {
       // A space the page already has between two tags stays the page's; new text gets a node of its own.
       const added = document.createTextNode("");
-      const after = slots[i - 1];
-      slot.inner.insertBefore(added, slots[i]?.outer ?? after?.outer.nextSibling ?? null);
+      const previous = slots[i - 1];
+      slot.inner.insertBefore(added, slots[i]?.outer ?? previous?.outer.nextSibling ?? null);
       block.added.push(added);
       writes.push([added, text]);
     }
-    const inner = slots[i];
+    const child = slots[i];
     const tagged = tags[i];
-    if (inner && tagged) writes.push(...fill(block, inner, tagged));
+    if (child && tagged) writes.push(...fill(block, child, tagged));
   });
   return writes;
 }
