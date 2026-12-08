@@ -390,8 +390,12 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
   }
   const writes: [Text, string][] = [];
   gaps.forEach((gap, i) => {
-    const text = texts[i] ?? "";
+    let text = texts[i] ?? "";
     const [first, ...rest] = gap.filter((n) => n !== null);
+    // Whitespace the page has at a gap's edge (a node of spaces, such as Wikipedia's no-break space before a colon) stays
+    // in the page, so the translation's own space there would make two.
+    if (gap[0] === null && (first || text.trim())) text = text.trimStart();
+    if (first && gap.at(-1) === null) text = text.trimEnd();
     if (first) {
       writes.push([first, text], ...rest.map((n): [Text, string] => [n, ""]));
     } else if (text.trim() || (text && gap.length === 0)) {

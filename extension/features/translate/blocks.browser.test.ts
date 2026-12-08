@@ -175,6 +175,20 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.body.innerHTML).toBe(html);
   });
 
+  test("a space the page keeps at a gap's edge isn't doubled by the translation's own", () => {
+    const html = `<p><b><a href="#">6</a> <a href="#">décembre</a></b><span>\u00a0</span>: le <a href="#">parti</a> gagne.</p>`;
+    const [block] = page(html);
+    for (const reply of [
+      "<b1><a2>6</a2> <a3>December</a3></b1> : the <a4>party</a4> wins.",
+      "<b1><a2>6</a2> <a3>December</a3></b1>: the <a4>party</a4> wins.",
+    ]) {
+      setTranslation(block as Block, reply);
+      expect(document.querySelector("p")?.textContent).toBe("6 December\u00a0: the party wins.");
+    }
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html.replace("\u00a0", "&nbsp;"));
+  });
+
   test("a translation whose tags moved goes in as plain text instead", () => {
     const html = `<p>Un <b>rouge</b> <a href="#">vélo</a></p>`;
     const [block] = page(html);
