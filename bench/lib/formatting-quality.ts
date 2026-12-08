@@ -8,8 +8,16 @@
 // numbers describe what Nook sends. Pure apart from the requests, so the
 // unit tests run it in Node.
 
-import type { TagNode, TagTree } from "../../extension/core/tasks/tags";
-import { checkTags, parseTags, repairTags, stripTags, tidyTags } from "../../extension/core/tasks/tags";
+import type { TagTree } from "../../extension/core/tasks/tags";
+import {
+  allTags,
+  checkTags,
+  parseTags,
+  plainOf,
+  repairTags,
+  stripTags,
+  tidyTags,
+} from "../../extension/core/tasks/tags";
 import type { BatchSender } from "../../extension/core/tasks/translate";
 import {
   batchRequest,
@@ -45,22 +53,24 @@ export type Accept = (translation: string, text: string) => Promise<boolean>;
  * Nook's; `previous` the rule before linked words came back untranslated;
  * `example` the shipped rule with an example that needs no target language.
  */
-export const TAG_RULES: Record<string, string> = {
+export const TAG_RULES = {
   shipped: TAG_RULE,
   previous:
     "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Keep every tag exactly as written, around the translation of the words it surrounds, and don't add, remove or renumber tags.",
   example: `${TAG_RULE} For example, in "<a1>New York</a1> is a <b2>big city</b2>", <a1> stays around the name and <b2> goes around the translation of "big city".`,
-};
+} as const satisfies Record<string, string>;
 
-/** `send` with the shipped tag rule in each prompt swapped for `rule`. */
-export const withTagRule =
+/** `send` with the shipped tag rule in each prompt swapped for `rule`. A prompt with tags that lacks the rule stops the run, so a variant can't quietly measure the shipped wording. */
+const withTagRule =
   (send: Send, rule: string): Send =>
   (request) =>
     send({
       ...request,
-      messages: request.messages.map((m) =>
-        m.role === "system" ? { ...m, content: m.content.replace(TAG_RULE, rule) } : m,
-      ),
+      messages: request.messages.map((m) => {
+        if (m.role !== "system" || !m.content.includes("<a1>")) return m;
+        if (!m.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
+        return { ...m, content: m.content.replace(TAG_RULE, rule) };
+      }),
     });
 
 /**
@@ -99,17 +109,7 @@ async function translateAll(texts: readonly string[], from: string, to: string, 
 }
 
 /** Each tag's text, by its number. */
-function tagTexts(tree: TagTree | TagNode, into = new Map<number, string>()): Map<number, string> {
-  for (const child of tree.children) {
-    if (typeof child === "string") continue;
-    into.set(child.id, plainText(child));
-    tagTexts(child, into);
-  }
-  return into;
-}
-
-const plainText = (node: TagTree | TagNode): string =>
-  node.children.map((c) => (typeof c === "string" ? c : plainText(c))).join("");
+const tagTexts = (tree: TagTree) => new Map(allTags(tree).map((n) => [n.id, plainOf(n)]));
 
 const words = (text: string) => text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
 
@@ -167,8 +167,8 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
     } else {
       problems[check.problem] = (problems[check.problem] ?? 0) + 1;
       if (losses.length < 6) losses.push({ source: item.source, reply, problem: check.problem });
+      continue;
     }
-    if (!check.ok && !repaired) continue;
     const left = untranslatedTags(item.source, repaired ?? reply, item.reference);
     tagsChecked += left.checked;
     untranslated.push(...left.untranslated);
@@ -202,7 +202,6 @@ export async function scoreFormatting(
   send: Send,
   status: (message: string) => void,
   accept: Accept = async () => true,
-  rules: Record<string, string> = TAG_RULES,
 ) {
   status(`to ${to}: plain`);
   const plain = await translateAll(
@@ -213,8 +212,9 @@ export async function scoreFormatting(
     accept,
   );
   const references = items.map((i) => i.reference);
-  const variants: Record<string, Awaited<ReturnType<typeof scoreRule>>> = {};
-  for (const [name, rule] of Object.entries(rules)) {
+  const variants: Partial<Record<keyof typeof TAG_RULES, Awaited<ReturnType<typeof scoreRule>>>> = {};
+  for (const name of Object.keys(TAG_RULES) as (keyof typeof TAG_RULES)[]) {
+    const rule = TAG_RULES[name];
     status(`to ${to}: tagged, ${name} rule`);
     variants[name] = await scoreRule(items, from, to, withTagRule(send, rule), accept);
   }

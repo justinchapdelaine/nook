@@ -20,7 +20,7 @@ const items: FormattingItem[] = [
  * leaves the first text's tagged word in English.
  */
 const send: Send = async ({ messages }) => {
-  const previous = messages[0]?.content.includes(TAG_RULES.previous as string);
+  const previous = messages[0]?.content.includes(TAG_RULES.previous);
   const replies: Record<string, string> = {
     "The <b1>red</b1> cat": previous ? "Le chat <b1>red</b1>" : "Le chat <b1>rouge</b1>",
     "See <a1>Nook</a1> now": "Voir Nook maintenant",

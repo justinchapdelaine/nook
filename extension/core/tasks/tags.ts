@@ -87,9 +87,11 @@ export function parseTags(text: string): TagTree | { problem: string } {
 
 const subtags = (node: TagTree | TagNode) => node.children.filter((c): c is TagNode => typeof c !== "string");
 
-const allTags = (node: TagTree | TagNode): TagNode[] => subtags(node).flatMap((n) => [n, ...allTags(n)]);
+/** Every tag in a parsed text, outer ones first. */
+export const allTags = (node: TagTree | TagNode): TagNode[] => subtags(node).flatMap((n) => [n, ...allTags(n)]);
 
-const plainOf = (node: TagTree | TagNode): string =>
+/** A parsed text's words, without its tags. */
+export const plainOf = (node: TagTree | TagNode): string =>
   node.children.map((c) => (typeof c === "string" ? c : plainOf(c))).join("");
 
 export type TagCheck = { ok: true; tree: TagTree } | { ok: false; problem: string };
@@ -181,22 +183,18 @@ export function repairTags(source: string, translation: string): string | undefi
 export function droppedWords(source: string, translation: string): boolean {
   const expected = parseTags(source);
   if ("problem" in expected) return false;
-  const found = [...translation.matchAll(TAG)].map(([, slash, , digits]) => ({ id: Number(digits), close: !!slash }));
-  if (found.length === 0) return false;
-  const left = (node: TagNode, close: boolean) => found.some((f) => f.id === node.id && f.close === close);
-  /** The text inside a tag the reply kept whole, or undefined. */
-  const inside = (node: TagNode) =>
-    translation.match(new RegExp(`${tag(node.kind, node.id)}([^]*?)${tag(node.kind, node.id, true)}`))?.[1];
+  const ids = new Set([...translation.matchAll(TAG)].map(([, , , digits]) => Number(digits)));
+  if (ids.size === 0) return false;
+  /** Whether the reply has no words between a tag's ends; undefined when it hasn't both ends. */
+  const empty = (node: TagNode) => {
+    const inside = translation.match(new RegExp(`${tag(node.kind, node.id)}([^]*?)${tag(node.kind, node.id, true)}`));
+    return inside ? !stripTags(inside[1] ?? "").trim() : undefined;
+  };
   const lost = (node: TagNode, parent?: TagNode): boolean => {
-    if (plainOf(node).trim()) {
-      if (!left(node, false) && !left(node, true)) {
-        // Left out inside a tag that kept its words: those words most likely include its own.
-        if (!parent || !stripTags(inside(parent) ?? "").trim()) return true;
-      } else {
-        const text = inside(node);
-        if (text !== undefined && !stripTags(text).trim()) return true;
-      }
-    }
+    const hasWords = plainOf(node).trim() !== "";
+    // A tag left out inside one that kept its words most likely kept its own words there.
+    if (hasWords && !ids.has(node.id) && (!parent || empty(parent) !== false)) return true;
+    if (hasWords && ids.has(node.id) && empty(node)) return true;
     return subtags(node).some((child) => lost(child, node));
   };
   return subtags(expected).some((node) => lost(node));

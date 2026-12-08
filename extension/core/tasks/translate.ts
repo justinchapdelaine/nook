@@ -359,24 +359,25 @@ export async function batchTranslations(
 ): Promise<BatchResult> {
   // The checks read the words, not the tags around them.
   const plainTexts = texts.map(stripTags);
+  const accepted = (translation: string, i: number) => accept(stripTags(translation), plainTexts[i] ?? "");
   /** One text sent on its own, or undefined when its reply can't be used: cut short (it would lose the rest), unusable or turned down. */
   const alone = async (text: string, i: number) => {
     const { text: translation, cut } = await send.single(text, i);
-    const plain = stripTags(translation);
-    const plainText = plainTexts[i] ?? "";
-    return !cut && usable(plain, plainText, to) && (await accept(plain, plainText)) ? translation : undefined;
+    const ok = !cut && usable(stripTags(translation), plainTexts[i] ?? "", to) && (await accepted(translation, i));
+    return ok ? translation : undefined;
   };
   let replies: (string | undefined)[] | undefined;
+  let redone = false;
   if (texts.length > 1) {
     const { text: reply, cut } = await send.batch(texts);
     const parsed = cut ? undefined : parseBatch(reply, texts, to);
-    if (parsed && (await Promise.all(parsed.map((t, i) => accept(stripTags(t), plainTexts[i] ?? "")))).every(Boolean)) {
+    if (parsed && (await Promise.all(parsed.map(accepted))).every(Boolean)) {
       replies = parsed;
     } else {
       console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
+      redone = true;
     }
   }
-  const redone = replies === undefined && texts.length > 1;
   if (!replies) {
     replies = [];
     for (const [i, text] of texts.entries()) replies.push(await alone(text, i));
@@ -385,14 +386,12 @@ export async function batchTranslations(
   let retried = 0;
   for (const [i, reply] of replies.entries()) {
     const kept = reply === undefined ? undefined : keepTags(texts[i] ?? "", reply);
-    if (reply === undefined || kept !== undefined) {
-      translations.push(kept);
-      continue;
-    }
-    // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
-    console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
-    retried++;
-    translations.push(await alone(plainTexts[i] ?? "", i));
+    if (reply !== undefined && kept === undefined) {
+      // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
+      console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
+      retried++;
+      translations.push(await alone(plainTexts[i] ?? "", i));
+    } else translations.push(kept);
   }
   return { translations, replies, redone, retried };
 }
