@@ -392,10 +392,13 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
   gaps.forEach((gap, i) => {
     let text = texts[i] ?? "";
     const [first, ...rest] = gap.filter((n) => n !== null);
-    // Whitespace the page has at a gap's edge (a node of spaces, such as Wikipedia's no-break space before a colon) stays
-    // in the page, so the translation's own space there would make two.
-    if (gap[0] === null && (first || text.trim())) text = text.trimStart();
-    if (first && gap.at(-1) === null) text = text.trimEnd();
+    // Whitespace the page has at a gap's edge (a node of spaces, such as a no-break space kept before a colon) stays in
+    // the page, so the translation's own space next to it would make two. A new node goes after the gap's whitespace,
+    // or before it in the last gap, which has no tag after it to go before.
+    const before = gap[0] === null && (first !== undefined || slots[i] !== undefined);
+    const after = gap.at(-1) === null && (first !== undefined || slots[i] === undefined);
+    if (before) text = text.trimStart();
+    if (after) text = text.trimEnd();
     if (first) {
       writes.push([first, text], ...rest.map((n): [Text, string] => [n, ""]));
     } else if (text.trim() || (text && gap.length === 0)) {

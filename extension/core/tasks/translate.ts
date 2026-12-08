@@ -224,26 +224,31 @@ export function misaligned(translations: readonly string[], texts: readonly stri
   });
 }
 
-/** Numbers of two digits or more, with spaces, commas or dots between digit groups taken out, and full-width digits as ASCII. */
+/**
+ * Numbers of three digits or more (years, counts), with the separator
+ * between thousands taken out ("3 800", "3,800", "3’800"). Shorter ones are
+ * left out: a century or a day of the month may come back as a Roman
+ * numeral or a word. Expects text already through NFKC, which turns
+ * full-width digits into ASCII and the narrow spaces into plain ones.
+ */
 const numbersIn = (text: string) =>
-  text
-    .normalize("NFKC")
-    .replace(/(?<=\d)[\s,.'\u00a0\u202f]+(?=\d)/g, "")
-    .match(/\d{2,}/g) ?? [];
+  new Set(text.replace(/(?<=(?<!\d)\d{1,3}(?:[ ,.'’]\d{3})*)[ ,.'’](?=\d{3}(?!\d))/g, "").match(/\d{3,}/g) ?? []);
 
 /**
- * Whether a text with numbers (a year, a date, a count) got a translation
- * with none of them. Numbers come through translation, so this is a text
- * that got another text's translation: on Wikipedia's front page a list
- * item for 1971 got the end of the line above it, of a length close
- * enough to pass the ratio. One number being written another way
- * (35.8万 for 358 000) doesn't count while another one comes through.
+ * Whether a text with numbers (a year, a count) got a translation with
+ * none of them. Numbers come through translation, so this is a text that
+ * got another text's translation: on Wikipedia's front page a list item
+ * for 1971 got the end of the line above it, of a length close enough to
+ * pass the ratio. One number written another way (35.8万 for 358 000)
+ * doesn't count while another one comes through.
  */
 function lostNumbers(translation: string, text: string): boolean {
-  const numbers = numbersIn(text);
-  if (numbers.length === 0) return false;
-  const kept = numbersIn(translation).join(" ");
-  return !numbers.some((n) => kept.includes(n));
+  const numbers = numbersIn(text.normalize("NFKC"));
+  const written = translation.normalize("NFKC");
+  // A language with digits of its own (Arabic, Persian, Hindi…) may write them in those, so the check can't tell.
+  if (numbers.size === 0 || /(?![0-9])\p{Nd}/u.test(written)) return false;
+  const kept = numbersIn(written);
+  return ![...numbers].some((n) => kept.has(n));
 }
 
 /** Whether one translation of `text` can be used at all: not empty, and in the target language's script. */

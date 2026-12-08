@@ -189,6 +189,12 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.body.innerHTML).toBe(html.replace("\u00a0", "&nbsp;"));
   });
 
+  test("new text after a block's last tag goes before the page's space there, with its own space kept", () => {
+    const [block] = page(`<p><a href="#">Paris</a> </p>`);
+    setTranslation(block as Block, "<a1>Paris</a1> est la capitale");
+    expect(document.querySelector("p")?.textContent).toBe("Paris est la capitale ");
+  });
+
   test("a translation whose tags moved goes in as plain text instead", () => {
     const html = `<p>Un <b>rouge</b> <a href="#">vélo</a></p>`;
     const [block] = page(html);

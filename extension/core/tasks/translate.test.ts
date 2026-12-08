@@ -99,6 +99,16 @@ test("misaligned catches a text whose numbers all went missing, as when it got a
   );
   expect(misaligned(["１９７１年、戦争が始まった。"], ["1971 : début de la guerre."])).toBe(false);
   expect(misaligned(["3800多人死亡，35.8万人受伤"], ["plus de 3 800 morts et 358 000 blessés"])).toBe(false);
+  // Centuries and days may come back as Roman numerals or words; a year next to a count stays two numbers.
+  expect(misaligned(["Au XXIe siècle, les villes ont grandi."], ["In the 21st century, cities grew."])).toBe(false);
+  expect(misaligned(["En 1990, 300 personnes sont mortes."], ["In 1990 300 people died."])).toBe(false);
+  expect(misaligned(["3,800 inhabitants"], ["3’800 Einwohner"])).toBe(false);
+  // A number counts as kept only whole, not as part of a longer one.
+  expect(misaligned(["Started in 1971."], ["197 morts."])).toBe(true);
+  // A list of numbers stays a list, and digits of another script can't be compared.
+  expect(misaligned(["In 1967 and 1971, wars."], ["En 1967, 1971 : guerres."])).toBe(false);
+  expect(misaligned(["في عام ١٩٧١ بدأت الحرب."], ["1971 : début de la guerre."])).toBe(false);
+  expect(misaligned(["The war began."], ["1971 : début de la guerre."])).toBe(true);
 });
 
 test("misaligned lets through translations of usual lengths, short names and languages that write shorter", () => {
