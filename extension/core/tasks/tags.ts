@@ -183,21 +183,18 @@ export function repairTags(source: string, translation: string): string | undefi
 export function droppedWords(source: string, translation: string): boolean {
   const expected = parseTags(source);
   if ("problem" in expected) return false;
-  const ids = new Set([...translation.matchAll(TAG)].map(([, , , digits]) => Number(digits)));
-  if (ids.size === 0) return false;
-  /** Whether the reply has no words between a tag's ends; undefined when it hasn't both ends. */
+  // A tag counts as kept only in its own kind: a link written as <b1> is not <a1>.
+  const kept = new Set([...translation.matchAll(TAG)].map(([, , kind, digits]) => `${kind}${digits}`));
+  if (kept.size === 0) return false;
+  /** Whether the reply has no words between a tag's ends (false when it hasn't both ends). */
   const empty = (node: TagNode) => {
     const inside = translation.match(new RegExp(`${tag(node.kind, node.id)}([^]*?)${tag(node.kind, node.id, true)}`));
-    return inside ? !stripTags(inside[1] ?? "").trim() : undefined;
+    return inside !== null && !stripTags(inside[1] ?? "").trim();
   };
-  const lost = (node: TagNode, parent?: TagNode): boolean => {
-    const hasWords = plainOf(node).trim() !== "";
-    // A tag left out inside one that kept its words most likely kept its own words there.
-    if (hasWords && !ids.has(node.id) && (!parent || empty(parent) !== false)) return true;
-    if (hasWords && ids.has(node.id) && empty(node)) return true;
-    return subtags(node).some((child) => lost(child, node));
-  };
-  return subtags(expected).some((node) => lost(node));
+  // A tag left out inside one that kept its words may still have lost its own, so it counts too.
+  return allTags(expected).some(
+    (node) => plainOf(node).trim() !== "" && (!kept.has(`${node.kind}${node.id}`) || empty(node)),
+  );
 }
 
 /**

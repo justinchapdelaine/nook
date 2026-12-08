@@ -66,9 +66,11 @@ test("droppedWords flags a reply that kept some tags but left out another, or le
   expect(droppedWords(two, "Lisez le guide (en français)")).toBe(false);
   expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2>en français)")).toBe(false);
   expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2>en français</b2>)")).toBe(false);
-  // A tag left out inside one that kept its words most likely kept its own words too; inside an empty one, not.
-  expect(droppedWords(source, "Lisez <a1>le guide complet</a1> et <b3>ceci</b3> aujourd'hui.")).toBe(false);
-  expect(droppedWords(source, "Lisez <a1></a1> et <b3>ceci</b3> aujourd'hui.")).toBe(true);
+  // A tag left out inside one that kept its words may have lost its own words there, so it counts.
+  expect(droppedWords(source, "Lisez <a1>le guide</a1> et <b3>ceci</b3> aujourd'hui.")).toBe(true);
+  // A tag written as another kind doesn't count as kept.
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<a2></a2>)")).toBe(true);
+  expect(droppedWords("<a1>Read</a1> <b2>this</b2>", "<b1></b1> <b2>ceci</b2>")).toBe(true);
   // A tag around nothing but spaces in the source has no words to lose.
   expect(droppedWords("A<b1> </b1><a2>B</a2>", "a<a2>b</a2>")).toBe(false);
 });
