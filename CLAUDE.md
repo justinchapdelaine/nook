@@ -67,7 +67,8 @@ Chosen after discovery; the reasoning is in [docs/discovery.md](docs/discovery.m
 ## Writing rules for PRs and commits
 
 - Write for a reviewer who wasn't in the conversation. Use plain, everyday words and no internal shorthand.
-- A PR description is about 150 to 300 words. A squash commit message is a few short paragraphs.
+- A PR description is about 150 to 300 words: the full story for the reviewer.
+- A squash commit is for someone skimming `git log` later. Title: the Conventional Commits line, under about 72 characters, in the imperative. Description: one or two sentences on what changed and why, then up to five short bullets for the notable behaviour changes; about 50 to 100 words, lines wrapped at 72 characters. Say what and why, not how: the diff shows how.
 - No commit hashes, plan numbers or audit numbers. Use internal names only when the reviewer needs them.
 - Describe behaviour, not a file-by-file list; the diff shows the files.
 - State decisions directly, for example "It stays like this on purpose." Don't attribute them to a person. Docs may say "Owner decision".
