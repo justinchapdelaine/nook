@@ -202,7 +202,8 @@ export function droppedWords(source: string, translation: string): boolean {
  * them, with dropped tags put back when repairTags can, and otherwise with
  * its tags stripped, so the text goes in as plain text without formatting.
  * Undefined when the reply may have left out words with a tag (see
- * droppedWords): the text then needs translating again without tags.
+ * droppedWords) or left part of a tag as text (see strayBrackets): the
+ * text then needs translating again without tags.
  * Tags in a reply to a text that had none are stripped too.
  */
 export function keepTags(source: string, translation: string): string | undefined {
@@ -210,9 +211,20 @@ export function keepTags(source: string, translation: string): string | undefine
   if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation);
   const tidied = tidyTags(translation);
   const check = checkTags(source, tidied);
+  if (!check.ok && check.problem === "source") return translation;
+  if (strayBrackets(source, tidied)) return undefined;
   if (check.ok) return tidied;
-  if (check.problem === "source") return translation;
   const repaired = repairTags(source, tidied);
   if (repaired !== undefined) return repaired;
   return droppedWords(source, tidied) ? undefined : stripTags(translation);
 }
+
+const brackets = (text: string) => stripTags(text).match(/[<>]/g)?.length ?? 0;
+
+/**
+ * Whether a reply has more "<" or ">" outside its tags than the source: the
+ * rest of a tag the model wrote wrongly ("Suisse</a3>>" or "<a3 Suisse"),
+ * which would show on the page as text. The words around it can't be
+ * trusted to be placed right either, so the text goes again without tags.
+ */
+export const strayBrackets = (source: string, translation: string) => brackets(translation) > brackets(source);

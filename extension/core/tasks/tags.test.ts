@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { checkTags, droppedWords, hasTags, keepTags, openTags, parseTags, repairTags, stripTags } from "./tags";
+import {
+  checkTags,
+  droppedWords,
+  hasTags,
+  keepTags,
+  openTags,
+  parseTags,
+  repairTags,
+  strayBrackets,
+  stripTags,
+} from "./tags";
 
 const source = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3> today.";
 
@@ -78,6 +88,14 @@ test("droppedWords flags a reply that kept some tags but left out another, or le
 test("keepTags gives nothing when a dropped tag may have taken its words, so the text goes again", () => {
   expect(keepTags("Read <a1>the guide</a1> (<b2>in French</b2>)", "Lisez <a1>le guide</a1>")).toBeUndefined();
   expect(keepTags("Read <a1>the guide</a1> (<b2>in French</b2>)", "Lisez <A1>le guide</A1>")).toBeUndefined();
+});
+
+test("a reply with part of a tag left as text goes again without tags", () => {
+  expect(keepTags("en <a1>Suisse</a1>.", "in <a1>Switzerland</a1>>")).toBeUndefined();
+  expect(keepTags("en <a1>Suisse</a1> et <b2>ici</b2>.", "in <a1 Switzerland and <b2>here</b2>.")).toBeUndefined();
+  // Brackets the source had too are the page's own.
+  expect(strayBrackets("a -> <b1>b</b1>", "a -> <b1>b</b1>")).toBe(false);
+  expect(keepTags("a -> <b1>b</b1>", "a -> <b1>b</b1>")).toBe("a -> <b1>b</b1>");
 });
 
 test("text whose own words look like tags is left as it is", () => {
