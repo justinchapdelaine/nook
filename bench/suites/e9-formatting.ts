@@ -87,7 +87,7 @@ export async function runFormatting(ctx: RunContext) {
             );
             for (const [name, v] of Object.entries(scored.variants)) {
               ctx.log(
-                `${model.label} to ${code}, ${name} rule: ${v.kept} of ${scored.count} kept their tags, ${v.repaired} repaired, ${v.retried} sent again, ${v.untranslatedTags} of ${v.tagsChecked} tags left untranslated.`,
+                `${model.label} to ${code}, ${name} rule: ${v.kept} of ${scored.count} kept their tags, ${v.repaired} repaired, ${v.retried} sent again, ${v.untranslatedTags} of ${v.tagsChecked} tags left untranslated; ${v.restore.tagsBack} of ${v.restore.tagsLost} lost tags put back.`,
               );
             }
             languages[code] = scored;

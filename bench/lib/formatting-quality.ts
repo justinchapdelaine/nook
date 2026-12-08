@@ -12,10 +12,13 @@ import type { TagTree } from "../../extension/core/tasks/tags";
 import {
   allTags,
   checkTags,
+  hasTags,
   parseTags,
+  placeTags,
   plainOf,
   repairTags,
   stripTags,
+  tagWords,
   tidyTags,
 } from "../../extension/core/tasks/tags";
 import type { BatchSender } from "../../extension/core/tasks/translate";
@@ -139,6 +142,51 @@ function untranslatedTags(source: string, reply: string, reference: string) {
   return { checked, untranslated };
 }
 
+/**
+ * Nook's second step for translations that went in without their tags:
+ * each tag's words, translated on their own in batches as the page sends
+ * them, are placed with placeTags. Counts the sentences that got any tag
+ * back and the tags (with words) put back of those lost, with samples to
+ * check by eye, since nothing says where a tag belongs in a translation.
+ */
+async function restoreTags(
+  items: readonly FormattingItem[],
+  placed: readonly string[],
+  from: string,
+  to: string,
+  send: Send,
+) {
+  const lost = items.flatMap((item, i) => {
+    const translation = placed[i] ?? "";
+    return translation && hasTags(item.source) && !hasTags(translation) ? [{ item, translation }] : [];
+  });
+  const snippets = [...new Set(lost.flatMap(({ item }) => tagWords(item.source)))];
+  const alone = await translateAll(snippets, from, to, send, async () => true);
+  const translations = new Map(
+    snippets.flatMap((text, i) => (alone.placed[i] ? [[text, alone.placed[i]] as const] : [])),
+  );
+  let sentences = 0;
+  let tagsLost = 0;
+  let tagsBack = 0;
+  const samples: { source: string; restored: string }[] = [];
+  for (const { item, translation } of lost) {
+    tagsLost += tagWords(item.source).length;
+    const restored = placeTags(item.source, translation, translations);
+    if (!restored) continue;
+    sentences++;
+    tagsBack += tagWords(restored).length;
+    if (samples.length < 12) samples.push({ source: item.source, restored });
+  }
+  return {
+    sentencesLost: lost.length,
+    sentences,
+    tagsLost,
+    tagsBack,
+    msPerSentence: lost.length ? (alone.msPerText * snippets.length) / lost.length : null,
+    samples,
+  };
+}
+
 /** Scores one wording of the tag rule into one language. */
 async function scoreRule(items: readonly FormattingItem[], from: string, to: string, send: Send, accept: Accept) {
   const tagged = await translateAll(
@@ -148,6 +196,7 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
     send,
     accept,
   );
+  const restoring = await restoreTags(items, tagged.placed, from, to, send);
   let kept = 0;
   let repairedCount = 0;
   let tagsChecked = 0;
@@ -180,6 +229,7 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
     lost: items.length - kept - repairedCount,
     problems,
     retried: tagged.retried,
+    restore: restoring,
     tagsChecked,
     untranslatedTags: untranslated.length,
     chrf: {

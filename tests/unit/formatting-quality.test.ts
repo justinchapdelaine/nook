@@ -30,6 +30,10 @@ const send: Send = async ({ messages }) => {
     "See Nook now": "Voir Nook maintenant",
     "A big dog": "Un grand chien",
     "Read the guide (in French)": "Lisez le guide (en français)",
+    // Tag words translated on their own, to put lost tags back.
+    big: "grand",
+    "the guide": "le guide",
+    "in French": "en français",
   };
   const user = messages.at(-1)?.content ?? "";
   if (!user.startsWith("{")) return { text: replies[user] ?? user, totalMs: 10 };
@@ -51,6 +55,9 @@ test("E9 scores each tag rule on the shipped batch requests", async () => {
     untranslatedTags: 0,
     batchesRedone: 0,
   });
+  // The third and fourth texts went in without tags; their tags' words, translated alone, put them back.
+  expect(scored.variants.shipped?.restore).toMatchObject({ sentencesLost: 2, sentences: 2, tagsLost: 3, tagsBack: 3 });
+  expect(scored.variants.shipped?.restore.samples[0]?.restored).toBe("Un <b1>grand</b1> chien");
   expect(scored.variants.shipped?.repairs[0]?.repaired).toBe("Voir <a1>Nook</a1> maintenant");
   // The fourth text, sent again without tags, gets its words back.
   expect(scored.variants.shipped?.chrf.placed).toBe(100);
