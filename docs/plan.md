@@ -133,7 +133,7 @@ How inline formatting and links survive full-page translation. E6: XML-style tag
 2. Tags first, with separate runs as the fallback.
 3. Tags, then a repair pass that puts missing markers back around the words they wrapped, by matching against the source.
 
-**Decided in phase 5:** 3, then 1: tags, a repair for tags around unchanged words, and plain text otherwise. E9 ([bench-results.md](bench-results.md#inline-formatting-e9)) confirmed it: on 2B, tags cost 0.5 to 3 chrF and kept formatting in 43 of 72 French, German and Spanish sentences, but almost none in Japanese and Chinese. Runs as the fallback brought formatting back at a large cost in quality (French chrF 64 to 53, Japanese 29 to 9) and a second request, so they don't ship. Ideas for later: a worked example in the prompt, and putting back a closing tag the model left out.
+**Decided in phase 5:** 3, then 1: tags, a repair for tags around unchanged words, and plain text otherwise. E9 ([bench-results.md](bench-results.md#inline-formatting-e9)) confirmed it: on 2B, tags cost 0.5 to 3 chrF and kept formatting in 43 of 72 French, German and Spanish sentences, but almost none in Japanese and Chinese. Runs as the fallback brought formatting back at a large cost in quality (French chrF 64 to 53, Japanese 29 to 9) and a second request, so they don't ship. After phase 5, a reply that may have lost words along with a dropped tag is translated again without tags rather than stripped, and the prompt says the words inside a tag are translated too; E9 compares that wording with the old one and with a worked example. Idea for later: putting back a closing tag the model left out.
 
 ### Weak languages
 

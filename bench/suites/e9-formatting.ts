@@ -1,7 +1,7 @@
 // E9, inline formatting through translation: sentences with a link and bold
 // text are laid out as a paragraph, collected by Nook's own block code, sent
-// with tags as Nook sends them, and scored for each fallback (see
-// lib/formatting-quality.ts).
+// with tags as Nook sends them, and scored for each wording of the prompt's
+// tag rule (see lib/formatting-quality.ts).
 
 import { parseTags, type TagNode, type TagTree } from "../../extension/core/tasks/tags";
 import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
@@ -11,8 +11,7 @@ import type { Lang } from "../lib/fixtures";
 import { markSentence, SENTENCES } from "../lib/fixtures";
 import type { FormattingItem } from "../lib/formatting-quality";
 import { scoreFormatting } from "../lib/formatting-quality";
-import { renderRuns, renderTagged } from "../lib/markers";
-import { translateRuns } from "../lib/prompts";
+import { renderTagged } from "../lib/markers";
 import type { RunContext } from "./context";
 import { preferredVariant, request, usable, withModel } from "./context";
 
@@ -39,7 +38,7 @@ function paragraph(tree: TagTree | TagNode, into: Element): void {
   }
 }
 
-/** The fixture sentences as Nook collects them from a page, with the bench's runs (each target's reference is added later). */
+/** The fixture sentences as Nook collects them from a page (each target's reference is added later). */
 function items(): Omit<FormattingItem, "reference">[] {
   const holder = document.createElement("div");
   document.body.append(holder);
@@ -53,7 +52,7 @@ function items(): Omit<FormattingItem, "reference">[] {
       holder.replaceChildren(p);
       const [block] = collectBlocks(p);
       if (!block?.format) throw new Error(`Fixture ${i} has no formatting once collected`);
-      return { source: sourceOf(block), plain: block.text, runs: renderRuns(marked) };
+      return { source: sourceOf(block), plain: block.text };
     });
   } finally {
     holder.remove();
@@ -81,15 +80,16 @@ export async function runFormatting(ctx: RunContext) {
               fixtures.map((item, i) => ({ ...item, reference: SENTENCES[i]?.text[lang] ?? "" })),
               "en",
               code,
-              (runs) => translateRuns(runs, "eng", lang),
               async ({ messages, maxTokens, jsonSchema }) =>
                 client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {})),
               (message) => ctx.status(`${model.label}: ${message}`),
               (translation, text) => translated(translation, text, "en", code),
             );
-            ctx.log(
-              `${model.label} to ${code}: ${scored.kept} of ${scored.count} kept their tags, ${scored.repaired} repaired, runs fixed ${scored.runsKept} of ${scored.lost + scored.repaired}.`,
-            );
+            for (const [name, v] of Object.entries(scored.variants)) {
+              ctx.log(
+                `${model.label} to ${code}, ${name} rule: ${v.kept} of ${scored.count} kept their tags, ${v.repaired} repaired, ${v.retried} sent again, ${v.untranslatedTags} of ${v.tagsChecked} tags left untranslated.`,
+              );
+            }
             languages[code] = scored;
           }
         },
