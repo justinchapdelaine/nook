@@ -84,7 +84,13 @@ const withTagRule =
  * and the translations as Nook would place them ("" for a text Nook would
  * leave untranslated, which scores as lost), and the time per text.
  */
-async function translateAll(texts: readonly string[], from: string, to: string, send: Send, accept: Accept) {
+async function translateAll(
+  texts: readonly string[],
+  from: string | undefined,
+  to: string,
+  send: Send,
+  accept: Accept,
+) {
   let ms = 0;
   const timed = async (request: Parameters<Send>[0], clean = (reply: string) => reply) => {
     const reply = await send(request);
@@ -149,19 +155,16 @@ function untranslatedTags(source: string, reply: string, reference: string) {
  * back and the tags (with words) put back of those lost, with samples to
  * check by eye, since nothing says where a tag belongs in a translation.
  */
-async function restoreTags(
-  items: readonly FormattingItem[],
-  placed: readonly string[],
-  from: string,
-  to: string,
-  send: Send,
-) {
+async function restoreTags(items: readonly FormattingItem[], placed: readonly string[], to: string, send: Send) {
   const lost = items.flatMap((item, i) => {
     const translation = placed[i] ?? "";
-    return translation && hasTags(item.source) && !hasTags(translation) ? [{ item, translation }] : [];
+    return translation && hasTags(item.source) && !hasTags(translation)
+      ? [{ item, translation, words: tagWords(item.source) }]
+      : [];
   });
-  const snippets = [...new Set(lost.flatMap(({ item }) => tagWords(item.source)))];
-  const alone = await translateAll(snippets, from, to, send, async () => true);
+  const snippets = [...new Set(lost.flatMap(({ words }) => words))];
+  // Sent as the page sends them: no source language, and no check that the words changed (a name stays a name).
+  const alone = await translateAll(snippets, undefined, to, send, async () => true);
   const translations = new Map(
     snippets.flatMap((text, i) => (alone.placed[i] ? [[text, alone.placed[i]] as const] : [])),
   );
@@ -169,8 +172,8 @@ async function restoreTags(
   let tagsLost = 0;
   let tagsBack = 0;
   const samples: { source: string; restored: string }[] = [];
-  for (const { item, translation } of lost) {
-    tagsLost += tagWords(item.source).length;
+  for (const { item, translation, words } of lost) {
+    tagsLost += words.length;
     const restored = placeTags(item.source, translation, translations);
     if (!restored) continue;
     sentences++;
@@ -196,7 +199,7 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
     send,
     accept,
   );
-  const restoring = await restoreTags(items, tagged.placed, from, to, send);
+  const restoring = await restoreTags(items, tagged.placed, to, send);
   let kept = 0;
   let repairedCount = 0;
   let tagsChecked = 0;

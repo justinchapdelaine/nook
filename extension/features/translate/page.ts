@@ -383,34 +383,48 @@ class PageSession {
    * again with them. False when there is nothing to send.
    */
   private sendLinks(): boolean {
+    this.linkWork = this.linkWork.filter(({ entry }) => entry.state === "pending" || entry.state === "translated");
     const work: LinkWork[] = [];
-    const texts: string[] = [];
-    while (this.linkWork.length > 0) {
-      const next = this.linkWork[0] as LinkWork;
-      if (next.entry.state === "failed" || next.entry.state === "skipped") {
-        this.linkWork.shift();
-        continue;
-      }
-      const words = tagWords(next.piece.text).filter((w) => !texts.includes(w));
-      if (work.length > 0 && !words.every((w, i) => fitsBatch([...texts, ...words.slice(0, i)], w))) break;
-      // One piece with more words than a batch takes sends what fits; the rest are looked for as they are.
-      for (const w of words) if (fitsBatch(texts, w)) texts.push(w);
+    let texts: string[] = [];
+    // Words already translated alone, on this page or an earlier piece, come from the cache.
+    const key = (text: string) => cacheKey(this.family, undefined, this.to, text);
+    for (const next of this.linkWork) {
+      const wanted = tagWords(next.piece.text).filter((w) => !cache.has(key(w)));
+      const more = [...texts];
+      for (const w of wanted) if (!more.includes(w) && fitsBatch(more, w)) more.push(w);
+      // A piece whose words don't all fit waits for the next request, unless it is the first: then what fits goes.
+      if (work.length > 0 && wanted.some((w) => !more.includes(w))) break;
+      texts = more;
       work.push(next);
-      this.linkWork.shift();
     }
-    if (texts.length === 0) return work.length > 0 && this.placeLinks(work, new Map());
+    this.linkWork.splice(0, work.length);
+    if (work.length === 0) return false;
+    const place = () => {
+      const alone = new Map(
+        work
+          .flatMap(({ piece }) => tagWords(piece.text))
+          .flatMap((w) => {
+            const translation = cache.get(key(w));
+            return translation === undefined ? [] : [[w, translation] as const];
+          }),
+      );
+      this.placeLinks(work, alone);
+    };
+    if (texts.length === 0) {
+      place();
+      return true;
+    }
     const request = translateBatch(texts, { family: this.family, priority: "background", to: this.to });
     this.requests.add(request);
     request.result.then(
       (translations) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        const alone = new Map<string, string>();
         texts.forEach((text, i) => {
           const translation = translations[i];
-          if (translation !== undefined) alone.set(text, translation);
+          if (translation !== undefined) cache.set(key(text), translation);
         });
-        this.placeLinks(work, alone);
+        place();
         void this.pump();
       },
       (error: unknown) => {
@@ -423,28 +437,33 @@ class PageSession {
     return true;
   }
 
-  /** Queues a piece for sendLinks when its translation lost the tags its text has. */
+  /** Queues a piece for sendLinks when its translation lost the tags its text has, and they have words to look for. */
   private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
     const { translation } = piece;
-    if (translation !== undefined && hasTags(piece.text) && !hasTags(translation)) {
+    if (translation !== undefined && !hasTags(translation) && tagWords(piece.text).length > 0) {
       this.linkWork.push({ entry, piece, from });
     }
   }
 
-  /** Places the tags of each piece in `work` with `alone` (see placeTags), and writes its block again when any came back. */
-  private placeLinks(work: readonly LinkWork[], alone: ReadonlyMap<string, string>): boolean {
+  /** Places the tags of each piece in `work` with `alone` (see placeTags), and writes each block again once when any came back. */
+  private placeLinks(work: readonly LinkWork[], alone: ReadonlyMap<string, string>): void {
     // The page's queued changes come first: one may have let go of a block here.
     this.flush();
+    const changed = new Set<Entry>();
     for (const { entry, piece, from } of work) {
       const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
       if (placed === undefined) continue;
       piece.translation = placed;
       cache.set(cacheKey(this.family, from, this.to, piece.text), placed);
-      if (entry.state !== "translated") continue;
-      this.write(() => setTranslation(entry.block, this.joined(entry)));
-      for (const node of entry.block.added) this.owner.set(node, entry);
+      if (entry.state === "translated") changed.add(entry);
     }
-    return true;
+    for (const entry of changed) this.writeTranslation(entry);
+  }
+
+  /** Writes a block's translation from its pieces in the page. */
+  private writeTranslation(entry: Entry): void {
+    this.write(() => setTranslation(entry.block, this.joined(entry)));
+    for (const node of entry.block.added) this.owner.set(node, entry);
   }
 
   /** A block's translation from its pieces; a piece whose translation failed keeps its original text. */
@@ -464,9 +483,7 @@ class PageSession {
       this.settle(entry, "failed");
       return;
     }
-    const text = this.joined(entry);
-    this.write(() => setTranslation(entry.block, text));
-    for (const node of entry.block.added) this.owner.set(node, entry);
+    this.writeTranslation(entry);
     this.settle(entry, "translated");
     const { element } = entry.block;
     if (!this.reducedMotion && element !== document.body) {

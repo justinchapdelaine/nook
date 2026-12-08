@@ -248,12 +248,7 @@ function uniquePlace(text: string, needle: string): number | undefined {
   const want = needle.toLocaleLowerCase();
   // Lower-casing can change a string's length (İ), and then the places found would be off.
   if (!want || lower.length !== text.length || want.length !== needle.length) return undefined;
-  const places: number[] = [];
-  for (let at = lower.indexOf(want); at >= 0; at = lower.indexOf(want, at + 1)) {
-    if (sameWord(text[at - 1], needle[0]) || sameWord(needle.at(-1), text[at + needle.length])) continue;
-    places.push(at);
-  }
-  return places.length === 1 ? places[0] : undefined;
+  return onlyPlace(lower, want);
 }
 
 /** Punctuation that ends a sentence, as a model may add it to a phrase translated on its own. */
@@ -287,7 +282,7 @@ export function placeTags(source: string, translation: string, alone: ReadonlyMa
       const words = plainOf(node).trim();
       // A model adds a full stop to a lone phrase now and then; one the words had themselves stays.
       const own = alone.get(words)?.trim();
-      const candidates = [ENDING.test(words) ? own : own?.replace(ENDING, "").trimEnd(), words];
+      const candidates = new Set([ENDING.test(words) ? own : own?.replace(ENDING, ""), words]);
       let found: [number, number] | undefined;
       for (const candidate of candidates) {
         if (!candidate) continue;
