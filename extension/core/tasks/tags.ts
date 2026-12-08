@@ -3,7 +3,8 @@
 // anything else, and the model is asked to keep them around the words they
 // surround. This module owns the format: it checks that a translation kept
 // a text's tags as they were, puts back tags a reply dropped where it can,
-// and strips them where it can't. Pure functions, so they run in Node.
+// strips them where it can't, and tells when a reply may have dropped words
+// along with a tag, so the text goes again without tags. Pure functions, so they run in Node.
 // Nothing here is ever parsed as HTML: the tags are read with a pattern, and
 // the text between them only ever goes into text nodes.
 
@@ -182,13 +183,23 @@ export function droppedWords(source: string, translation: string): boolean {
   if ("problem" in expected) return false;
   const found = [...translation.matchAll(TAG)].map(([, slash, , digits]) => ({ id: Number(digits), close: !!slash }));
   if (found.length === 0) return false;
-  return allTags(expected).some((node) => {
-    if (!plainOf(node).trim()) return false;
-    const left = (close: boolean) => found.some((f) => f.id === node.id && f.close === close);
-    if (!left(false) && !left(true)) return true;
-    const inner = translation.match(new RegExp(`${tag(node.kind, node.id)}([^]*?)${tag(node.kind, node.id, true)}`));
-    return inner !== null && !stripTags(inner[1] ?? "").trim();
-  });
+  const left = (node: TagNode, close: boolean) => found.some((f) => f.id === node.id && f.close === close);
+  /** The text inside a tag the reply kept whole, or undefined. */
+  const inside = (node: TagNode) =>
+    translation.match(new RegExp(`${tag(node.kind, node.id)}([^]*?)${tag(node.kind, node.id, true)}`))?.[1];
+  const lost = (node: TagNode, parent?: TagNode): boolean => {
+    if (plainOf(node).trim()) {
+      if (!left(node, false) && !left(node, true)) {
+        // Left out inside a tag that kept its words: those words most likely include its own.
+        if (!parent || !stripTags(inside(parent) ?? "").trim()) return true;
+      } else {
+        const text = inside(node);
+        if (text !== undefined && !stripTags(text).trim()) return true;
+      }
+    }
+    return subtags(node).some((child) => lost(child, node));
+  };
+  return subtags(expected).some((node) => lost(node));
 }
 
 /**

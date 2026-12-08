@@ -113,6 +113,10 @@ const plainText = (node: TagTree | TagNode): string =>
 
 const words = (text: string) => text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
 
+/** Whether `part` occurs in `text` as whole words, not inside a longer word ("art" in "partie"). */
+const inWords = (text: string, part: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${RegExp.escape(part)}(?![\\p{L}\\p{N}])`, "u").test(text);
+
 /**
  * Tags whose words came back as they were sent, in a reply that kept its
  * tags: words in the source language left inside a link or bold text. Words
@@ -130,7 +134,7 @@ function untranslatedTags(source: string, reply: string, reference: string) {
     if (!/\p{L}/u.test(text)) continue;
     checked++;
     const same = words(after.get(id) ?? "") === words(text);
-    if (same && !words(reference).includes(words(text))) untranslated.push(text.trim());
+    if (same && !inWords(words(reference), words(text))) untranslated.push(text.trim());
   }
   return { checked, untranslated };
 }
@@ -164,6 +168,7 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
       problems[check.problem] = (problems[check.problem] ?? 0) + 1;
       if (losses.length < 6) losses.push({ source: item.source, reply, problem: check.problem });
     }
+    if (!check.ok && !repaired) continue;
     const left = untranslatedTags(item.source, repaired ?? reply, item.reference);
     tagsChecked += left.checked;
     untranslated.push(...left.untranslated);

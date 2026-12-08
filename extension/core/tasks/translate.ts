@@ -339,7 +339,7 @@ export interface BatchSender {
 export interface BatchResult {
   /** Each text's translation as it goes in the page (see keepTags), or undefined when it failed. */
   translations: (string | undefined)[];
-  /** Each text's translation as the model wrote it, tags and all, or undefined when it failed. */
+  /** Each text's first usable reply as the model wrote it, tags and all, even when the text was sent again; undefined when there was none. */
   replies: (string | undefined)[];
   /** Whether the batch reply was turned down and the texts sent one by one. */
   redone: boolean;
