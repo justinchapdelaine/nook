@@ -320,6 +320,7 @@ class PageSession {
         if (cached !== undefined) {
           piece.state = "done";
           piece.translation = cached;
+          this.queueLinks(entry, piece, lang);
           continue;
         }
         if (!fitsBatch(texts, piece.text)) break collecting;
@@ -361,9 +362,7 @@ class PageSession {
           piece.state = "done";
           piece.translation = translation;
           if (translation !== undefined) cache.set(cacheKey(this.family, from, to, piece.text), translation);
-          if (translation !== undefined && hasTags(piece.text) && !hasTags(translation)) {
-            this.linkWork.push({ entry: batch[i]?.entry as Entry, piece, from });
-          }
+          this.queueLinks(batch[i]?.entry as Entry, piece, from);
         });
         for (const entry of entries) this.finishIfDone(entry);
         void this.pump();
@@ -424,8 +423,18 @@ class PageSession {
     return true;
   }
 
+  /** Queues a piece for sendLinks when its translation lost the tags its text has. */
+  private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
+    const { translation } = piece;
+    if (translation !== undefined && hasTags(piece.text) && !hasTags(translation)) {
+      this.linkWork.push({ entry, piece, from });
+    }
+  }
+
   /** Places the tags of each piece in `work` with `alone` (see placeTags), and writes its block again when any came back. */
   private placeLinks(work: readonly LinkWork[], alone: ReadonlyMap<string, string>): boolean {
+    // The page's queued changes come first: one may have let go of a block here.
+    this.flush();
     for (const { entry, piece, from } of work) {
       const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
       if (placed === undefined) continue;

@@ -256,6 +256,9 @@ function uniquePlace(text: string, needle: string): number | undefined {
   return places.length === 1 ? places[0] : undefined;
 }
 
+/** Punctuation that ends a sentence, as a model may add it to a phrase translated on its own. */
+const ENDING = /[\s.。!?！？…]+$/u;
+
 /** A tag with everything inside it left empty. */
 const emptied = (node: TagNode): string =>
   `${tag(node.kind, node.id)}${subtags(node).map(emptied).join("")}${tag(node.kind, node.id, true)}`;
@@ -269,7 +272,9 @@ const emptied = (node: TagNode): string =>
  * that stay the same in every language, such as names, are looked for as
  * they are too. A tag whose words can't be found that way is left empty,
  * with its words in the text around it, as when tags are stripped. The
- * translation's text never changes. Undefined when no tag could be placed.
+ * translation's text never changes. A tag inside one that can't be placed
+ * is left empty with it, since it can only go inside its parent's words.
+ * Undefined when no tag could be placed.
  */
 export function placeTags(source: string, translation: string, alone: ReadonlyMap<string, string>): string | undefined {
   const tree = parseTags(source);
@@ -280,14 +285,9 @@ export function placeTags(source: string, translation: string, alone: ReadonlyMa
     let cursor = 0;
     for (const node of nodes) {
       const words = plainOf(node).trim();
-      // A model adds a full stop to a lone phrase now and then.
-      const candidates = [
-        alone
-          .get(words)
-          ?.trim()
-          .replace(/[.。!?]$/u, ""),
-        words,
-      ];
+      // A model adds a full stop to a lone phrase now and then; one the words had themselves stays.
+      const own = alone.get(words)?.trim();
+      const candidates = [ENDING.test(words) ? own : own?.replace(ENDING, "").trimEnd(), words];
       let found: [number, number] | undefined;
       for (const candidate of candidates) {
         if (!candidate) continue;

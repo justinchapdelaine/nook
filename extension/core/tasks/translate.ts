@@ -390,7 +390,9 @@ export async function batchTranslations(
       // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
       console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
       retried++;
-      translations.push(await alone(plainTexts[i] ?? "", i));
+      const again = await alone(plainTexts[i] ?? "", i);
+      // Tags a model writes into a reply to text with none are stripped, as for any such reply.
+      translations.push(again === undefined ? again : keepTags(plainTexts[i] ?? "", again));
     } else translations.push(kept);
   }
   return { translations, replies, redone, retried };

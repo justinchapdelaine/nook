@@ -146,3 +146,16 @@ test("placeTags puts tags back around their words translated alone, where they o
   // Only for a translation that lost every tag.
   expect(placeTags(two, "Lisez <a1>le guide</a1>", alone)).toBeUndefined();
 });
+
+test("placeTags leaves out a full stop the model added, and keeps punctuation the words had", () => {
+  expect(
+    placeTags("Read <a1>the guide</a1> now", "Lisez le guide maintenant", new Map([["the guide", "le guide …"]])),
+  ).toBe("Lisez <a1>le guide</a1> maintenant");
+  expect(
+    placeTags(
+      "Read <a1>What is Nook?</a1> now",
+      "Lisez Qu'est-ce que Nook ? maintenant",
+      new Map([["What is Nook?", "Qu'est-ce que Nook ?"]]),
+    ),
+  ).toBe("Lisez <a1>Qu'est-ce que Nook ?</a1> maintenant");
+});
