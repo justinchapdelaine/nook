@@ -30,11 +30,14 @@ export function openTags(text: string): number {
  */
 const LOOSE_TAG = /<\s*(\/?)\s*([ab])\s*([1-9]\d*)\s*>/gi;
 
+/** Whether text has anything a reply's tags could be read as, in any spelling: such page text is never sent with tags. */
+export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0;
+
 /** The text with every tag taken out, however the model spelled it. */
 export const stripTags = (text: string) => text.replace(LOOSE_TAG, "");
 
 /** A reply with its tags spelled as Nook sent them. */
-const tidyTags = (text: string) =>
+export const tidyTags = (text: string) =>
   text.replace(
     LOOSE_TAG,
     (_, slash: string, kind: string, digits: string) => `<${slash}${kind.toLowerCase()}${digits}>`,
@@ -172,7 +175,7 @@ export function repairTags(source: string, translation: string): string | undefi
  */
 export function keepTags(source: string, translation: string): string {
   // Text that looks like tags in a source sent without any is the page's own, and stays.
-  if (!hasTags(source)) return source.search(LOOSE_TAG) >= 0 ? translation : stripTags(translation);
+  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation);
   const tidied = tidyTags(translation);
   const check = checkTags(source, tidied);
   if (check.ok) return tidied;

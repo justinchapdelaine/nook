@@ -190,9 +190,24 @@ describe("setTranslation and restoreOriginal", () => {
   });
 
   test("new text after a block's last tag goes before the page's space there, with its own space kept", () => {
-    const [block] = page(`<p><a href="#">Paris</a> </p>`);
-    setTranslation(block as Block, "<a1>Paris</a1> est la capitale");
-    expect(document.querySelector("p")?.textContent).toBe("Paris est la capitale ");
+    const [block] = page(`<p>Ville : <a href="#">Paris</a> </p>`);
+    setTranslation(block as Block, "City: <a1>Paris</a1> is the capital");
+    expect(block?.formatted).toBe(true);
+    expect(document.querySelector("p")?.innerHTML).toBe(`City: <a href="#">Paris</a> is the capital `);
+  });
+
+  test("a block whose elements the page replaced since it was collected gets plain text", () => {
+    const [block] = page(`<p><b>Note</b><a href="#">lien</a></p>`);
+    document.querySelector("a")?.replaceWith(Object.assign(document.createElement("a"), { textContent: "lien" }));
+    setTranslation(block as Block, "<b1>Remarque</b1> : <a2>link</a2>");
+    expect(block?.formatted).toBe(false);
+    // The page's new link keeps its own text; the observer in page.ts collects it again.
+    expect(document.querySelector("p")?.textContent).toBe("Remarque : linklien");
+  });
+
+  test("a formatted block with page text that looks like a tag in any spelling is sent as it is", () => {
+    const [block] = page(`<p>Press <b>Ctrl</b> then type <A1></p>`.replace("<A1>", "&lt;A1&gt;"));
+    expect(block?.format).toBeUndefined();
   });
 
   test("a translation whose tags moved goes in as plain text instead", () => {

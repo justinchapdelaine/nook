@@ -1,7 +1,7 @@
 // How text is cut up for translation: a long block into pieces at sentence
 // boundaries, and a selection into paragraphs. Pure functions, so they run
 // in Node.
-import { hasTags, openTags, parseTags, stripTags } from "../../core/tasks/tags";
+import { openTags, stripTags } from "../../core/tasks/tags";
 import { MAX_BATCH_CHARS, MAX_INPUT_CHARS } from "../../core/tasks/translate";
 
 /** A block longer than this is split at sentence boundaries into pieces up to this long. */
@@ -22,12 +22,12 @@ const segmenter = (lang: string | undefined) => {
 /**
  * Cuts a block's text into pieces of at most MAX_PIECE_CHARS, at sentence
  * boundaries, keeping short sentences together. A single sentence longer
- * than that stays whole, up to MAX_INPUT_CHARS. A text with tags is never
- * cut inside a tag, so each piece has whole tags.
+ * than that stays whole, up to MAX_INPUT_CHARS. A text with Nook's tags
+ * (`tagged`, see blocks.ts) is never cut inside a tag, so each piece has
+ * whole tags; text of the page's own that looks like tags is cut as usual.
  */
-export function piecesOf(text: string, lang?: string): string[] {
+export function piecesOf(text: string, lang?: string, tagged = false): string[] {
   if (text.length <= MAX_PIECE_CHARS) return [text];
-  const tagged = hasTags(text) && !("problem" in parseTags(text));
   const pieces = cut(text, lang, tagged);
   // A formatted element with too much text in it to cut around: the block is sent without its formatting.
   if (tagged && pieces.some((p) => p.length > MAX_BATCH_CHARS)) return cut(stripTags(text), lang, false);

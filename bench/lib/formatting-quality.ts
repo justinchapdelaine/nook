@@ -7,7 +7,7 @@
 // `extension/`, so the numbers describe what Nook sends. Pure apart from
 // the requests, so the unit tests run it in Node.
 
-import { checkTags, repairTags, stripTags } from "../../extension/core/tasks/tags";
+import { checkTags, repairTags, stripTags, tidyTags } from "../../extension/core/tasks/tags";
 import type { BatchSender } from "../../extension/core/tasks/translate";
 import {
   batchRequest,
@@ -108,7 +108,8 @@ export async function scoreFormatting(
   let runsKept = 0;
   const runsMs: number[] = [];
   for (const [i, item] of items.entries()) {
-    const reply = tagged.out[i] ?? "";
+    // Tags in another case or with spaces count as kept, as they do in Nook (see keepTags).
+    const reply = tidyTags(tagged.out[i] ?? "");
     const check = checkTags(item.source, reply);
     if (check.ok) {
       kept++;

@@ -5,7 +5,7 @@
 // elements, listeners and state are never rebuilt. Model output only ever
 // goes into text nodes.
 import type { TagKind, TagNode, TagTree } from "../../core/tasks/tags";
-import { checkTags, hasTags, stripTags, tag } from "../../core/tasks/tags";
+import { checkTags, looksLikeTags, stripTags, tag } from "../../core/tasks/tags";
 
 /** Elements whose text is never translated, along with everything inside them. */
 const SKIP = new Set([
@@ -282,7 +282,7 @@ function formattingOf(element: Element, tokens: readonly Node[]): Format | undef
   if (tokens.every((t) => t.parentElement === element)) return undefined;
   const root: Slot = { outer: element, inner: element, kind: "b", children: [] };
   for (const token of tokens) {
-    if (token instanceof Text && hasTags(token.data)) return undefined;
+    if (token instanceof Text && looksLikeTags(token.data)) return undefined;
     const path: Element[] = [];
     for (let e = token.parentElement; e && e !== element; e = e.parentElement) path.push(e);
     path.reverse();
@@ -340,8 +340,9 @@ export function setTranslation(block: Block, translation: string): void {
   const [lead] = edges(block.originals[0] ?? "");
   const [, trail] = edges(block.originals.at(-1) ?? "");
   const check = block.format ? checkTags(block.format.tagged, translation) : undefined;
-  block.formatted = check?.ok;
-  if (block.format && check?.ok) {
+  // A page that moved or replaced an element in the block since it was collected gets the translation as plain text.
+  block.formatted = check?.ok && block.format !== undefined && inPlace(block.format.root);
+  if (block.format && check?.ok && block.formatted) {
     const writes = fill(block, block.format.root, check.tree);
     writes.forEach(([node, text], i) => {
       node.data = `${i === 0 ? lead : ""}${text}${i === writes.length - 1 ? trail : ""}`;
@@ -361,6 +362,15 @@ export function setTranslation(block: Block, translation: string): void {
   while (before && before.parentNode !== block.element) before = before.parentNode;
   block.element.insertBefore(added, before);
   block.added.push(added);
+}
+
+/** Whether a slot's elements and text nodes are still where they were collected, so its translation can go in them. */
+function inPlace(slot: Slot): boolean {
+  return slot.children.every((child) =>
+    isSlot(child)
+      ? child.outer.parentNode === slot.inner && inPlace(child)
+      : child.every((node) => node === null || slot.inner.contains(node)),
+  );
 }
 
 /**

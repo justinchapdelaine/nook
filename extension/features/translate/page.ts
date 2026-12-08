@@ -222,7 +222,9 @@ class PageSession {
   }
 
   private add(block: Block): void {
-    const pieces = piecesOf(sourceOf(block), this.pageLanguage).map((text): Piece => ({ text, state: "waiting" }));
+    const pieces = piecesOf(sourceOf(block), this.pageLanguage, block.format !== undefined).map(
+      (text): Piece => ({ text, state: "waiting" }),
+    );
     const entry: Entry = { block, pieces, state: "pending", distance: 0 };
     this.queue.push(entry);
     this.total++;
