@@ -9,6 +9,9 @@
 //   "merge"     puts the reply's paragraphs on one line, as small models do
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 //
+// Tags marking inline formatting (<a1>…</a1>) stay as they are, as a good
+// reply keeps them, unless the text contains "droptags", whose reply leaves them out.
+//
 // A request whose schema asks for "translations" is a page batch: each
 // numbered text is upper-cased, with these words changing the reply:
 //   "badbatch"  the batch reply is never valid, so each text goes on its own
@@ -23,10 +26,17 @@
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
 import type { Engine } from "../../extension/core/runtime/engine";
+import { TAG } from "../../extension/core/tasks/tags";
 
 const CACHE = "nook-fake-models";
 const cacheKey = (id: string) => `https://fake.invalid/${id}`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Upper-cases the text around any tags, and drops the tags when asked to. */
+const upper = (text: string) => {
+  const drop = /\bdroptags\b/i.test(text);
+  return text.toUpperCase().replace(new RegExp(TAG.source, "gi"), (t) => (drop ? "" : t.toLowerCase()));
+};
 
 export function createEngine(): Engine {
   return {
@@ -65,7 +75,7 @@ export function createEngine(): Engine {
                 translations: Object.fromEntries(
                   texts.map((t, i) => [
                     String(i + 1),
-                    /\becho\b/i.test(t) ? t : (/\bdrift\b/i.test(t) ? "猫" : "") + t.toUpperCase(),
+                    /\becho\b/i.test(t) ? t : (/\bdrift\b/i.test(t) ? "猫" : "") + upper(t),
                   ]),
                 ),
               }),
@@ -81,8 +91,8 @@ export function createEngine(): Engine {
       if (task !== undefined) throw new Error(`The fake engine knows no task with a "${task}" reply`);
       const looping = /\bloop\b/i.test(text);
       const delay = /\bslow\b/i.test(text) ? 300 : 10;
-      const upper = /\bmerge\b/i.test(text) ? text.toUpperCase().replace(/\s+/g, " ") : text.toUpperCase();
-      const reply = /\bmarkdown\b/i.test(text) ? `*${upper}*` : upper;
+      const translated = /\bmerge\b/i.test(text) ? upper(text).replace(/\s+/g, " ") : upper(text);
+      const reply = /\bmarkdown\b/i.test(text) ? `*${translated}*` : translated;
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };
         if (i / 3 >= request.maxTokens) return { finishReason: "length" };

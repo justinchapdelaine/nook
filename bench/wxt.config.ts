@@ -1,7 +1,7 @@
 import { defineConfig } from "wxt";
 
 // Nook Bench: a test harness, not the Nook extension. It measures what
-// docs/discovery.md left open (experiments E1 to E8) on real hardware.
+// docs/discovery.md left open (experiments E1 to E9) on real hardware.
 export default defineConfig({
   imports: false,
   // WebLLM is about 6 MB and is bundled whole into each host.
@@ -10,7 +10,7 @@ export default defineConfig({
   manifest: {
     name: "Nook Bench",
     // Bump when the harness changes; the results block records it.
-    version: "0.1.7",
+    version: "0.1.9",
     description: "Benchmarks for Nook: on-device model hosting, speed, memory and translation quality.",
     minimum_chrome_version: "153",
     permissions: [

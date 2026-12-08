@@ -1,6 +1,6 @@
 # Nook Bench
 
-A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E8, plus a package check (E0). The real extension's architecture comes later and need not follow this code.
+A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E9, plus a package check (E0). The real extension's architecture comes later and need not follow this code.
 
 ## Install in Helium
 
@@ -28,6 +28,7 @@ GPU memory can't be read from JavaScript, so with the toggle on, the page pauses
 | E6 | offscreen | Marker survival for three inline marker formats (retry once at temperature 0); time per block and chrF for batches of 1, 4 and 8, with and without page context. |
 | E7 | page | Tab and toolbar menus, tab groups, language detection, `publicSuffix`, closed-tab restore, optional `tabs` permission, a content script talking to the offscreen host, and the permission list. Partly manual. |
 | E8 | offscreen | Tab grouping quality: Nook's shipped grouping prompt and four variants on five made-up windows, several runs each. Scores agreement with an answer key, replies that check out, agreement between runs, group names and time per reply. See [Tab grouping quality](#tab-grouping-quality-e8). |
+| E9 | offscreen | Inline formatting: 24 sentences with a link and bold text, through Nook's shipped page translation requests, into five languages. Counts tags kept, repaired and lost, and what a second request as separate runs fixes, with chrF against plain translation. See [Inline formatting](#inline-formatting-e9). |
 
 All generation uses temperature 0 unless the results say otherwise. The q4f16 models run only on GPUs with `shader-f16`; the page picks q4f32 otherwise.
 
@@ -51,6 +52,15 @@ E8 measures the grouping Nook ships, not a bench copy of it: it imports the prom
 - **Variants.** `shipped`; `plainNames` (folder-style names, never a page title, site, store or brand); `merge` (look over the groups and merge any about the same subject, person, show or activity); both together; and `perTab`, another reply format: the model gives one topic per tab, in order, exactly one per tab (the schema's length), and code groups tabs with the same topic, with "Other" for a tab that fits nothing. Its tab lines are the shipped prompt's. Their examples avoid the fixtures' own topics, so a variant can't score by echoing an example. The shipped prompt's "Lisbon trip" example does match the trip window, which flatters `shipped` there a little.
 - **Runs.** Temperature 0, as Nook's first try, with the reply held to the schema. At temperature 0 the same prompt always gets the same reply, so run 1 uses the fixture's tab order and each later run a fixed shuffle (the same on every machine). Retries are not made: a reply that doesn't check out is counted.
 - **Scores.** The groups are what Nook would make: groups with the same name join, and a group of one tab is not made. Agreement with the key is pair F1: over every pair of tabs, precision is the share of pairs grouped together that the key also puts together (low when unrelated tabs merge), recall the share of the key's pairs that are grouped together (low when a topic is split or left out). `f1` averages the replies that checked out, and `f1AllRuns` counts each reply that didn't as 0, so read it beside `valid`. `consistency` is the same F1 between every two runs of a window. `exactKeyGroups` counts key groups reproduced exactly. `siteNames` counts names that contain one of their tabs' site names ("Twitch streams"), and `titleCopies` names of three or more words copied from a tab title ("Staples Next-Day Shipping"); both are rough hints, so the results also list every name.
+
+## Inline formatting (E9)
+
+E9 measures Nook's own formatting path: each fixture sentence (the FLORES sentences E6 marks with bold text and a link, sometimes nested) is laid out as a paragraph and collected by `extension/features/translate/blocks.ts`, so the tags sent are the ones Nook would send. The requests, the reply check and the tag checks are imported from `extension/core/tasks/`; batches are made as the page translator makes them, and a batch whose reply doesn't check out, or has a translation still in the source language, is sent text by text, as Nook does; a text that still fails then, or whose reply was cut at the length limit, counts as lost, as Nook keeps its original. Temperature 0, no retries.
+
+- **Into** French, German, Spanish, Japanese and Chinese, from English. 2B, and 0.8B when ticked.
+- **Counts.** `kept`: the reply kept every tag, in place. `repaired`: Nook's repair step put dropped tags back around words that came through unchanged. `lost`, with `problems` by kind (missing, moved, misnested, empty). `runsKept`: of the sentences not kept, how many a second request as separate runs (E6's format) brought back with their formatting.
+- **Candidates.** Tags then plain text keeps `kept`; tags, repair, then plain (what ships) keeps `kept + repaired`; tags then runs keeps `kept + runsKept`, at one more request each.
+- **Quality.** chrF of the same sentences sent without formatting (`plain`), of the tagged replies with tags stripped (`tagged`), and with the runs fallback in place of lost sentences (`taggedThenRuns`). Times are per text. Samples of repairs and losses are in the results.
 
 ## Commands
 
