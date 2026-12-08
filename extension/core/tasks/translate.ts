@@ -328,37 +328,66 @@ export interface BatchSender {
   single(text: string, index: number): Promise<SentReply>;
 }
 
+/** What batchTranslations gives back for a batch. */
+export interface BatchResult {
+  /** Each text's translation as it goes in the page (see keepTags), or undefined when it failed. */
+  translations: (string | undefined)[];
+  /** Each text's translation as the model wrote it, tags and all, or undefined when it failed. */
+  replies: (string | undefined)[];
+  /** Whether the batch reply was turned down and the texts sent one by one. */
+  redone: boolean;
+  /** How many texts with tags were sent again without them, because a tag took words with it (see droppedWords). */
+  retried: number;
+}
+
 /**
  * The decisions behind translateBatch, with the model behind `send`, so
- * Nook Bench runs the same steps. Returns each text's translation as the
- * model wrote it, tags and all (undefined when it failed), and whether the
- * batch reply was turned down and the texts sent one by one.
+ * Nook Bench runs the same steps.
  */
 export async function batchTranslations(
   texts: readonly string[],
   to: string,
   send: BatchSender,
   accept: (translation: string, text: string) => Promise<boolean> = async () => true,
-): Promise<{ translations: (string | undefined)[]; redone: boolean }> {
+): Promise<BatchResult> {
   // The checks read the words, not the tags around them.
   const plainTexts = texts.map(stripTags);
-  const accepted = (translation: string, i: number) => accept(stripTags(translation), plainTexts[i] ?? "");
+  /** One text sent on its own, or undefined when its reply can't be used: cut short (it would lose the rest), unusable or turned down. */
+  const alone = async (text: string, plainText: string, i: number) => {
+    const { text: translation, cut } = await send.single(text, i);
+    const plain = stripTags(translation);
+    return !cut && usable(plain, plainText, to) && (await accept(plain, plainText)) ? translation : undefined;
+  };
+  let replies: (string | undefined)[] | undefined;
   if (texts.length > 1) {
     const { text: reply, cut } = await send.batch(texts);
     const parsed = cut ? undefined : parseBatch(reply, texts, to);
-    if (parsed && (await Promise.all(parsed.map(accepted))).every(Boolean)) {
-      return { translations: parsed, redone: false };
+    if (parsed && (await Promise.all(parsed.map((t, i) => accept(stripTags(t), plainTexts[i] ?? "")))).every(Boolean)) {
+      replies = parsed;
+    } else {
+      console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
     }
-    console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
+  }
+  const redone = replies === undefined && texts.length > 1;
+  if (!replies) {
+    replies = [];
+    for (const [i, text] of texts.entries()) replies.push(await alone(text, plainTexts[i] ?? "", i));
   }
   const translations: (string | undefined)[] = [];
-  for (const [i, text] of texts.entries()) {
-    // A reply cut short would lose the rest of the text, so it counts as failed.
-    const { text: translation, cut } = await send.single(text, i);
-    const ok = !cut && usable(stripTags(translation), plainTexts[i] ?? "", to) && (await accepted(translation, i));
-    translations.push(ok ? translation : undefined);
+  let retried = 0;
+  for (const [i, reply] of replies.entries()) {
+    const text = texts[i] ?? "";
+    const kept = reply === undefined ? undefined : keepTags(text, reply);
+    if (reply === undefined || kept !== undefined) {
+      translations.push(kept);
+      continue;
+    }
+    // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
+    console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
+    retried++;
+    translations.push(await alone(plainTexts[i] ?? "", plainTexts[i] ?? "", i));
   }
-  return { translations, redone: texts.length > 1 };
+  return { translations, replies, redone, retried };
 }
 
 /**
@@ -374,8 +403,9 @@ export async function batchTranslations(
  *
  * A text with tags (see tags.ts) gets its translation with the same tags,
  * or, when the reply dropped or moved some that repairTags can't put back,
- * with none: the translation then goes in as plain text. `accept` sees
- * translations without their tags.
+ * with none: the translation then goes in as plain text. When a dropped tag
+ * may have taken its words with it, the text is translated again without
+ * tags. `accept` sees translations without their tags.
  */
 export function translateBatch(
   texts: readonly string[],
@@ -407,8 +437,6 @@ export function translateBatch(
       return { text: translation, cut: cut !== undefined };
     },
   };
-  const result = batchTranslations(texts, options.to, send, options.accept).then(({ translations }) =>
-    translations.map((t, i) => (t === undefined ? t : keepTags(texts[i] ?? "", t))),
-  );
+  const result = batchTranslations(texts, options.to, send, options.accept).then(({ translations }) => translations);
   return { result, cancel };
 }

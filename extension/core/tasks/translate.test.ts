@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
+import type { BatchSender } from "./translate";
 import {
   batchPrompt,
   batchSchema,
+  batchTranslations,
   fitsBatch,
   MAX_BATCH_CHARS,
   misaligned,
@@ -137,7 +139,9 @@ test("misaligned doesn't take a list of names handed back as it was for a mispla
 
 test("the prompts explain tags only when a text has some", () => {
   expect(batchPrompt(["Un", "Deux"], "fr", "en")[0]?.content).not.toContain("tags");
-  expect(batchPrompt(["Un <a1>lien</a1>", "Deux"], "fr", "en")[0]?.content).toContain("Keep every tag exactly");
+  expect(batchPrompt(["Un <a1>lien</a1>", "Deux"], "fr", "en")[0]?.content).toContain(
+    "Translate the words inside a tag",
+  );
   expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[0]?.content).toContain("Keep every tag exactly");
   expect(translatePrompt("Un mot", "fr", "en")[0]?.content).not.toContain("tags");
 });
@@ -150,4 +154,46 @@ test("parseBatch hands translations back with their tags, judging only their wor
   ]);
   // Tags alone are not a translation.
   expect(parseBatch('{"translations":{"1":"<a1></a1>","2":"The cat sleeps"}}', texts, "en")).toBeUndefined();
+});
+
+/** A fake model with a fixed reply for each text, batched or alone; it records the texts sent alone. */
+function fakeSender(replies: Record<string, string>) {
+  const alone: string[] = [];
+  const sender: BatchSender = {
+    batch: async (texts) => ({
+      text: JSON.stringify({
+        translations: Object.fromEntries(texts.map((t, i) => [String(i + 1), replies[t] ?? ""])),
+      }),
+      cut: false,
+    }),
+    single: async (text) => {
+      alone.push(text);
+      return { text: replies[text] ?? "", cut: false };
+    },
+  };
+  return { sender, alone };
+}
+
+test("batchTranslations sends a text again without tags when a dropped tag may have taken its words", async () => {
+  const { sender, alone } = fakeSender({
+    "Read <a1>the guide</a1> (<b2>in French</b2>)": "Lisez <a1>le guide</a1>",
+    "Read the guide (in French)": "Lisez le guide (en français)",
+    "The <b1>cat</b1> sleeps": "Le chat dort",
+  });
+  const result = await batchTranslations(
+    ["Read <a1>the guide</a1> (<b2>in French</b2>)", "The <b1>cat</b1> sleeps"],
+    "fr",
+    sender,
+  );
+  expect(result.translations).toEqual(["Lisez le guide (en français)", "Le chat dort"]);
+  expect(result.replies).toEqual(["Lisez <a1>le guide</a1>", "Le chat dort"]);
+  expect(result).toMatchObject({ redone: false, retried: 1 });
+  // Only the text that lost a tag with its words goes again; a reply that left out every tag keeps its words.
+  expect(alone).toEqual(["Read the guide (in French)"]);
+});
+
+test("a text sent again without tags fails rather than miss words when that reply fails too", async () => {
+  const { sender } = fakeSender({ "Read <a1>the guide</a1> (<b2>in French</b2>)": "Lisez <a1>le guide</a1>" });
+  const result = await batchTranslations(["Read <a1>the guide</a1> (<b2>in French</b2>)"], "fr", sender);
+  expect(result.translations).toEqual([undefined]);
 });

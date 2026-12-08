@@ -259,6 +259,21 @@ test("a translation that loses its tags goes in as plain text, outside the forma
   expect(await text(page, "#formatted")).toBe("Le chat est réveillé. droptags");
 });
 
+test("a translation that loses a tag with its words is translated again without tags", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" dropwords"));
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // The reply with tags lost "le vétérinaire"; the second one, without tags, keeps every word.
+  expect(await text(page, "#formatted")).toBe("LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPWORDS");
+  expect(await page.locator("#formatted a").textContent()).toBe("");
+});
+
 test("a batch translation that drifts into another language's script is redone on its own", async ({
   page,
   extensionId,

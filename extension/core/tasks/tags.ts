@@ -168,17 +168,45 @@ export function repairTags(source: string, translation: string): string | undefi
 }
 
 /**
+ * Whether a reply may have left out words along with a tag: it kept some
+ * of the source's tags, so the model saw them, yet left out both ends of
+ * another tag with words in it, or left one empty. A small model that
+ * drops a tag this way often drops the words inside it too ("See <a1>the
+ * guide</a1> (<a2>in French</a2>)" coming back as "Voir <a1>le
+ * guide</a1>"), and the other words can't tell. A reply with none of the
+ * tags at all, or with a tag opened and never closed, most likely kept its
+ * words: the model then left out only the tags.
+ */
+export function droppedWords(source: string, translation: string): boolean {
+  const expected = parseTags(source);
+  if ("problem" in expected) return false;
+  const found = [...translation.matchAll(TAG)].map(([, slash, , digits]) => ({ id: Number(digits), close: !!slash }));
+  if (found.length === 0) return false;
+  return allTags(expected).some((node) => {
+    if (!plainOf(node).trim()) return false;
+    const left = (close: boolean) => found.some((f) => f.id === node.id && f.close === close);
+    if (!left(false) && !left(true)) return true;
+    const inner = translation.match(new RegExp(`${tag(node.kind, node.id)}([^]*?)${tag(node.kind, node.id, true)}`));
+    return inner !== null && !stripTags(inner[1] ?? "").trim();
+  });
+}
+
+/**
  * The translation to use for a text with tags: as written when it kept
  * them, with dropped tags put back when repairTags can, and otherwise with
  * its tags stripped, so the text goes in as plain text without formatting.
+ * Undefined when the reply may have left out words with a tag (see
+ * droppedWords): the text then needs translating again without tags.
  * Tags in a reply to a text that had none are stripped too.
  */
-export function keepTags(source: string, translation: string): string {
+export function keepTags(source: string, translation: string): string | undefined {
   // Text that looks like tags in a source sent without any is the page's own, and stays.
   if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation);
   const tidied = tidyTags(translation);
   const check = checkTags(source, tidied);
   if (check.ok) return tidied;
   if (check.problem === "source") return translation;
-  return repairTags(source, tidied) ?? stripTags(translation);
+  const repaired = repairTags(source, tidied);
+  if (repaired !== undefined) return repaired;
+  return droppedWords(source, tidied) ? undefined : stripTags(translation);
 }

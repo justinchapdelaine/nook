@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { checkTags, hasTags, keepTags, openTags, parseTags, repairTags, stripTags } from "./tags";
+import { checkTags, droppedWords, hasTags, keepTags, openTags, parseTags, repairTags, stripTags } from "./tags";
 
 const source = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3> today.";
 
@@ -52,9 +52,27 @@ test("keepTags keeps good tags, repairs what it can and otherwise strips them", 
   expect(keepTags("A <b1>B</b1> <b2>C</b2>", "a <b2>c</b2> <b1>b</b1>")).toBe("a c b");
   // Tags the model wrote in another case or with spaces are taken as Nook's, or stripped whatever their spelling.
   expect(keepTags("A <a1>B</a1>", "a <A1>b</ A1>")).toBe("a <a1>b</a1>");
-  expect(keepTags("A <a1>B</a1> <b2>C</b2>", "a <A1>b</A1> c")).toBe("a b c");
+  expect(keepTags("A <a1>B</a1> <b2>C</b2>", "a <b2>c</B2> <A1>b</A1>")).toBe("a c b");
   // A text with no tags gets none back.
   expect(keepTags("A B", "a <b1>b</b1>")).toBe("a b");
+});
+
+test("droppedWords flags a reply that kept some tags but left out another, or left one empty", () => {
+  const two = "Read <a1>the guide</a1> (<b2>in French</b2>)";
+  expect(droppedWords(two, "Lisez <a1>le guide</a1>")).toBe(true);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2></b2>)")).toBe(true);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2> <a1></b2>)")).toBe(true);
+  // A reply with no tags at all, or with a tag opened and never closed, most likely kept its words.
+  expect(droppedWords(two, "Lisez le guide (en français)")).toBe(false);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2>en français)")).toBe(false);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2>en français</b2>)")).toBe(false);
+  // A tag around nothing but spaces in the source has no words to lose.
+  expect(droppedWords("A<b1> </b1><a2>B</a2>", "a<a2>b</a2>")).toBe(false);
+});
+
+test("keepTags gives nothing when a dropped tag may have taken its words, so the text goes again", () => {
+  expect(keepTags("Read <a1>the guide</a1> (<b2>in French</b2>)", "Lisez <a1>le guide</a1>")).toBeUndefined();
+  expect(keepTags("Read <a1>the guide</a1> (<b2>in French</b2>)", "Lisez <A1>le guide</A1>")).toBeUndefined();
 });
 
 test("text whose own words look like tags is left as it is", () => {
