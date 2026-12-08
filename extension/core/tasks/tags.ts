@@ -99,11 +99,12 @@ export type TagCheck = { ok: true; tree: TagTree } | { ok: false; problem: strin
 /**
  * Whether `translation` kept the tags of `source` as they were: the same
  * tags, each once, inside the same tag and in the same order as their
- * neighbours, and none left empty. The page's elements stay where they are
+ * neighbours, and none left empty (unless `allowEmpty`, for placeTags's
+ * result). The page's elements stay where they are
  * and only their text changes, so a reply that moved a tag elsewhere, or
  * swapped two, can't be put in the page as written.
  */
-export function checkTags(source: string, translation: string): TagCheck {
+export function checkTags(source: string, translation: string, { allowEmpty = false } = {}): TagCheck {
   const expected = parseTags(source);
   // Text whose own words look like tags (rare: a page about markup) is sent as it is, and never checked.
   if ("problem" in expected) return { ok: false, problem: "source" };
@@ -118,8 +119,8 @@ export function checkTags(source: string, translation: string): TagCheck {
     return x.length === y.length && x.every((n, i) => n.id === y[i]?.id && same(n, y[i] as TagNode));
   };
   if (!same(expected, tree)) return { ok: false, problem: "moved" };
-  // Text in a link with none left would leave an empty link.
-  if (got.some((n) => !plainOf(n).trim() && plainOf(want.get(n.id) as TagNode).trim())) {
+  // Text in a link with none left would leave an empty link, unless placeTags left it empty on purpose.
+  if (!allowEmpty && got.some((n) => !plainOf(n).trim() && plainOf(want.get(n.id) as TagNode).trim())) {
     return { ok: false, problem: "empty tag" };
   }
   return { ok: true, tree };
@@ -228,3 +229,85 @@ const brackets = (text: string) => stripTags(text).match(/[<>]/g)?.length ?? 0;
  * trusted to be placed right either, so the text goes again without tags.
  */
 export const strayBrackets = (source: string, translation: string) => brackets(translation) > brackets(source);
+
+/**
+ * The words of each tag in a text, outer tags first, for tags with words:
+ * what placeTags needs translated on its own when a reply lost the tags.
+ */
+export function tagWords(source: string): string[] {
+  const tree = parseTags(source);
+  if ("problem" in tree) return [];
+  return allTags(tree)
+    .map((node) => plainOf(node).trim())
+    .filter(Boolean);
+}
+
+/** Where `needle` occurs in `text` as whole words, ignoring case, if it occurs exactly once. */
+function uniquePlace(text: string, needle: string): number | undefined {
+  const lower = text.toLocaleLowerCase();
+  const want = needle.toLocaleLowerCase();
+  // Lower-casing can change a string's length (İ), and then the places found would be off.
+  if (!want || lower.length !== text.length || want.length !== needle.length) return undefined;
+  const places: number[] = [];
+  for (let at = lower.indexOf(want); at >= 0; at = lower.indexOf(want, at + 1)) {
+    if (sameWord(text[at - 1], needle[0]) || sameWord(needle.at(-1), text[at + needle.length])) continue;
+    places.push(at);
+  }
+  return places.length === 1 ? places[0] : undefined;
+}
+
+/** A tag with everything inside it left empty. */
+const emptied = (node: TagNode): string =>
+  `${tag(node.kind, node.id)}${subtags(node).map(emptied).join("")}${tag(node.kind, node.id, true)}`;
+
+/**
+ * Puts a text's tags back into a translation that lost them all, as
+ * Wikipedia's Content Translation does: each tag's words, translated on
+ * their own (`alone`, by those words), are looked for in the translation,
+ * and the tag goes around them where they occur exactly once as whole
+ * words, in the tags' own order (the page's elements never move). Words
+ * that stay the same in every language, such as names, are looked for as
+ * they are too. A tag whose words can't be found that way is left empty,
+ * with its words in the text around it, as when tags are stripped. The
+ * translation's text never changes. Undefined when no tag could be placed.
+ */
+export function placeTags(source: string, translation: string, alone: ReadonlyMap<string, string>): string | undefined {
+  const tree = parseTags(source);
+  if ("problem" in tree || hasTags(translation)) return undefined;
+  let placed = 0;
+  const place = (nodes: readonly TagNode[], text: string): string => {
+    let out = "";
+    let cursor = 0;
+    for (const node of nodes) {
+      const words = plainOf(node).trim();
+      // A model adds a full stop to a lone phrase now and then.
+      const candidates = [
+        alone
+          .get(words)
+          ?.trim()
+          .replace(/[.。!?]$/u, ""),
+        words,
+      ];
+      let found: [number, number] | undefined;
+      for (const candidate of candidates) {
+        if (!candidate) continue;
+        const at = uniquePlace(text, candidate);
+        if (at !== undefined && at >= cursor) {
+          found = [at, at + candidate.length];
+          break;
+        }
+      }
+      if (!found) {
+        out += emptied(node);
+        continue;
+      }
+      placed++;
+      const [start, end] = found;
+      out += `${text.slice(cursor, start)}${tag(node.kind, node.id)}${place(subtags(node), text.slice(start, end))}${tag(node.kind, node.id, true)}`;
+      cursor = end;
+    }
+    return out + text.slice(cursor);
+  };
+  const result = place(subtags(tree), translation);
+  return placed > 0 && checkTags(source, result, { allowEmpty: true }).ok ? result : undefined;
+}

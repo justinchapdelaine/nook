@@ -223,7 +223,7 @@ test("a batch reply that doesn't check out is translated text by text", async ({
   expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
 });
 
-test("a translation that loses its tags goes in as plain text, outside the formatting", async ({
+test("a translation that loses its tags goes in as plain text, then gets its links back where their words are found", async ({
   page,
   extensionId,
   serviceWorker,
@@ -234,13 +234,41 @@ test("a translation that loses its tags goes in as plain text, outside the forma
   const original = await page.evaluate(() => document.body.innerHTML);
   await pickTranslatePage(serviceWorker, page.url());
   await expect.poll(() => finished(page)).toBe("Translated from French.");
+  const formatted = () =>
+    page.locator("#formatted").evaluate((p) => ({
+      text: p.textContent,
+      bold: p.querySelector("b")?.textContent,
+      link: p.querySelector("a")?.textContent,
+    }));
+  // The link's and the bold text's words, translated on their own, are found in the translation, and wrapped again.
+  await expect.poll(formatted).toEqual({
+    text: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPTAGS",
+    bold: "TRÈS",
+    link: "LE VÉTÉRINAIRE",
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
+});
+
+test("links whose words can't be found once stay out, and the translation goes in as plain text", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  // The words of the link and the bold text now occur twice, so neither can be placed.
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" droptags très le vétérinaire"));
+  const original = await page.evaluate(() => document.body.innerHTML);
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
   const formatted = await page.locator("#formatted").evaluate((p) => ({
     first: p.firstChild?.nodeType === Node.TEXT_NODE ? p.firstChild.textContent : null,
     bold: p.querySelector("b")?.textContent,
     link: p.querySelector("a")?.textContent,
   }));
   expect(formatted).toEqual({
-    first: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPTAGS",
+    first: "LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPTAGS TRÈS LE VÉTÉRINAIRE",
     bold: "",
     link: "",
   });
@@ -271,7 +299,8 @@ test("a translation that loses a tag with its words is translated again without 
   await expect.poll(() => finished(page)).toBe("Translated from French.");
   // The reply with tags lost "le vétérinaire"; the second one, without tags, keeps every word.
   expect(await text(page, "#formatted")).toBe("LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPWORDS");
-  expect(await page.locator("#formatted a").textContent()).toBe("");
+  // Its link then comes back, found in that translation.
+  await expect.poll(() => page.locator("#formatted a").textContent()).toBe("LE VÉTÉRINAIRE");
 });
 
 test("a batch translation that drifts into another language's script is redone on its own", async ({

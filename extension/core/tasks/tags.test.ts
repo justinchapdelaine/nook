@@ -6,9 +6,11 @@ import {
   keepTags,
   openTags,
   parseTags,
+  placeTags,
   repairTags,
   strayBrackets,
   stripTags,
+  tagWords,
 } from "./tags";
 
 const source = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3> today.";
@@ -108,4 +110,39 @@ test("the small helpers", () => {
   expect(stripTags(source)).toBe("Read the full guide and this today.");
   expect(openTags("a <a1>b <b2>c</b2>")).toBe(1);
   expect(openTags(source)).toBe(0);
+});
+
+test("tagWords lists each tag's words, outer tags first", () => {
+  expect(tagWords(source)).toEqual(["the full guide", "full", "this"]);
+  expect(tagWords("A<b1> </b1>")).toEqual([]);
+});
+
+test("placeTags puts tags back around their words translated alone, where they occur once", () => {
+  const two = "Read <a1>the guide</a1> on <b2>Mars</b2>.";
+  const alone = new Map([["the guide", "le guide."]]);
+  // The words translated alone, without the full stop a model may add; a name as it is, in another case.
+  expect(placeTags(two, "Lisez le guide sur mars.", alone)).toBe("Lisez <a1>le guide</a1> sur <b2>mars</b2>.");
+  // A tag whose words aren't found, or occur twice, is left empty where the order allows, and the text never changes.
+  expect(placeTags(two, "Lisez le mode d'emploi sur Mars.", alone)).toBe(
+    "<a1></a1>Lisez le mode d'emploi sur <b2>Mars</b2>.",
+  );
+  expect(placeTags(two, "Le guide, le guide, sur Vénus.", alone)).toBeUndefined();
+  // Tags keep their order: a later tag can't be placed before an earlier one.
+  expect(placeTags("<a1>Nook</a1> and <a2>Mars</a2>", "Mars et Nook", new Map())).toBe(
+    "Mars et <a1>Nook</a1><a2></a2>",
+  );
+  // Nested tags are placed inside their parent.
+  expect(
+    placeTags(
+      source,
+      "Lisez tout le guide et ceci aujourd'hui.",
+      new Map([
+        ["the full guide", "tout le guide"],
+        ["full", "tout"],
+        ["this", "ceci"],
+      ]),
+    ),
+  ).toBe("Lisez <a1><b2>tout</b2> le guide</a1> et <b3>ceci</b3> aujourd'hui.");
+  // Only for a translation that lost every tag.
+  expect(placeTags(two, "Lisez <a1>le guide</a1>", alone)).toBeUndefined();
 });

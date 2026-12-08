@@ -339,7 +339,8 @@ export function setTranslation(block: Block, translation: string): void {
   block.added = [];
   const [lead] = edges(block.originals[0] ?? "");
   const [, trail] = edges(block.originals.at(-1) ?? "");
-  const check = block.format ? checkTags(block.format.tagged, translation) : undefined;
+  // A tag left empty is one placeTags couldn't place: its element is emptied, as with plain text.
+  const check = block.format ? checkTags(block.format.tagged, translation, { allowEmpty: true }) : undefined;
   // A page that moved or replaced an element in the block since it was collected gets the translation as plain text.
   block.formatted = check?.ok && block.format !== undefined && inPlace(block.format.root);
   if (block.format && check?.ok && block.formatted) {
