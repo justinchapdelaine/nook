@@ -176,3 +176,23 @@ Run 2026-12-03 on the same machine with bench 0.1.9: 24 FLORES sentences, each w
 - **The fixtures are hard on purpose.** E6 places its spans at random word boundaries, so many cut across a phrase in a way a page rarely does, and word order between languages can't keep them. Real pages should keep more of their formatting than this.
 
 **Decision:** tags, then the repair step, then plain text, as built in phase 5. Japanese and Chinese mostly fall back to plain text with 2B; that is the model's limit, not something to work around per language, and a stronger model in config would lift it. Ideas not yet tried: a worked example in the prompt, and putting back a closing tag the model left out when the words it should end at can be found.
+
+### Tag rule wording (E9, bench 0.1.10)
+
+Run 2026-12-08 on the same machine, after a link was seen coming back half translated ("Africa du Nord") and words vanishing with a dropped tag. E9 now sends each sentence under three wordings of the prompt's tag rule: `previous` (keep every tag exactly as written, around the translation of its words), `shipped` (translate the words inside a tag like every other word; copy the tags exactly) and `example` (shipped plus an example with a name and ordinary words). "Sent again" counts texts Nook translated again without tags because a dropped tag may have taken its words; chrF is of the translations as Nook places them.
+
+| 2B into | Kept: previous / shipped / example | Sent again (shipped) | chrF plain | chrF placed: previous / shipped / example |
+| --- | --- | --- | --- | --- |
+| French | 16 / 17 / 14 | 0 | 65.3 | 64.0 / 61.2 / 63.2 |
+| German | 13 / 13 / 11 | 4 | 50.0 | 50.6 / 49.8 / 50.2 |
+| Spanish | 14 / 16 / 16 | 2 | 49.0 | 48.7 / 48.1 / 48.0 |
+| Japanese | 0 / 7 / 6 | 6 | 30.6 | 29.2 / 28.3 / 29.9 |
+| Chinese | 5 / 7 / 4 | 4 | 29.7 | 26.3 / 27.2 / 29.6 |
+
+- **The shipped wording keeps the most formatting**: 60 of 120 sentences on 2B, against 48 for the previous wording and 51 with the example. Japanese goes from 0 to 7.
+- **Quality is about the same.** chrF moves by about a point either way between wordings, within the noise of 24 sentences; the example is not clearly better and keeps fewer tags.
+- **Words left untranslated inside tags are rare here under every wording** (1 or 2 of about 30 tags), because the fixture spans are ordinary words cut mid-phrase, not names or link phrases. E9 can't show the half-translated links seen on real pages; a page test has to.
+- **Sending again without tags fires on about 1 sentence in 8** on 2B (16 of 120), one short extra request each.
+- 0.8B keeps few tags under any wording (2 to 11 of 24), as before.
+
+**Decision:** the shipped wording stays, and so does sending a text again when a tag may have taken its words.
