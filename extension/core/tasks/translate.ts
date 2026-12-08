@@ -25,11 +25,18 @@ export function maxTokensFor(text: string): number {
 const englishNames = new Intl.DisplayNames(["en"], { type: "language" });
 const languageName = (code: string) => englishNames.of(code) ?? code;
 
-/** What the prompt says about tags (see tags.ts), only when there are any. */
-const tagRule = (texts: readonly string[]) =>
-  texts.some(hasTags)
-    ? " Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Keep every tag exactly as written, around the translation of the words it surrounds, and don't add, remove or renumber tags."
-    : "";
+/**
+ * What the prompt says about tags (see tags.ts). Small models took "keep
+ * every tag exactly as written" to cover the words inside a tag too, and
+ * left linked words untranslated ("Africa du Nord"), so the rule says the
+ * words are translated like any other. Nook Bench E9 compares it with
+ * other wordings.
+ */
+export const TAG_RULE =
+  "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+
+/** The tag rule, only when there are tags. */
+const tagRule = (texts: readonly string[]) => (texts.some(hasTags) ? ` ${TAG_RULE}` : "");
 
 export function translatePrompt(text: string, from: string | undefined, to: string): ChatMessage[] {
   const source = from ? ` from ${languageName(from)}` : "";

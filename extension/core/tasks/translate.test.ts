@@ -142,7 +142,7 @@ test("the prompts explain tags only when a text has some", () => {
   expect(batchPrompt(["Un <a1>lien</a1>", "Deux"], "fr", "en")[0]?.content).toContain(
     "Translate the words inside a tag",
   );
-  expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[0]?.content).toContain("Keep every tag exactly");
+  expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[0]?.content).toContain("Translate the words inside a tag");
   expect(translatePrompt("Un mot", "fr", "en")[0]?.content).not.toContain("tags");
 });
 
