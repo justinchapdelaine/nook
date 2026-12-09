@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Nook</title>
+  <!-- Nook's icon: an arched alcove, a small corner of its own. scripts/make-icons.ts renders the PNGs from it. -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#2f3a8f"/>
+  <path d="M34 104V60a30 30 0 0 1 60 0v44z" fill="#f6efe2"/>
+  <path d="M50 104V66a14 14 0 0 1 28 0v38z" fill="#e0a43a"/>
+</svg>
