@@ -242,13 +242,16 @@ export function tagWords(source: string): string[] {
     .filter(Boolean);
 }
 
+/** Lower case, letter by letter where that keeps the length, so places found in it are places in the original. */
+const lower = (text: string) =>
+  text.replace(/./gsu, (c) => {
+    const l = c.toLocaleLowerCase();
+    return l.length === c.length ? l : c;
+  });
+
 /** Where `needle` occurs in `text` as whole words, ignoring case, if it occurs exactly once. */
 function uniquePlace(text: string, needle: string): number | undefined {
-  const lower = text.toLocaleLowerCase();
-  const want = needle.toLocaleLowerCase();
-  // Lower-casing can change a string's length (İ), and then the places found would be off.
-  if (!want || lower.length !== text.length || want.length !== needle.length) return undefined;
-  return onlyPlace(lower, want);
+  return needle ? onlyPlace(lower(text), lower(needle)) : undefined;
 }
 
 /** Punctuation that ends a sentence, as a model may add it to a phrase translated on its own. */

@@ -250,6 +250,32 @@ test("a translation that loses its tags goes in as plain text, then gets its lin
   expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
 });
 
+test("a block with more links than one request carries gets them all back", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => {
+    const p = document.querySelector("#formatted");
+    if (!p) return;
+    p.innerHTML = "";
+    for (const word of ["un", "deux", "trois", "quatre", "cinq", "six"]) {
+      const a = document.createElement("a");
+      a.href = `/${word}`;
+      a.textContent = word;
+      p.append(a, " et ");
+    }
+    p.append("droptags");
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect
+    .poll(() => page.locator("#formatted a").evaluateAll((links) => links.map((a) => a.textContent)))
+    .toEqual(["UN", "DEUX", "TROIS", "QUATRE", "CINQ", "SIX"]);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+});
+
 test("links whose words can't be found once stay out, and the translation goes in as plain text", async ({
   page,
   extensionId,

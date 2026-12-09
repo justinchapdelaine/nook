@@ -145,6 +145,8 @@ test("placeTags puts tags back around their words translated alone, where they o
   ).toBe("Lisez <a1><b2>tout</b2> le guide</a1> et <b3>ceci</b3> aujourd'hui.");
   // Only for a translation that lost every tag.
   expect(placeTags(two, "Lisez <a1>le guide</a1>", alone)).toBeUndefined();
+  // A letter whose lower case is longer (Turkish İ) elsewhere in the translation doesn't stop the others matching.
+  expect(placeTags(two, "İstanbul'da le guide, Mars.", alone)).toBe("İstanbul'da <a1>le guide</a1>, <b2>Mars</b2>.");
 });
 
 test("placeTags leaves out a full stop the model added, and keeps punctuation the words had", () => {
