@@ -88,6 +88,9 @@ class PageSession {
   private requests = new Set<{ cancel(): void }>();
   /** Pieces whose links can still be put back, once no page text waits (see sendLinks). */
   private linkWork: LinkWork[] = [];
+  /** Pieces sent to have their links put back, and how many of those are answered, for the indicator. */
+  private linksSent = 0;
+  private linksDone = 0;
   /** The page's changes made while the first blocks are collected, held until those blocks are known; undefined after. */
   private held: MutationRecord[] | undefined = [];
   private observer = new MutationObserver((records) => {
@@ -399,6 +402,7 @@ class PageSession {
     }
     this.linkWork.splice(0, work.length);
     if (work.length === 0) return false;
+    this.linksSent += work.length;
     const place = () => {
       const alone = new Map(
         work
@@ -431,6 +435,7 @@ class PageSession {
         this.requests.delete(request);
         // Links are a nicety: the text is already in, so a failure here only leaves them out.
         if (!this.stopped) console.warn("Nook: couldn't put links back", error);
+        this.linksDone += work.length;
         void this.pump();
       },
     );
@@ -447,6 +452,7 @@ class PageSession {
 
   /** Places the tags of each piece in `work` with `alone` (see placeTags), and writes each block again once when any came back. */
   private placeLinks(work: readonly LinkWork[], alone: ReadonlyMap<string, string>): void {
+    this.linksDone += work.length;
     // The page's queued changes come first: one may have let go of a block here.
     this.flush();
     const changed = new Set<Entry>();
@@ -529,6 +535,14 @@ class PageSession {
       // setStatus leaves an unchanged status alone, so the live region isn't announced again.
       this.indicator?.setStatus(`Translating${fromLabel}…`);
       this.indicator?.setAction({ label: "Cancel", run: () => this.end(`Stopped.${this.failedNote()}`) });
+      return;
+    }
+    // Links put back after the text is in (see sendLinks) show as work still going, as the panel's × stops them.
+    const linksLeft = this.linkWork.length + this.linksSent - this.linksDone;
+    if (linksLeft > 0) {
+      this.indicator?.setProgress(this.linksDone, this.linksDone + linksLeft);
+      this.indicator?.setStatus(`Translated${fromLabel}. Putting links back…`);
+      this.indicator?.setAction({ label: "Show original", run: () => this.showOriginal() });
       return;
     }
     this.showDone(`Translated${fromLabel}.${this.failedNote()}`);
