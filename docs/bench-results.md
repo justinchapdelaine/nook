@@ -196,3 +196,18 @@ Run 2026-12-08 on the same machine, after a link was seen coming back half trans
 - 0.8B keeps few tags under any wording (2 to 11 of 24), as before.
 
 **Decision:** the shipped wording stays, and so does sending a text again when a tag may have taken its words.
+
+### Putting lost links back (E9, bench 0.1.11)
+
+Run 2026-12-09 on the same machine. Kept counts and chrF came out the same as above, since replies are at temperature 0. For each sentence whose reply lost its tags, E9 now translates each tag's words on their own and puts the tag back where that translation occurs once in the sentence, as Nook does on a page.
+
+| Shipped wording | Sentences that lost tags | Sentences with a tag put back | Tags put back | Extra time per such sentence |
+| --- | --- | --- | --- | --- |
+| 2B | 55 | 16 | 19 of 110 | about 0.25 s |
+| 0.8B | 87 | 32 | 37 of 174 | about 0.3 s |
+
+- **Few fixture tags come back** (17% on 2B), and fewest in German and Spanish (1 each). The fixture's tags are cut mid-phrase ("succeeding Henry", "movie, featuring"), and such a fragment translated alone rarely matches the words the full sentence uses. Real links are mostly names and noun phrases, which match far more often.
+- **On a real page it does much better.** On the French Wikipedia front page most links came back: names, places and phrases such as "Orsay Museum". Links still lost were dates written another way alone ("November 21" against "21 November"), words that occur twice in a sentence, and phrases the sentence translated differently.
+- A tag that can't be placed never changes the text, so quality (chrF) is the same.
+
+**Decision:** putting links back ships. Its cost is one short request per text that lost its tags, after the page text is in.
