@@ -120,7 +120,7 @@ async function translateAll(
 /** Each tag's text, by its number. */
 const tagTexts = (tree: TagTree) => new Map(allTags(tree).map((n) => [n.id, plainOf(n)]));
 
-const words = (text: string) => text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
+const normal = (text: string) => text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
 
 /** Whether `part` occurs in `text` as whole words, not inside a longer word ("art" in "partie"). */
 const inWords = (text: string, part: string) =>
@@ -142,8 +142,8 @@ function untranslatedTags(source: string, reply: string, reference: string) {
   for (const [id, text] of before) {
     if (!/\p{L}/u.test(text)) continue;
     checked++;
-    const same = words(after.get(id) ?? "") === words(text);
-    if (same && !inWords(words(reference), words(text))) untranslated.push(text.trim());
+    const same = normal(after.get(id) ?? "") === normal(text);
+    if (same && !inWords(normal(reference), normal(text))) untranslated.push(text.trim());
   }
   return { checked, untranslated };
 }
