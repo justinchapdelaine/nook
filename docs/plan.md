@@ -7,7 +7,7 @@
 - Qwen3.5-2B runs through WebLLM in Helium at about 93 tokens per second, or 4.3 s per screen of article text. It is the default model.
 - The engine lives in a dedicated worker inside an offscreen document. It survives idle time and service worker restarts, and reloads from cache in about 1 s.
 - Every Helium API Nook needs works, except `chrome.tabs.detectLanguage`, which never answers. Nook detects page language itself.
-- Open: quality in the weaker languages. Inline formatting was decided in phase 5 after E9. 0.8B ships as the light option (decided in phase 2). See [Open decisions](#open-decisions).
+- Every open decision is settled: inline formatting in phase 5 after E9, 0.8B as the light option in phase 2, and the weaker languages in phase 6. See [Open decisions](#open-decisions).
 
 ## Repo organization
 
@@ -109,6 +109,7 @@ Each phase ends with a PR and is done when the listed things are true. The order
 - Smooth model download, settings and errors (no WebGPU, too little GPU memory).
 - `CHROMEWEBSTORE.md` completed with the privacy statement and listing text, and a pass of the store review checklist.
 - Per-site auto-translate (with optional host permissions per site) and near-duplicates fit here or later.
+- **Built in phase 6.** Load failures are named (out of GPU memory, disk full, network) and explained with what to do next, the lighter model being suggested from config when the GPU runs out of memory; the settings page checks disk space before a download and offers it again after a failure; a new install opens the settings page at the model step; Nook has its own icon; `CHROMEWEBSTORE.md` has the listing text, disclosure answers and a pass of the review checklist, and [PRIVACY.md](../PRIVACY.md) is the policy. Still needed before submitting: screenshots taken on a machine with a GPU, and a contact email on the developer account. Per-site auto-translate and near-duplicates are left for later. Tab access stays optional, asked on first use: it keeps the browsing history warning off the install prompt.
 
 ## Permissions
 
@@ -139,7 +140,7 @@ How inline formatting and links survive full-page translation. E6: XML-style tag
 
 English into Japanese and Chinese scores about 31 chrF, partly because chrF counts characters; Swahili is not usable from either model. Model choice is config, so fixing this means testing a model, not changing code. Candidates: Qwen3.5-4B (about 3.9 GB of GPU memory, in the catalogue), Gemma 4 E2B, and TranslateGemma 4B as a custom build.
 
-**Needed by:** before the store listing names supported languages (phase 6). Until then, 2B is the only model and weak languages are noted on the options page.
+**Decided in phase 6:** ship 2B and say so: the settings page and the store listing name Japanese, Chinese and Tagalog as noticeably weaker. Owner decision. A better model for them stays a config change, tested in the bench first, whenever one is worth it; Qwen3.5-4B would need about 3.9 GB of GPU memory, which rules out many machines.
 
 ### Whether to offer 0.8B
 
