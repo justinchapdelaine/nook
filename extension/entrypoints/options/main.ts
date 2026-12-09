@@ -185,14 +185,26 @@ async function downloadModel(family: ModelFamily): Promise<void> {
   );
 }
 
+/**
+ * The pressed button is hidden while its work runs, which drops keyboard
+ * focus to the page; once done, give it to the button now shown.
+ */
+function refocus(): void {
+  if (document.activeElement !== document.body) return;
+  const shown = [downloadButton, deleteButton].find((button) => !button.hidden);
+  shown?.focus();
+}
+
 downloadButton.addEventListener("click", async () => {
   await downloadModel(await chosenFamily());
+  refocus();
 });
 
 deleteButton.addEventListener("click", async () => {
   const family = await chosenFamily();
   modelStatus.textContent = "Deleting…";
   await run("Deleting", () => client.request({ type: "delete", family: family.id }).result, family);
+  refocus();
 });
 
 // Tab access

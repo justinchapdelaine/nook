@@ -27,6 +27,8 @@ test("the settings page downloads and deletes the model, and says the download i
   await expect(page.getByText(/Qwen3\.5 0\.8B.*translates noticeably worse/)).toBeVisible();
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  // The pressed button hid while it worked, so keyboard focus moves to the one shown now.
+  await expect(page.getByRole("button", { name: "Delete Qwen3.5 2B" })).toBeFocused();
   await page.reload();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   await page.getByRole("button", { name: "Delete Qwen3.5 2B" }).click();
