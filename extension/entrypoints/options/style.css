@@ -14,7 +14,8 @@ body {
 }
 
 main {
-  max-inline-size: 44rem;
+  container-type: inline-size;
+  max-inline-size: 50rem;
   margin: 0 auto;
   padding: var(--nook-space-5) var(--nook-space-4) calc(var(--nook-space-5) * 2);
 }
@@ -29,8 +30,8 @@ h3 {
 }
 
 h2 {
-  margin-block: 0 var(--nook-space-3);
-  font-size: 1.45rem;
+  margin: 0;
+  font-size: 1.35rem;
 }
 
 h3 {
@@ -53,12 +54,12 @@ p {
   grid-template-columns: auto 1fr;
   align-items: center;
   gap: var(--nook-space-1) var(--nook-space-4);
-  margin-block-end: var(--nook-space-5);
+  margin-block-end: var(--nook-space-4);
 
   img {
     grid-row: span 2;
-    inline-size: 4rem;
-    block-size: 4rem;
+    inline-size: 3.25rem;
+    block-size: 3.25rem;
   }
 
   h1 {
@@ -84,20 +85,34 @@ p {
   vertical-align: 0.1em;
 }
 
+/*
+ * Laid out like a page of a book rather than a stack of cards: one sheet,
+ * each section under a thin rule, its heading in a narrow column on the
+ * left and its settings on the right. Narrow windows stack the two.
+ */
 section {
-  padding: var(--nook-space-4) var(--nook-space-4) var(--nook-space-5);
-  background: var(--nook-surface);
-  border: 1px solid var(--nook-border);
-  border-radius: var(--nook-radius-lg);
-  box-shadow: var(--nook-shadow);
+  display: grid;
+  gap: var(--nook-space-2) var(--nook-space-5);
+  padding-block: var(--nook-space-5);
+  border-block-start: 1px solid var(--nook-border);
+
+  @container (inline-size >= 36rem) {
+    grid-template-columns: 10rem minmax(0, 1fr);
+
+    h2 {
+      position: sticky;
+      inset-block-start: var(--nook-space-4);
+      align-self: start;
+    }
+  }
 }
 
-section + section {
-  margin-block-start: var(--nook-space-4);
-}
-
-section > p:first-of-type {
+.body > :first-child {
   margin-block-start: 0;
+}
+
+.body p {
+  max-inline-size: 62ch;
 }
 
 strong {
@@ -124,7 +139,7 @@ textarea {
   font-weight: normal;
   color: inherit;
   padding: var(--nook-space-2) var(--nook-space-3);
-  background: var(--nook-bg);
+  background: var(--nook-surface);
   border: 1px solid var(--nook-border-strong);
   border-radius: var(--nook-radius-sm);
 }
@@ -147,7 +162,7 @@ button {
   padding: var(--nook-space-2) var(--nook-space-4);
   background: transparent;
   border: 1px solid var(--nook-border-strong);
-  border-radius: 999px;
+  border-radius: var(--nook-radius-sm);
   cursor: pointer;
   transition: background-color var(--nook-duration) var(--nook-ease);
   /* At least the 24 by 24 pixel target WCAG asks for, however the text wraps. */
@@ -179,7 +194,7 @@ button.danger {
   color: var(--nook-text-muted);
 }
 
-/* The model choices: each one a card, the chosen one in indigo. */
+/* The model choices: plain rows, a radio and a line each. */
 fieldset {
   display: grid;
   gap: var(--nook-space-2);
@@ -203,23 +218,8 @@ legend {
   display: flex;
   gap: var(--nook-space-3);
   align-items: baseline;
-  padding: var(--nook-space-3) var(--nook-space-4);
-  background: var(--nook-bg);
-  border: 1px solid var(--nook-border);
-  border-radius: var(--nook-radius);
+  max-inline-size: 62ch;
   cursor: pointer;
-  transition:
-    border-color var(--nook-duration) var(--nook-ease),
-    background-color var(--nook-duration) var(--nook-ease);
-}
-
-.choice:hover {
-  border-color: var(--nook-border-strong);
-}
-
-.choice:has(:checked) {
-  background: var(--nook-accent-soft);
-  border-color: var(--nook-accent);
 }
 
 /* Shown once a model is downloaded. */
