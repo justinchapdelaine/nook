@@ -2,7 +2,7 @@
 // scheduler. It runs in the offscreen document's worker; the document
 // relays each client port's messages here, tagged with the port's id.
 import type { ModelBuild } from "../models";
-import { FAMILIES, findFamily, pickBuild } from "../models";
+import { FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
 import { CancelledError, Scheduler, type Ticket } from "../scheduler";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
@@ -59,10 +59,7 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
     // the host can't tell those parts from other data, and a check that lets through
     // a download that can't fit is worse than one that asks for room it may not need.
     if (free < build.downloadMB)
-      throw new HostError(
-        "no-space",
-        `the model needs ${(build.downloadMB / 1000).toFixed(1)} GB and ${(free / 1000).toFixed(1)} GB is free`,
-      );
+      throw new HostError("no-space", `the model needs ${gigabytes(build.downloadMB)} and ${gigabytes(free)} is free`);
   }
 
   /**
@@ -78,7 +75,7 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
         priority: "user",
         run: async () => {
           const build = await buildFor(family);
-          await checkSpace(build);
+          if (loaded?.id !== build.id) await checkSpace(build);
           await load(build, (text, fraction) => {
             for (const follow of followers) follow(text, fraction);
           });

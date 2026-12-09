@@ -3,7 +3,7 @@
 import { loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { FAMILIES, findFamily } from "../../core/models";
+import { FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -14,7 +14,7 @@ const $ = <T extends Element>(selector: string) => document.querySelector(select
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
 
 const client = new HostClient();
-const sizeOf = (family: ModelFamily) => `${(family.downloadMB / 1000).toFixed(1)} GB`;
+const sizeOf = (family: ModelFamily) => gigabytes(family.downloadMB);
 
 // Translation
 
@@ -140,8 +140,8 @@ function explain(what: string, error: unknown, family: ModelFamily): string {
   );
 }
 
-/** The model chosen in settings. */
-const chosenFamily = async () => findFamily((await getSettings()).model) ?? (FAMILIES[0] as ModelFamily);
+/** The model chosen in settings, which getSettings keeps to a model in the list. */
+const chosenFamily = async () => findFamily((await getSettings()).model) as ModelFamily;
 
 async function run(what: string, work: () => Promise<unknown>, family: ModelFamily): Promise<void> {
   busy = true;

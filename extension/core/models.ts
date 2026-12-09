@@ -61,5 +61,8 @@ export function pickBuild(family: ModelFamily, hasF16: boolean): ModelBuild {
   return build;
 }
 
+/** A size in MB as the user reads it: 1083 gives "1.1 GB". */
+export const gigabytes = (mb: number) => `${(mb / 1000).toFixed(1)} GB`;
+
 /** Where a packaged model library is served from, inside the extension. */
 export const libUrl = (origin: string, lib: string) => `${origin}/model-libs/${lib}`;
