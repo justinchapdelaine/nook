@@ -149,7 +149,11 @@ export default defineBackground({
     openHostWith(ensureOffscreen);
     clearBadge().catch((error: unknown) => console.error("Nook: badge reset failed", error));
 
-    chrome.runtime.onInstalled.addListener(async () => {
+    chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+      // A new user lands on the model step once, where the download is explained and agreed to.
+      // Nothing else opens a page unasked.
+      if (reason === chrome.runtime.OnInstalledReason.INSTALL)
+        openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
       await chrome.contextMenus.removeAll();
       for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["action", "tab"] });
       chrome.contextMenus.create({ id: SETTINGS_MENU, title: "Settings", contexts: ["action"] });

@@ -8,6 +8,8 @@
 //   "markdown"  wraps the reply in Markdown emphasis, as small models do
 //   "merge"     puts the reply's paragraphs on one line, as small models do
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
+// A test can make the next load fail, as a real one can, by putting an error's
+// name and message, as "name|message", in the fake cache under FAIL_NEXT_LOAD.
 //
 // Tags marking inline formatting (<a1>…</a1>) stay as they are, as a good
 // reply keeps them, unless the text contains "droptags", whose reply leaves them out,
@@ -27,10 +29,12 @@
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
 import type { Engine } from "../../extension/core/runtime/engine";
+import { explainLoadError } from "../../extension/core/runtime/load-errors";
 import { TAG } from "../../extension/core/tasks/tags";
 
-const CACHE = "nook-fake-models";
+export const CACHE = "nook-fake-models";
 const cacheKey = (id: string) => `https://fake.invalid/${id}`;
+export const FAIL_NEXT_LOAD = cacheKey("fail-next-load");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Upper-cases the text around any tags, and drops the tags, or the last tag with its words, when asked to. */
@@ -46,6 +50,12 @@ export function createEngine(): Engine {
     isCached: async (build) => (await (await caches.open(CACHE)).match(cacheKey(build.id))) !== undefined,
     async load(build, onProgress) {
       const cache = await caches.open(CACHE);
+      const failure = await cache.match(FAIL_NEXT_LOAD);
+      if (failure) {
+        await cache.delete(FAIL_NEXT_LOAD);
+        const [name, message] = (await failure.text()).split("|");
+        throw explainLoadError(Object.assign(new Error(message), { name }));
+      }
       if (!(await cache.match(cacheKey(build.id)))) {
         const step = build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100;
         for (const fraction of [0, 0.5, 1]) {

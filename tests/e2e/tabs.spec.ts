@@ -14,12 +14,19 @@ test("the settings page lists the shortcuts and shows tab access", async ({ cont
   await expect(page.locator("#access")).toContainText("can read your tabs");
   await expect(page.locator("#shortcuts dd")).toHaveText([
     "Translate the selected text",
+    "Translate the page, or show the original",
     "Group tabs by topic or site",
     "Close duplicate tabs",
     "Undo the last tab change",
   ]);
-  // Every suggested key was accepted; the browser leaves a key it refuses unset.
-  await expect(page.locator("#shortcuts dt")).toHaveText(["Alt+Shift+L", "Alt+Shift+G", "Alt+Shift+D", "Alt+Shift+U"]);
+  // Every suggested key was accepted; the browser leaves a key it refuses unset. Translate page has none to suggest.
+  await expect(page.locator("#shortcuts dt")).toHaveText([
+    "Alt+Shift+L",
+    "Not set",
+    "Alt+Shift+G",
+    "Alt+Shift+D",
+    "Alt+Shift+U",
+  ]);
 });
 
 test("close duplicates keeps one tab per page, and undo brings the others back", async ({ context }) => {

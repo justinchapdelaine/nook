@@ -52,7 +52,7 @@ const PAGES: Record<string, string> = {
  * any site (`https` is not served, so use `http://` URLs). With network on,
  * only example.com and names ending in .test do.
  */
-function extensionTest(outputDir: string, { network = false } = {}) {
+function extensionTest(outputDir: string, { network = false, opensSetup = false } = {}) {
   const extension = join(ROOT, outputDir);
   return base.extend<Fixtures, WorkerFixtures>({
     sitePort: [
@@ -86,6 +86,14 @@ function extensionTest(outputDir: string, { network = false } = {}) {
             ? { server: process.env.HTTPS_PROXY, bypass: "example.com, *.test" }
             : undefined,
       });
+      if (opensSetup) {
+        // Installing Nook opens its settings at the model step. Every test waits for that page,
+        // which checks it opens, and closes it, so a test's window holds only the tabs it opens.
+        const setup =
+          context.pages().find((p) => p.url().endsWith("/options.html#model")) ??
+          (await context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model")));
+        await setup.close();
+      }
       await use(context);
       await context.close();
     },
@@ -103,12 +111,12 @@ function extensionTest(outputDir: string, { network = false } = {}) {
 export const benchTest = extensionTest("bench/.output/chrome-mv3");
 
 /** Nook, built for tests (npm run build:e2e): the same as the store build, but with tab access granted at install. */
-export const nookTest = extensionTest("extension/.output/chrome-mv3-e2e");
+export const nookTest = extensionTest("extension/.output/chrome-mv3-e2e", { opensSetup: true });
 
 /**
  * Nook with the real WebLLM engine (npm run build:smoke), for the real-model
  * smoke test. It can reach the internet, to download model weights.
  */
-export const smokeTest = extensionTest("extension/.output/chrome-mv3-smoke", { network: true });
+export const smokeTest = extensionTest("extension/.output/chrome-mv3-smoke", { network: true, opensSetup: true });
 
 export const expect = base.expect;

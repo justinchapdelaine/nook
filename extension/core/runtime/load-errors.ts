@@ -1,0 +1,20 @@
+// Turns a failed model load into a HostError a client can explain, by the
+// error's name and message alone, so it needs no import from the runtime.
+import { HostError } from "./engine";
+
+/** The HostError for a known load failure, or `error` itself when it isn't one. */
+export function explainLoadError(error: unknown): unknown {
+  if (!(error instanceof Error) || error instanceof HostError) return error;
+  // WebLLM reports a GPU device lost during a load this way, and the usual cause is running out of memory.
+  if (error.name === "DeviceLostError") return new HostError("gpu-memory", error.message);
+  // Cache Storage and IndexedDB both reject a write past the quota with this DOMException.
+  if (error.name === "QuotaExceededError") return new HostError("no-space", error.message);
+  // fetch() and Cache.add() reject with a TypeError when the network fails, and WebLLM's own
+  // fetches throw this message for an error status.
+  if (
+    (error.name === "TypeError" && /fetch|network|request failed/i.test(error.message)) ||
+    /network response was not ok/i.test(error.message)
+  )
+    return new HostError("network", error.message);
+  return error;
+}

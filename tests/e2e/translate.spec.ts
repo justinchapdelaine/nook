@@ -1,7 +1,16 @@
 // Translate selection and the model setup, against the scripted fake engine
 // (tests/e2e/fake-engine.ts), which "translates" by upper-casing the text.
+
 import { expect, nookTest as test } from "./fixtures";
-import { bubble, download, openSettings, pickTranslateSelection, settings, translateOn } from "./translate-helpers";
+import {
+  bubble,
+  download,
+  failNextLoad,
+  openSettings,
+  pickTranslateSelection,
+  settings,
+  translateOn,
+} from "./translate-helpers";
 
 test.beforeEach(async ({ serviceWorker }) => {
   await settings(serviceWorker, { targetLanguage: "en" });
@@ -178,4 +187,24 @@ test("Markdown emphasis the source didn't have is left out", async ({ page, exte
   await translateOn(page, serviceWorker, "/french", "Le chat dort sur le canapé depuis ce matin, en markdown.");
   await expect.poll(async () => (await bubble(page))?.status).toMatch(/^Translated/);
   expect((await bubble(page))?.text).toBe("LE CHAT DORT SUR LE CANAPÉ DEPUIS CE MATIN, EN MARKDOWN.");
+});
+
+test("a download that runs out of GPU memory says so and suggests the lighter model", async ({ page, extensionId }) => {
+  await openSettings(page, extensionId);
+  // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory.
+  await failNextLoad(page, "DeviceLostError|The WebGPU device was lost");
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await expect(page.locator("#model-status")).toHaveText(
+    "The download failed: the graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again, or pick Qwen3.5 0.8B above.",
+  );
+  // The next try works.
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+});
+
+test("a download that loses the network says so", async ({ page, extensionId }) => {
+  await openSettings(page, extensionId);
+  await failNextLoad(page, "TypeError|Failed to fetch");
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await expect(page.locator("#model-status")).toContainText("The download failed: the network connection failed.");
 });

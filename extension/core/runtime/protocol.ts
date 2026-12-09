@@ -64,6 +64,12 @@ export type HostErrorCode =
   | "not-downloaded"
   /** This browser or GPU has no WebGPU. */
   | "no-webgpu"
+  /** The GPU ran out of memory loading the model. */
+  | "gpu-memory"
+  /** The disk has too little free space for the model's files. */
+  | "no-space"
+  /** The model's files couldn't be downloaded, because the network failed. */
+  | "network"
   /** The client cancelled the request. */
   | "cancelled";
 
