@@ -109,7 +109,7 @@ async function refreshModel(failure?: string): Promise<void> {
     $<HTMLFieldSetElement>("#models").hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
       ? "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer. Group tabs still groups by site, and the other tab tools work as usual."
-      : `Nook couldn't check the model. ${explain(error, family)}`;
+      : explain("Checking the model", error, family);
     return;
   }
   for (const status of statuses) {
@@ -131,10 +131,13 @@ async function refreshModel(failure?: string): Promise<void> {
   deleteButton.textContent = `Delete ${family.label}`;
 }
 
-/** What went wrong, in words, with what the user can do about it when there is something. */
-function explain(error: unknown, family: ModelFamily): string {
+/** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */
+function explain(what: string, error: unknown, family: ModelFamily): string {
   const message = error instanceof Error ? error.message : String(error);
-  return loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id) ?? message;
+  return (
+    loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id) ??
+    `${what} failed: ${message}`
+  );
 }
 
 /** The model chosen in settings. */
@@ -147,7 +150,7 @@ async function run(what: string, work: () => Promise<unknown>, family: ModelFami
   try {
     await work();
   } catch (error) {
-    failure = `${what} failed. ${explain(error, family)}`;
+    failure = explain(what, error, family);
   } finally {
     busy = false;
     downloadButton.disabled = deleteButton.disabled = false;

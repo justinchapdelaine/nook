@@ -13,7 +13,7 @@ export function explainLoadError(error: unknown): unknown {
   // fetch() and Cache.add() reject with a TypeError when the network fails, and WebLLM's own
   // fetches throw "Network response was not ok" (its wording) for an error status.
   if (
-    (error.name === "TypeError" && /fetch|network|request failed/i.test(error.message)) ||
+    (error.name === "TypeError" && /failed to fetch|request failed|networkerror/i.test(error.message)) ||
     /network response was not ok/i.test(error.message)
   )
     return new HostError("network", error.message);

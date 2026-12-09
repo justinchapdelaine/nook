@@ -89,10 +89,14 @@ function extensionTest(outputDir: string, { network = false, opensSetup = false 
       if (opensSetup) {
         // Installing Nook opens its settings at the model step. Every test waits for that page,
         // which checks it opens, and closes it, so a test's window holds only the tabs it opens.
-        const setup =
-          context.pages().find((p) => p.url().endsWith("/options.html#model")) ??
-          (await context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model")));
-        await setup.close();
+        // A new tab can show about:blank first, so look again until it has its address.
+        await base.expect
+          .poll(() => context.pages().find((p) => p.url().endsWith("/options.html#model")), { timeout: 10_000 })
+          .toBeDefined();
+        await context
+          .pages()
+          .find((p) => p.url().endsWith("/options.html#model"))
+          ?.close();
       }
       await use(context);
       await context.close();

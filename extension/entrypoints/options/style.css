@@ -70,6 +70,11 @@ fieldset {
   border-radius: 6px;
 }
 
+/* The grid above would otherwise show a hidden fieldset. */
+fieldset[hidden] {
+  display: none;
+}
+
 .choice {
   display: flex;
   gap: 0.5rem;

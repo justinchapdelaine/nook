@@ -21,6 +21,8 @@ export async function reportFailure(error: unknown, setStatus: (text: string) =>
     setStatus("Translation needs WebGPU, which this browser or graphics card doesn't offer.");
   } else {
     const message = error instanceof Error ? error.message : String(error);
-    setStatus(loadAdvice(reason, message, (await getSettings()).model) ?? `Translation failed: ${message}`);
+    // Settings are read only to suggest a lighter model, and never stop the message showing.
+    const family = reason === "gpu-memory" ? (await getSettings().catch(() => undefined))?.model : undefined;
+    setStatus(loadAdvice(reason, message, family) ?? `Translation failed: ${message}`);
   }
 }

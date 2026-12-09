@@ -76,7 +76,7 @@ describe("host", () => {
   });
 
   it("won't start a download the disk has no room for", async () => {
-    vi.stubGlobal("navigator", { storage: { estimate: async () => ({ quota: 1_500_000_000, usage: 1_000_000_000 }) } });
+    vi.stubGlobal("navigator", { storage: { estimate: async () => ({ quota: 600_000_000, usage: 100_000_000 }) } });
     const engine = fakeEngine();
     const host = createHost(engine, () => {});
     const { done } = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
