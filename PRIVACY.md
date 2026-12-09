@@ -1,0 +1,34 @@
+# Nook privacy policy
+
+Last updated: 2026-12-09
+
+Nook is a browser extension with tab tools and translation that run on your own device. It does not collect, sell or share any data about you, and it has no accounts, analytics, advertising or error reporting.
+
+## What Nook reads, and when
+
+- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Grouping by topic gives the titles and addresses to the language model running on your device.
+- **The text you select, or the text of the page**, when you pick Translate selection or Translate page, or press its shortcut, on that page. Nook translates it on your device and shows the translation on the page. Nook has no access to pages otherwise.
+
+None of this is sent anywhere.
+
+## What Nook keeps
+
+Everything Nook keeps stays in your browser on this device:
+
+- **Settings:** the language to translate into, the model you chose, the sites where translation is off, and how long the model stays loaded.
+- **The last tab change** (which tabs were grouped or closed, and where they were), so Undo last change can put them back. It is cleared when the browser closes.
+- **The language model's files**, downloaded when you agree on the settings page. You can delete them there.
+
+Translations are kept only while the translated page is open. Removing Nook removes everything it kept.
+
+## Network use
+
+The only network requests Nook makes download the language model's files from Hugging Face (huggingface.co), once, after you press Download on the settings page, which shows the size. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the model's program code, ships inside the extension and is never downloaded.
+
+## Changes
+
+If what Nook reads, keeps or sends ever changes, this page changes first, with a new date at the top, and the change is noted in the extension's release notes.
+
+## Contact
+
+Questions about this policy go to the issue tracker at https://github.com/justinchapdelaine/nook/issues.

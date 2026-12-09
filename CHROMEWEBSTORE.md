@@ -1,20 +1,55 @@
 # Chrome Web Store listing: Nook
 
-Last updated: 2026-11-30
+Last updated: 2026-12-09
 
-What the Chrome Developer Dashboard asks for, kept beside the code so the listing never has to catch up. Every PR that adds or widens a permission adds its justification here. The listing text, privacy policy and graphics are finished in phase 6 of [docs/plan.md](docs/plan.md); until then those sections are drafts or placeholders.
+What the Chrome Developer Dashboard asks for, kept beside the code so the listing never has to catch up. Every PR that adds or widens a permission adds its justification here. The text below is ready to paste; what is still missing before a first submission is under [Before submitting](#before-submitting).
 
-## Store listing (draft)
+## Store listing
 
-**Name:** Nook (must match the manifest)
+**Name:** Nook (matches the manifest)
 
-**Single purpose:** Organize your tabs and translate text with tools that run entirely on your device.
+**Single purpose:** Organize the tabs in a window and translate web pages, with a language model that runs on the user's device.
 
-**Short description (132 characters at most):** to write in phase 6, once translation ships.
+**Short description (132 characters at most, matches the manifest):** Tab tools and translation that run only on your device.
 
 **Category:** Productivity
 
 **Primary language:** English
+
+**Detailed description** (plain text; the store drops Markdown):
+
+```text
+Nook translates web pages and tidies your tabs with a language model that runs on your own computer. The text you translate and your tabs never leave your device.
+
+FEATURES
+• Translate selection: select text on any page and pick Translate selection from the right-click menu, or press Alt+Shift+L. The translation appears just under the text.
+• Translate page: translate a whole page in place, keeping its links and layout. Pick it again to see the original at once.
+• Group tabs: sorts the tabs in a window into named, coloured tab groups by topic. Without the model, it groups them by site.
+• Close duplicates: closes tabs showing the same page, keeping one of each.
+• Undo last change: puts back the tabs the last grouping moved or the last cleanup closed.
+
+HOW TO USE
+1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB, or 0.45 GB for the lighter one). This is a one-time download.
+2. Right-click a page, or Nook's toolbar icon, to translate. Right-click the toolbar icon or a tab for the tab tools.
+3. Change the language to translate into, the shortcuts and the sites where translation is off in Settings.
+
+LANGUAGES
+Translation works best into French, German, Spanish, Vietnamese, Ukrainian and Polish, and is noticeably weaker into Japanese, Chinese and Tagalog. Other languages haven't been measured.
+
+REQUIREMENTS
+Translation and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 2 GB for the lighter model). The tab tools work on any computer.
+
+PRIVACY
+Nook has no accounts, analytics or ads. Downloading the model is the only time it uses the network. Pages, selections, tab titles and addresses are read only when you use a feature, are processed on your device, and are never sent anywhere.
+
+PERMISSIONS
+• "Read your browsing history": asked the first time you use a tab tool, to read the addresses and titles of your open tabs. You can turn it off in Settings.
+• Nook reads a page only when you pick Translate selection or Translate page on it.
+```
+
+**Privacy policy URL:** https://github.com/justinchapdelaine/nook/blob/main/PRIVACY.md (live once this file is on `main`).
+
+**Support URL:** https://github.com/justinchapdelaine/nook/issues
 
 ## Permissions justification
 
@@ -33,17 +68,21 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `offscreen` | permissions | The on-device language model, used for translation and for grouping tabs by topic, runs in a hidden extension page, which keeps it loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
 | `unlimitedStorage` | permissions | The language model is a file of about 1.1 GB (0.45 GB for the lighter model), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
 
-## Privacy and data use (draft)
+## Privacy and data use
 
-**Does the extension collect user data?** No. Tab addresses and titles are read on the device only to run the tab tool the user picked (titles and addresses go to the on-device model when grouping by topic), and are kept, for undo, only until the browser closes. Text the user selects to translate, or the text of a page they translate, is read only after they pick Translate selection or Translate page, is translated on the device by a model running on its graphics card, and is never stored or sent anywhere. There is no analytics or remote code.
+The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practices tab:
 
-**Network use.** The only network request Nook makes is downloading the language model's weights from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. The model's code ships inside the extension package; only its weights are downloaded. No page text, tab title, address or setting is ever sent.
+**Data use disclosure:** Nook collects none of the listed data types. It reads tab addresses and titles (when a tab tool runs) and page text (when the user translates), but only on the device, to provide the feature the user picked; none of it is sent off the device, so under the store's definitions it is not collected. Tick the three certifications: no selling or transferring data to third parties, no use or transfer for purposes unrelated to the single purpose, and no use or transfer to determine creditworthiness or for lending.
 
-The privacy policy URL is to be added in phase 6.
+**Remote code:** No. All JavaScript and WebAssembly, including the model's program code, ships in the package. Only the model's weights, which are data, are downloaded.
+
+**Network use.** The only network requests Nook makes download the language model's weights from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
 
 ## Graphics and assets
 
-Not made yet: store icon (128 by 128), at least one screenshot (1280 by 800), small promo tile (440 by 280). The extension has no icon of its own yet, so the browser shows a default one.
+- **Icon:** done. `extension/assets/icon.svg`, rendered by `scripts/make-icons.ts` to 16, 32, 48 and 128 pixels; the 128 pixel icon has its artwork at 96 pixels with clear space around it, as the store asks.
+- **Screenshots (1280 by 800, at least one):** still to take, on a machine with a graphics card, since they must show real translations: a translated article with the corner indicator, a selection bubble, a window after Group tabs, and the settings page's model step.
+- **Small promo tile (440 by 280):** optional; not made.
 
 ## Version history
 
@@ -53,6 +92,9 @@ Not made yet: store icon (128 by 128), at least one screenshot (1280 by 800), sm
 | 0.2.0 | 2026-11-27 | Translate selection, on the device, with a one-time model download from the settings page. | Draft, not submitted |
 | 0.3.0 | 2026-11-28 | Group tabs sorts tabs by topic and names the groups with the on-device model, and groups by site without it. | Draft, not submitted |
 | 0.4.0 | 2026-11-30 | Translate page translates a whole page in place, on the device, and puts the original back on request. | Draft, not submitted |
+| 0.5.0 | 2026-12-08 | Translate page keeps links and inline formatting working. | Draft, not submitted |
+| 0.5.2 | 2026-12-09 | Words inside lost formatting are no longer dropped, and lost links are put back. | Draft, not submitted |
+| 0.6.0 | 2026-12-09 | Clear messages when the model can't download or load, settings open at the model step on install, and Nook's own icon. | Draft, not submitted |
 
 ## Review notes
 
@@ -60,3 +102,20 @@ Not made yet: store icon (128 by 128), at least one screenshot (1280 by 800), sm
 - The extension page content security policy allows `'wasm-unsafe-eval'` because the on-device model's code is WebAssembly, compiled at run time. Those files ship inside the package (`model-libs/`); none is fetched from the network.
 - To test translation: open Settings, download the model, then select text on any page and pick Translate selection, or right-click a page and pick Translate page (pick it again to see the original).
 - To test grouping by topic: with the model downloaded, open a few tabs on different subjects and pick Group tabs from the toolbar icon's right-click menu.
+- A new install opens Nook's settings at the model step once. Nothing else opens a page unless the user asks.
+
+## Before submitting
+
+The store's review checklist, checked against 0.6.0:
+
+- [x] Manifest V3, version above any published one, name and short description match this file, description under 132 characters.
+- [x] The store zip (`npm run zip`) holds only the built extension: no source maps, tests, sources or this file.
+- [x] Minimal permissions: no host permissions, `activeTab` for pages, and `tabs` optional. Every permission is justified above, and none is unused.
+- [x] No remote code: the model's program code ships in `model-libs/`; only weights are downloaded.
+- [x] Listing copy is specific, makes no claim the extension doesn't meet (weaker languages are named), and uses no other company's marks beyond naming Hugging Face as the download source.
+- [x] The privacy policy matches the disclosure above: nothing collected, one download, nothing sent.
+- [x] Fails gracefully: no WebGPU, too little graphics memory, a full disk, a lost connection and browser pages that can't be scripted all give a plain message, and the tab tools work without the model.
+- [ ] Screenshots, taken on a machine with a graphics card (see Graphics and assets).
+- [ ] Privacy policy URL live: it is once PRIVACY.md is on `main`; open it before submitting.
+- [ ] A monitored contact email on the developer account.
+- [ ] A last manual pass in Helium and Chrome on the release zip.
