@@ -1,7 +1,9 @@
 // Settings page: translation, the model and its download, and tab access.
+
+import { loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { FAMILIES, findFamily, lighterFamily } from "../../core/models";
+import { FAMILIES, findFamily } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -96,7 +98,7 @@ async function showModels(): Promise<void> {
  */
 async function refreshModel(failure?: string): Promise<void> {
   if (busy) return;
-  const family = findFamily((await getSettings()).model) ?? (FAMILIES[0] as ModelFamily);
+  const family = await chosenFamily();
   let statuses: ModelStatus[];
   try {
     statuses = await client.request({ type: "models" }).result;
@@ -107,7 +109,7 @@ async function refreshModel(failure?: string): Promise<void> {
     $<HTMLFieldSetElement>("#models").hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
       ? "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer. Group tabs still groups by site, and the other tab tools work as usual."
-      : `Nook couldn't check the model: ${explain(error)}`;
+      : `Nook couldn't check the model. ${explain(error, family)}`;
     return;
   }
   for (const status of statuses) {
@@ -116,7 +118,7 @@ async function refreshModel(failure?: string): Promise<void> {
   }
   const status = statuses.find((s) => s.family === family.id);
   // A download started before this page opened keeps going; show its progress again.
-  if (status?.downloading) return void downloadModel(family.id);
+  if (status?.downloading) return void downloadModel(family);
   const downloaded = status?.downloaded ?? false;
   modelStatus.textContent =
     failure ??
@@ -129,36 +131,23 @@ async function refreshModel(failure?: string): Promise<void> {
   deleteButton.textContent = `Delete ${family.label}`;
 }
 
-/** What went wrong, in words, with what the user can do about it. */
-function explain(error: unknown, family?: ModelFamily): string {
-  const code = error instanceof HostRequestError ? error.code : undefined;
-  if (code === "gpu-memory") {
-    const lighter = family && lighterFamily(family.id);
-    return (
-      "the graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again" +
-      (lighter ? `, or pick ${lighter.label} above.` : ".")
-    );
-  }
-  if (code === "no-space") return "there isn't enough free disk space for the model. Free some space and try again.";
-  if (code === "network")
-    return "the network connection failed. Check it and download again; the parts already downloaded are kept.";
-  return error instanceof Error ? error.message : String(error);
+/** What went wrong, in words, with what the user can do about it when there is something. */
+function explain(error: unknown, family: ModelFamily): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id) ?? message;
 }
 
-/** Free disk space for Nook, in MB, or undefined when the browser doesn't say. */
-async function freeMB(): Promise<number | undefined> {
-  const { quota, usage } = await navigator.storage.estimate();
-  return quota === undefined || usage === undefined ? undefined : (quota - usage) / 1e6;
-}
+/** The model chosen in settings. */
+const chosenFamily = async () => findFamily((await getSettings()).model) ?? (FAMILIES[0] as ModelFamily);
 
-async function run(what: string, work: () => Promise<unknown>, family?: ModelFamily): Promise<void> {
+async function run(what: string, work: () => Promise<unknown>, family: ModelFamily): Promise<void> {
   busy = true;
   downloadButton.disabled = deleteButton.disabled = true;
   let failure: string | undefined;
   try {
     await work();
   } catch (error) {
-    failure = `${what} failed: ${explain(error, family)}`;
+    failure = `${what} failed. ${explain(error, family)}`;
   } finally {
     busy = false;
     downloadButton.disabled = deleteButton.disabled = false;
@@ -169,8 +158,7 @@ async function run(what: string, work: () => Promise<unknown>, family?: ModelFam
 }
 
 /** Starts the family's download, or follows the one already under way, showing its progress. */
-async function downloadModel(id: string): Promise<void> {
-  const family = findFamily(id) ?? (FAMILIES[0] as ModelFamily);
+async function downloadModel(family: ModelFamily): Promise<void> {
   downloadButton.hidden = deleteButton.hidden = true;
   progress.value = 0;
   progress.hidden = false;
@@ -195,20 +183,13 @@ async function downloadModel(id: string): Promise<void> {
 }
 
 downloadButton.addEventListener("click", async () => {
-  const family = findFamily((await getSettings()).model) ?? (FAMILIES[0] as ModelFamily);
-  // Check the space first, so a download doesn't fail near its end.
-  const free = await freeMB().catch(() => undefined);
-  if (free !== undefined && free < family.downloadMB) {
-    modelStatus.textContent = `There isn't enough free disk space to download ${family.label}: it needs ${sizeOf(family)}, and ${(free / 1000).toFixed(1)} GB is free.`;
-    return;
-  }
-  await downloadModel(family.id);
+  await downloadModel(await chosenFamily());
 });
 
 deleteButton.addEventListener("click", async () => {
-  const family = (await getSettings()).model;
+  const family = await chosenFamily();
   modelStatus.textContent = "Deleting…";
-  await run("Deleting", () => client.request({ type: "delete", family }).result);
+  await run("Deleting", () => client.request({ type: "delete", family: family.id }).result, family);
 });
 
 // Tab access

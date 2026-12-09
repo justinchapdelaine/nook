@@ -7,7 +7,6 @@ import type { ModelBuild } from "../models";
 import { CONTEXT_WINDOW, FAMILIES, libUrl } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
-import { explainLoadError } from "./load-errors";
 import { createThinkFilter } from "./think";
 
 function appConfig(origin: string): AppConfig {
@@ -42,8 +41,6 @@ export function createEngine(): Engine {
       onProgress = progress;
       try {
         await engine.reload(build.id);
-      } catch (error) {
-        throw explainLoadError(error);
       } finally {
         onProgress = undefined;
       }

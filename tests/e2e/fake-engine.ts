@@ -29,7 +29,6 @@
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
 import type { Engine } from "../../extension/core/runtime/engine";
-import { explainLoadError } from "../../extension/core/runtime/load-errors";
 import { TAG } from "../../extension/core/tasks/tags";
 
 export const CACHE = "nook-fake-models";
@@ -54,7 +53,7 @@ export function createEngine(): Engine {
       if (failure) {
         await cache.delete(FAIL_NEXT_LOAD);
         const [name, message] = (await failure.text()).split("|");
-        throw explainLoadError(Object.assign(new Error(message), { name }));
+        throw Object.assign(new Error(message), { name });
       }
       if (!(await cache.match(cacheKey(build.id)))) {
         const step = build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100;

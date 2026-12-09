@@ -6,6 +6,7 @@ import { FAMILIES, findFamily, pickBuild } from "../models";
 import { CancelledError, Scheduler, type Ticket } from "../scheduler";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
+import { explainLoadError } from "./load-errors";
 import type { ClientMessage, HostMessage, HostRequest, HostResults, ModelStatus } from "./protocol";
 import { HEARTBEAT_MS } from "./protocol";
 
@@ -39,8 +40,26 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
   async function load(build: ModelBuild, progress: Progress): Promise<void> {
     if (loaded?.id === build.id) return;
     loaded = undefined;
-    await engine.load(build, progress);
+    try {
+      await engine.load(build, progress);
+    } catch (error) {
+      throw explainLoadError(error);
+    }
     loaded = build;
+  }
+
+  /** Fails with "no-space" before a download that can't fit, rather than near its end. */
+  async function checkSpace(build: ModelBuild): Promise<void> {
+    if (await engine.isCached(build)) return;
+    // Where the browser can't say, the download goes ahead and a full disk fails it later.
+    const { quota, usage } = (await navigator.storage?.estimate().catch(() => undefined)) ?? {};
+    if (quota === undefined || usage === undefined) return;
+    const free = (quota - usage) / 1e6;
+    if (free < build.downloadMB)
+      throw new HostError(
+        "no-space",
+        `the model needs ${(build.downloadMB / 1000).toFixed(1)} GB and ${(free / 1000).toFixed(1)} GB is free`,
+      );
   }
 
   /**
@@ -55,7 +74,9 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
       const result = scheduler.add({
         priority: "user",
         run: async () => {
-          await load(await buildFor(family), (text, fraction) => {
+          const build = await buildFor(family);
+          await checkSpace(build);
+          await load(build, (text, fraction) => {
             for (const follow of followers) follow(text, fraction);
           });
           return null;

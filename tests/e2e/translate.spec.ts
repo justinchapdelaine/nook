@@ -195,7 +195,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
   await failNextLoad(page, "DeviceLostError|The WebGPU device was lost");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText(
-    "The download failed: the graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again, or pick Qwen3.5 0.8B above.",
+    "The download failed. The graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B in Nook's settings.",
   );
   // The next try works.
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
@@ -206,5 +206,5 @@ test("a download that loses the network says so", async ({ page, extensionId }) 
   await openSettings(page, extensionId);
   await failNextLoad(page, "TypeError|Failed to fetch");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
-  await expect(page.locator("#model-status")).toContainText("The download failed: the network connection failed.");
+  await expect(page.locator("#model-status")).toContainText("The download failed. The network connection failed.");
 });

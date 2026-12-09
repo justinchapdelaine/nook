@@ -42,7 +42,7 @@ export function findFamily(id: string): ModelFamily | undefined {
 }
 
 /** The most GPU memory any build of the family needs, in MB. */
-const vramOf = (family: ModelFamily) => Math.max(...family.builds.map((b) => b.vramMB));
+export const vramOf = (family: ModelFamily) => Math.max(...family.builds.map((b) => b.vramMB));
 
 /**
  * The model to suggest when `id` runs out of GPU memory: of the models that

@@ -1,7 +1,8 @@
 // What the user is told when a translation fails, shared by the selection
 // bubble and the page indicator.
+
+import { loadAdvice } from "../../core/load-advice";
 import type { OpenSetupMessage } from "../../core/messages";
-import { lighterFamily } from "../../core/models";
 import { getSettings } from "../../core/settings";
 import { TaskError } from "../../core/tasks/host";
 
@@ -18,13 +19,8 @@ export async function reportFailure(error: unknown, setStatus: (text: string) =>
     await chrome.runtime.sendMessage({ type: "setup:open" } satisfies OpenSetupMessage);
   } else if (reason === "no-webgpu") {
     setStatus("Translation needs WebGPU, which this browser or graphics card doesn't offer.");
-  } else if (reason === "gpu-memory") {
-    const lighter = lighterFamily((await getSettings()).model);
-    setStatus(
-      "The graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again" +
-        (lighter ? `, or pick ${lighter.label} in Nook's settings.` : "."),
-    );
   } else {
-    setStatus(`Translation failed: ${error instanceof Error ? error.message : String(error)}`);
+    const message = error instanceof Error ? error.message : String(error);
+    setStatus(loadAdvice(reason, message, (await getSettings()).model) ?? `Translation failed: ${message}`);
   }
 }

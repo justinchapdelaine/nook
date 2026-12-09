@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "./engine";
 import { createHost } from "./host";
 import type { GenerateRequest, HostMessage } from "./protocol";
@@ -55,10 +55,37 @@ function call(
 }
 
 describe("host", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("won't download a model to translate", async () => {
     const host = createHost(fakeEngine(), () => {});
     const { done } = call(host, 1, 1, { id: 1, request: { type: "generate", request: generate("user") } });
     expect((await done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
+  });
+
+  it("names a load failure the user can act on", async () => {
+    const engine = fakeEngine();
+    engine.load = async () => {
+      throw Object.assign(new Error("The WebGPU device was lost"), { name: "DeviceLostError" });
+    };
+    const host = createHost(engine, () => {});
+    const { done } = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
+    expect((await done).at(-1)).toMatchObject({ kind: "error", code: "gpu-memory" });
+  });
+
+  it("won't start a download the disk has no room for", async () => {
+    vi.stubGlobal("navigator", { storage: { estimate: async () => ({ quota: 1_500_000_000, usage: 1_000_000_000 }) } });
+    const engine = fakeEngine();
+    const host = createHost(engine, () => {});
+    const { done } = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
+    expect((await done).at(-1)).toMatchObject({
+      kind: "error",
+      code: "no-space",
+      error: "the model needs 1.1 GB and 0.5 GB is free",
+    });
+    expect(engine.loads).toEqual([]);
   });
 
   it("downloads the GPU's build, then streams a reply", async () => {

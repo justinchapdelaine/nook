@@ -1,5 +1,6 @@
 // Turns a failed model load into a HostError a client can explain, by the
-// error's name and message alone, so it needs no import from the runtime.
+// error's name and message alone, so the host needs no import from the
+// runtime. The host applies it to every engine's load.
 import { HostError } from "./engine";
 
 /** The HostError for a known load failure, or `error` itself when it isn't one. */
@@ -10,7 +11,7 @@ export function explainLoadError(error: unknown): unknown {
   // Cache Storage and IndexedDB both reject a write past the quota with this DOMException.
   if (error.name === "QuotaExceededError") return new HostError("no-space", error.message);
   // fetch() and Cache.add() reject with a TypeError when the network fails, and WebLLM's own
-  // fetches throw this message for an error status.
+  // fetches throw "Network response was not ok" (its wording) for an error status.
   if (
     (error.name === "TypeError" && /fetch|network|request failed/i.test(error.message)) ||
     /network response was not ok/i.test(error.message)
