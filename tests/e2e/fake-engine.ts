@@ -10,7 +10,8 @@
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 //
 // Tags marking inline formatting (<a1>…</a1>) stay as they are, as a good
-// reply keeps them, unless the text contains "droptags", whose reply leaves them out.
+// reply keeps them, unless the text contains "droptags", whose reply leaves them out,
+// or "dropwords", whose reply leaves out its last tag and the words inside it.
 //
 // A request whose schema asks for "translations" is a page batch: each
 // numbered text is upper-cased, with these words changing the reply:
@@ -32,10 +33,11 @@ const CACHE = "nook-fake-models";
 const cacheKey = (id: string) => `https://fake.invalid/${id}`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Upper-cases the text around any tags, and drops the tags when asked to. */
+/** Upper-cases the text around any tags, and drops the tags, or the last tag with its words, when asked to. */
 const upper = (text: string) => {
   const drop = /\bdroptags\b/i.test(text);
-  return text.toUpperCase().replace(new RegExp(TAG.source, "gi"), (t) => (drop ? "" : t.toLowerCase()));
+  const reply = text.toUpperCase().replace(new RegExp(TAG.source, "gi"), (t) => (drop ? "" : t.toLowerCase()));
+  return /\bdropwords\b/i.test(text) ? reply.replace(/<([ab]\d+)>[^<]*<\/\1>(?!.*<[ab]\d+>)/s, "") : reply;
 };
 
 export function createEngine(): Engine {

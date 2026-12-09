@@ -9,6 +9,7 @@
 // ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
 import { getSettings } from "../../core/settings";
+import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
 import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
@@ -35,6 +36,15 @@ interface Piece {
   state: "waiting" | "sent" | "done";
   /** Undefined until done, and for a piece whose translation failed. */
   translation?: string;
+}
+
+/** A piece whose translation lost its tags, waiting for its tags' words to be translated on their own (see placeTags). */
+interface LinkWork {
+  entry: Entry;
+  piece: Piece;
+  from: string | undefined;
+  /** The words of the piece's tags (see tagWords). */
+  words: string[];
 }
 
 interface Entry {
@@ -78,6 +88,12 @@ class PageSession {
   /** Each pulsing element's animation, and the entries being translated in it (text on both sides of an inner block is two). */
   private pulses = new Map<Element, { animation: Animation; entries: Set<Entry> }>();
   private requests = new Set<{ cancel(): void }>();
+  /** Pieces whose links can still be put back, once no page text waits (see sendLinks). */
+  private linkWork: LinkWork[] = [];
+  /** Tag words sent to be translated on their own, whatever came back, so a piece never waits for one that failed. */
+  private wordsSent = new Set<string>();
+  /** Pieces whose links were put back since the page text was in, for the indicator. */
+  private linksDone = 0;
   /** The page's changes made while the first blocks are collected, held until those blocks are known; undefined after. */
   private held: MutationRecord[] | undefined = [];
   private observer = new MutationObserver((records) => {
@@ -184,6 +200,7 @@ class PageSession {
     removeEventListener("resize", this.markStale);
     for (const request of this.requests) request.cancel();
     this.requests.clear();
+    this.linkWork = [];
     for (const { animation } of this.pulses.values()) animation.cancel();
     this.pulses.clear();
     if (status !== undefined) this.showDone(status);
@@ -310,6 +327,7 @@ class PageSession {
         if (cached !== undefined) {
           piece.state = "done";
           piece.translation = cached;
+          this.queueLinks(entry, piece, lang);
           continue;
         }
         if (!fitsBatch(texts, piece.text)) break collecting;
@@ -320,7 +338,7 @@ class PageSession {
       }
       this.finishIfDone(entry);
     }
-    if (batch.length === 0) return false;
+    if (batch.length === 0) return this.sendLinks();
 
     const entries = new Set(batch.map((b) => b.entry));
     for (const { piece } of batch) piece.state = "sent";
@@ -351,6 +369,7 @@ class PageSession {
           piece.state = "done";
           piece.translation = translation;
           if (translation !== undefined) cache.set(cacheKey(this.family, from, to, piece.text), translation);
+          this.queueLinks(batch[i]?.entry as Entry, piece, from);
         });
         for (const entry of entries) this.finishIfDone(entry);
         void this.pump();
@@ -363,6 +382,104 @@ class PageSession {
     return true;
   }
 
+  /**
+   * Puts back the links (and other formatting) of pieces whose translation
+   * lost its tags, once no page text waits or is out: their tags' words are
+   * translated on their own in a background request, and placeTags looks
+   * for them in the piece's translation (see placeLinks). A piece waits
+   * until each of its words has been sent, over as many requests as that
+   * takes; only one is out at a time, so a slot stays free for text the
+   * page adds. False when there is nothing to send.
+   */
+  private sendLinks(): boolean {
+    if (this.requests.size > 0) return false;
+    this.placeLinks();
+    const texts: string[] = [];
+    for (const { words } of this.linkWork) {
+      for (const w of words) {
+        if (!this.wordsSent.has(w) && !cache.has(this.wordKey(w)) && !texts.includes(w) && fitsBatch(texts, w)) {
+          texts.push(w);
+        }
+      }
+    }
+    if (texts.length === 0) return false;
+    for (const w of texts) this.wordsSent.add(w);
+    const request = translateBatch(texts, { family: this.family, priority: "background", to: this.to });
+    this.requests.add(request);
+    request.result.then(
+      (translations) => {
+        this.requests.delete(request);
+        if (this.stopped) return;
+        texts.forEach((text, i) => {
+          const translation = translations[i];
+          if (translation !== undefined) cache.set(this.wordKey(text), translation);
+        });
+        void this.pump();
+      },
+      (error: unknown) => {
+        this.requests.delete(request);
+        if (this.stopped) return;
+        // Links are a nicety: the text is already in, so a failure here only leaves these words' links out.
+        console.warn("Nook: couldn't put links back", error);
+        void this.pump();
+      },
+    );
+    return true;
+  }
+
+  /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
+  private wordKey(words: string): string {
+    return cacheKey(this.family, "tag words", this.to, words);
+  }
+
+  /** Queues a piece for sendLinks when its translation lost the tags its text has, and they have words to look for. */
+  private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
+    const { translation } = piece;
+    const words = translation === undefined || hasTags(translation) ? [] : tagWords(piece.text);
+    if (words.length > 0) this.linkWork.push({ entry, piece, from, words });
+  }
+
+  /**
+   * Places the tags of each queued piece whose words have all been sent
+   * (translated, or failed), with those translations (see placeTags), and
+   * writes each block that got any back again, once.
+   */
+  private placeLinks(): void {
+    // The page's queued changes come first: one may have let go of a block here.
+    this.flush();
+    const ready = (w: string) => this.wordsSent.has(w) || cache.has(this.wordKey(w));
+    const alive = this.linkWork.filter(({ entry }) => entry.state === "pending" || entry.state === "translated");
+    const work = alive.filter(({ words }) => words.every(ready));
+    this.linkWork = alive.filter(({ words }) => !words.every(ready));
+    this.linksDone += work.length;
+    const changed = new Set<Entry>();
+    for (const { entry, piece, from, words } of work) {
+      const alone = new Map(
+        words.flatMap((w) => {
+          const translation = cache.get(this.wordKey(w));
+          return translation === undefined ? [] : [[w, translation] as const];
+        }),
+      );
+      const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
+      if (placed === undefined) continue;
+      piece.translation = placed;
+      cache.set(cacheKey(this.family, from, this.to, piece.text), placed);
+      if (entry.state === "translated") changed.add(entry);
+    }
+    for (const entry of changed) this.writeTranslation(entry);
+  }
+
+  /** Writes a block's translation from its pieces in the page. */
+  private writeTranslation(entry: Entry): void {
+    // A piece whose translation failed keeps its original text.
+    const translation = joinPieces(
+      entry.pieces.map((p) => p.translation ?? p.text),
+      this.to,
+    );
+    this.write(() => setTranslation(entry.block, translation));
+    for (const node of entry.block.added) this.owner.set(node, entry);
+  }
+
   /** Puts a block's translation in once every piece is answered. */
   private finishIfDone(entry: Entry): void {
     // The page's queued changes come first: one may have let go of this very block.
@@ -372,13 +489,7 @@ class PageSession {
       this.settle(entry, "failed");
       return;
     }
-    // A piece whose translation failed keeps its original text.
-    const text = joinPieces(
-      entry.pieces.map((p) => p.translation ?? p.text),
-      this.to,
-    );
-    this.write(() => setTranslation(entry.block, text));
-    for (const node of entry.block.added) this.owner.set(node, entry);
+    this.writeTranslation(entry);
     this.settle(entry, "translated");
     const { element } = entry.block;
     if (!this.reducedMotion && element !== document.body) {
@@ -420,10 +531,20 @@ class PageSession {
     if (this.stopped) return;
     const fromLabel = this.pageLanguage ? ` from ${languageLabel(this.pageLanguage)}` : "";
     if (this.done < this.total) {
+      // The formatting bar counts from when the text is in, not links put back from the cache meanwhile.
+      this.linksDone = 0;
       this.indicator?.setProgress(this.done, this.total);
       // setStatus leaves an unchanged status alone, so the live region isn't announced again.
       this.indicator?.setStatus(`Translating${fromLabel}…`);
       this.indicator?.setAction({ label: "Cancel", run: () => this.end(`Stopped.${this.failedNote()}`) });
+      return;
+    }
+    // Links put back after the text is in (see sendLinks) show as work still going, as the panel's × stops them.
+    const linksLeft = this.linkWork.length;
+    if (linksLeft > 0) {
+      this.indicator?.setProgress(this.linksDone, this.linksDone + linksLeft);
+      this.indicator?.setStatus("Formatting…");
+      this.indicator?.setAction({ label: "Show original", run: () => this.showOriginal() });
       return;
     }
     this.showDone(`Translated${fromLabel}.${this.failedNote()}`);

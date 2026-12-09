@@ -189,6 +189,18 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.body.innerHTML).toBe(html.replace("\u00a0", "&nbsp;"));
   });
 
+  test("words moved past a tag left empty don't get the page's space before them twice or at the start", () => {
+    const html = `<li><a href="#">5 décembre</a><span>\u00a0</span>: en <a href="#">Gambie</a>, réélu.</li>`;
+    const [block] = page(html);
+    setTranslation(block as Block, "<a1></a1>5 December : in <a2>Gambia</a2>, re-elected.");
+    expect(document.querySelector("li")?.textContent).toBe("5 December : in\u00a0Gambia, re-elected.");
+    // A tag left empty after the page's space: the words that follow it don't add a second.
+    setTranslation(block as Block, "<a1>5 December</a1><a2></a2> : in Gambia, re-elected.");
+    expect(document.querySelector("li")?.textContent).toBe("5 December\u00a0: in Gambia, re-elected.");
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html.replace("\u00a0", "&nbsp;"));
+  });
+
   test("new text after a block's last tag goes before the page's space there, with its own space kept", () => {
     const [block] = page(`<p>Ville : <a href="#">Paris</a> </p>`);
     setTranslation(block as Block, "City: <a1>Paris</a1> is the capital");

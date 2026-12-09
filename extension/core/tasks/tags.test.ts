@@ -1,5 +1,17 @@
 import { expect, test } from "vitest";
-import { checkTags, hasTags, keepTags, openTags, parseTags, repairTags, stripTags } from "./tags";
+import {
+  checkTags,
+  droppedWords,
+  hasTags,
+  keepTags,
+  openTags,
+  parseTags,
+  placeTags,
+  repairTags,
+  strayBrackets,
+  stripTags,
+  tagWords,
+} from "./tags";
 
 const source = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3> today.";
 
@@ -52,9 +64,40 @@ test("keepTags keeps good tags, repairs what it can and otherwise strips them", 
   expect(keepTags("A <b1>B</b1> <b2>C</b2>", "a <b2>c</b2> <b1>b</b1>")).toBe("a c b");
   // Tags the model wrote in another case or with spaces are taken as Nook's, or stripped whatever their spelling.
   expect(keepTags("A <a1>B</a1>", "a <A1>b</ A1>")).toBe("a <a1>b</a1>");
-  expect(keepTags("A <a1>B</a1> <b2>C</b2>", "a <A1>b</A1> c")).toBe("a b c");
+  expect(keepTags("A <a1>B</a1> <b2>C</b2>", "a <b2>c</B2> <A1>b</A1>")).toBe("a c b");
   // A text with no tags gets none back.
   expect(keepTags("A B", "a <b1>b</b1>")).toBe("a b");
+});
+
+test("droppedWords flags a reply that kept some tags but left out another, or left one empty", () => {
+  const two = "Read <a1>the guide</a1> (<b2>in French</b2>)";
+  expect(droppedWords(two, "Lisez <a1>le guide</a1>")).toBe(true);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2></b2>)")).toBe(true);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2> <a1></b2>)")).toBe(true);
+  // A reply with no tags at all, or with a tag opened and never closed, most likely kept its words.
+  expect(droppedWords(two, "Lisez le guide (en français)")).toBe(false);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2>en français)")).toBe(false);
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<b2>en français</b2>)")).toBe(false);
+  // A tag left out inside one that kept its words may have lost its own words there, so it counts.
+  expect(droppedWords(source, "Lisez <a1>le guide</a1> et <b3>ceci</b3> aujourd'hui.")).toBe(true);
+  // A tag written as another kind doesn't count as kept.
+  expect(droppedWords(two, "Lisez <a1>le guide</a1> (<a2></a2>)")).toBe(true);
+  expect(droppedWords("<a1>Read</a1> <b2>this</b2>", "<b1></b1> <b2>ceci</b2>")).toBe(true);
+  // A tag around nothing but spaces in the source has no words to lose.
+  expect(droppedWords("A<b1> </b1><a2>B</a2>", "a<a2>b</a2>")).toBe(false);
+});
+
+test("keepTags gives nothing when a dropped tag may have taken its words, so the text goes again", () => {
+  expect(keepTags("Read <a1>the guide</a1> (<b2>in French</b2>)", "Lisez <a1>le guide</a1>")).toBeUndefined();
+  expect(keepTags("Read <a1>the guide</a1> (<b2>in French</b2>)", "Lisez <A1>le guide</A1>")).toBeUndefined();
+});
+
+test("a reply with part of a tag left as text goes again without tags", () => {
+  expect(keepTags("en <a1>Suisse</a1>.", "in <a1>Switzerland</a1>>")).toBeUndefined();
+  expect(keepTags("en <a1>Suisse</a1> et <b2>ici</b2>.", "in <a1 Switzerland and <b2>here</b2>.")).toBeUndefined();
+  // Brackets the source had too are the page's own.
+  expect(strayBrackets("a -> <b1>b</b1>", "a -> <b1>b</b1>")).toBe(false);
+  expect(keepTags("a -> <b1>b</b1>", "a -> <b1>b</b1>")).toBe("a -> <b1>b</b1>");
 });
 
 test("text whose own words look like tags is left as it is", () => {
@@ -67,4 +110,54 @@ test("the small helpers", () => {
   expect(stripTags(source)).toBe("Read the full guide and this today.");
   expect(openTags("a <a1>b <b2>c</b2>")).toBe(1);
   expect(openTags(source)).toBe(0);
+});
+
+test("tagWords lists each tag's words, outer tags first", () => {
+  expect(tagWords(source)).toEqual(["the full guide", "full", "this"]);
+  expect(tagWords("A<b1> </b1>")).toEqual([]);
+});
+
+test("placeTags puts tags back around their words translated alone, where they occur once", () => {
+  const two = "Read <a1>the guide</a1> on <b2>Mars</b2>.";
+  const alone = new Map([["the guide", "le guide."]]);
+  // The words translated alone, without the full stop a model may add; a name as it is, in another case.
+  expect(placeTags(two, "Lisez le guide sur mars.", alone)).toBe("Lisez <a1>le guide</a1> sur <b2>mars</b2>.");
+  // A tag whose words aren't found, or occur twice, is left empty where the order allows, and the text never changes.
+  expect(placeTags(two, "Lisez le mode d'emploi sur Mars.", alone)).toBe(
+    "<a1></a1>Lisez le mode d'emploi sur <b2>Mars</b2>.",
+  );
+  expect(placeTags(two, "Le guide, le guide, sur Vénus.", alone)).toBeUndefined();
+  // Tags keep their order: a later tag can't be placed before an earlier one.
+  expect(placeTags("<a1>Nook</a1> and <a2>Mars</a2>", "Mars et Nook", new Map())).toBe(
+    "Mars et <a1>Nook</a1><a2></a2>",
+  );
+  // Nested tags are placed inside their parent.
+  expect(
+    placeTags(
+      source,
+      "Lisez tout le guide et ceci aujourd'hui.",
+      new Map([
+        ["the full guide", "tout le guide"],
+        ["full", "tout"],
+        ["this", "ceci"],
+      ]),
+    ),
+  ).toBe("Lisez <a1><b2>tout</b2> le guide</a1> et <b3>ceci</b3> aujourd'hui.");
+  // Only for a translation that lost every tag.
+  expect(placeTags(two, "Lisez <a1>le guide</a1>", alone)).toBeUndefined();
+  // A letter whose lower case is longer (Turkish İ) elsewhere in the translation doesn't stop the others matching.
+  expect(placeTags(two, "İstanbul'da le guide, Mars.", alone)).toBe("İstanbul'da <a1>le guide</a1>, <b2>Mars</b2>.");
+});
+
+test("placeTags leaves out a full stop the model added, and keeps punctuation the words had", () => {
+  expect(
+    placeTags("Read <a1>the guide</a1> now", "Lisez le guide maintenant", new Map([["the guide", "le guide …"]])),
+  ).toBe("Lisez <a1>le guide</a1> maintenant");
+  expect(
+    placeTags(
+      "Read <a1>What is Nook?</a1> now",
+      "Lisez Qu'est-ce que Nook ? maintenant",
+      new Map([["What is Nook?", "Qu'est-ce que Nook ?"]]),
+    ),
+  ).toBe("Lisez <a1>Qu'est-ce que Nook ?</a1> maintenant");
 });

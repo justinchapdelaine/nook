@@ -5,7 +5,7 @@
 // elements, listeners and state are never rebuilt. Model output only ever
 // goes into text nodes.
 import type { TagKind, TagNode, TagTree } from "../../core/tasks/tags";
-import { checkTags, looksLikeTags, stripTags, tag } from "../../core/tasks/tags";
+import { checkTags, looksLikeTags, plainOf, stripTags, tag } from "../../core/tasks/tags";
 
 /** Elements whose text is never translated, along with everything inside them. */
 const SKIP = new Set([
@@ -339,7 +339,9 @@ export function setTranslation(block: Block, translation: string): void {
   block.added = [];
   const [lead] = edges(block.originals[0] ?? "");
   const [, trail] = edges(block.originals.at(-1) ?? "");
-  const check = block.format ? checkTags(block.format.tagged, translation) : undefined;
+  // A tag left empty is one placeTags couldn't place: its element is emptied, as with plain text. Only placeTags leaves
+  // one empty on purpose, since keepTags turns down a reply with an empty tag.
+  const check = block.format ? checkTags(block.format.tagged, translation, { allowEmpty: true }) : undefined;
   // A page that moved or replaced an element in the block since it was collected gets the translation as plain text.
   block.formatted = check?.ok && block.format !== undefined && inPlace(block.format.root);
   if (block.format && check?.ok && block.formatted) {
@@ -399,8 +401,21 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
     }
   }
   const writes: [Text, string][] = [];
+  // A tag left empty is one placeTags couldn't place: its words come after it, past any space the page has around its
+  // element. Two rules keep that space from showing twice or at the start of the words: `spaced` says the page shows a
+  // space before this gap with nothing since but empty tags, so the text needs none of its own; and a space right after
+  // an empty element goes after the words instead (see below).
+  const empty = tags.map((t) => !plainOf(t).trim());
+  const addNode = (before: Node | null): Text => {
+    const added = document.createTextNode("");
+    slot.inner.insertBefore(added, before);
+    block.added.push(added);
+    return added;
+  };
+  let spaced = false;
   gaps.forEach((gap, i) => {
     let text = texts[i] ?? "";
+    if (spaced) text = text.trimStart();
     const [first, ...rest] = gap.filter((n) => n !== null);
     // Whitespace the page has at a gap's edge (a node of spaces, such as a no-break space kept before a colon) stays in
     // the page, so the translation's own space next to it would make two. A new node goes after the gap's whitespace,
@@ -409,19 +424,25 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
     const after = gap.at(-1) === null && (first !== undefined || slots[i] === undefined);
     if (before) text = text.trimStart();
     if (after) text = text.trimEnd();
-    if (first) {
+    // After an empty element, the page's space (a no-break space before a colon) would show before its words, at the
+    // start of a line: they go in a node of their own before that space, which now ends them instead.
+    const previous = slots[i - 1];
+    const space = previous?.outer.nextSibling;
+    if (empty[i - 1] && gap[0] === null && space?.textContent && !space.textContent.trim() && text.trim()) {
+      writes.push(
+        [addNode(space), text.trim()],
+        ...[first, ...rest].filter((n) => n !== undefined).map((n): [Text, string] => [n, ""]),
+      );
+    } else if (first) {
       writes.push([first, text], ...rest.map((n): [Text, string] => [n, ""]));
     } else if (text.trim() || (text && gap.length === 0)) {
       // A space the page already has between two tags stays the page's; new text gets a node of its own.
-      const added = document.createTextNode("");
-      const previous = slots[i - 1];
-      slot.inner.insertBefore(added, slots[i]?.outer ?? previous?.outer.nextSibling ?? null);
-      block.added.push(added);
-      writes.push([added, text]);
+      writes.push([addNode(slots[i]?.outer ?? space ?? null), text]);
     }
     const child = slots[i];
     const tagged = tags[i];
     if (child && tagged) writes.push(...fill(block, child, tagged));
+    spaced = empty[i] === true && !text.trim() && (spaced || gap.includes(null));
   });
   return writes;
 }
