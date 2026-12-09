@@ -2,10 +2,11 @@
 // scheduler. It runs in the offscreen document's worker; the document
 // relays each client port's messages here, tagged with the port's id.
 import type { ModelBuild } from "../models";
-import { FAMILIES, findFamily, pickBuild } from "../models";
+import { FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
 import { CancelledError, Scheduler, type Ticket } from "../scheduler";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
+import { explainLoadError } from "./load-errors";
 import type { ClientMessage, HostMessage, HostRequest, HostResults, ModelStatus } from "./protocol";
 import { HEARTBEAT_MS } from "./protocol";
 
@@ -39,8 +40,26 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
   async function load(build: ModelBuild, progress: Progress): Promise<void> {
     if (loaded?.id === build.id) return;
     loaded = undefined;
-    await engine.load(build, progress);
+    try {
+      await engine.load(build, progress);
+    } catch (error) {
+      throw explainLoadError(error);
+    }
     loaded = build;
+  }
+
+  /** Fails with "no-space" before a download that can't fit, rather than near its end. */
+  async function checkSpace(build: ModelBuild): Promise<void> {
+    if (await engine.isCached(build)) return;
+    // Where the browser can't say, the download goes ahead and a full disk fails it later.
+    const { quota, usage } = (await navigator.storage?.estimate().catch(() => undefined)) ?? {};
+    if (quota === undefined || usage === undefined) return;
+    const free = (quota - usage) / 1e6;
+    // The whole download is compared, even when an interrupted one left part of it cached:
+    // the host can't tell those parts from other data, and a check that lets through
+    // a download that can't fit is worse than one that asks for room it may not need.
+    if (free < build.downloadMB)
+      throw new HostError("no-space", `the model needs ${gigabytes(build.downloadMB)} and ${gigabytes(free)} is free`);
   }
 
   /**
@@ -55,7 +74,9 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
       const result = scheduler.add({
         priority: "user",
         run: async () => {
-          await load(await buildFor(family), (text, fraction) => {
+          const build = await buildFor(family);
+          if (loaded?.id !== build.id) await checkSpace(build);
+          await load(build, (text, fraction) => {
             for (const follow of followers) follow(text, fraction);
           });
           return null;

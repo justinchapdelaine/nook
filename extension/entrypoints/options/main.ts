@@ -1,7 +1,9 @@
 // Settings page: translation, the model and its download, and tab access.
-import { isTabAction, TAB_ACTIONS } from "../../core/messages";
+
+import { loadAdvice } from "../../core/load-advice";
+import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { FAMILIES, findFamily } from "../../core/models";
+import { FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -12,7 +14,7 @@ const $ = <T extends Element>(selector: string) => document.querySelector(select
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
 
 const client = new HostClient();
-const sizeOf = (family: ModelFamily) => `${(family.downloadMB / 1000).toFixed(1)} GB`;
+const sizeOf = (family: ModelFamily) => gigabytes(family.downloadMB);
 
 // Translation
 
@@ -51,11 +53,11 @@ const modelStatus = $<HTMLParagraphElement>("#model-status");
 const progress = $<HTMLProgressElement>("#download-progress");
 const downloadButton = $<HTMLButtonElement>("#download");
 const deleteButton = $<HTMLButtonElement>("#delete");
+const modelChoice = $<HTMLFieldSetElement>("#models");
 let busy = false;
 
 async function showModels(): Promise<void> {
   const settings = await getSettings();
-  const fieldset = $<HTMLFieldSetElement>("#models");
   for (const family of FAMILIES) {
     const label = document.createElement("label");
     label.className = "choice";
@@ -76,7 +78,7 @@ async function showModels(): Promise<void> {
     detail.dataset.family = family.id;
     text.append(name, ` (${sizeOf(family)}). ${family.note}`, detail);
     label.append(radio, text);
-    fieldset.append(label);
+    modelChoice.append(label);
   }
   $<HTMLSelectElement>("#idle-minutes").value = String(settings.idleMinutes);
   $<HTMLSelectElement>("#idle-minutes").addEventListener("change", (event) => {
@@ -90,19 +92,24 @@ async function showModels(): Promise<void> {
   await refreshModel();
 }
 
-/** Shows whether the chosen model is downloaded, and offers the download or the delete. */
-async function refreshModel(): Promise<void> {
+/**
+ * Shows whether the chosen model is downloaded, and offers the download or
+ * the delete. `failure`, when given, is shown in place of the status.
+ */
+async function refreshModel(failure?: string): Promise<void> {
   if (busy) return;
-  const family = findFamily((await getSettings()).model) ?? (FAMILIES[0] as ModelFamily);
+  const family = await chosenFamily();
   let statuses: ModelStatus[];
   try {
     statuses = await client.request({ type: "models" }).result;
   } catch (error) {
     downloadButton.hidden = deleteButton.hidden = true;
-    modelStatus.textContent =
-      error instanceof HostRequestError && error.code === "no-webgpu"
-        ? "Translation needs WebGPU, which this browser or graphics card doesn't offer."
-        : `Nook couldn't check the model: ${String(error)}`;
+    const noWebGPU = error instanceof HostRequestError && error.code === "no-webgpu";
+    // Without WebGPU no model can run, so there is nothing to pick or download.
+    modelChoice.hidden = noWebGPU;
+    modelStatus.textContent = noWebGPU
+      ? "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer. Group tabs still groups by site, and the other tab tools work as usual."
+      : (failure ?? explain("Checking the model", error, family));
     return;
   }
   for (const status of statuses) {
@@ -111,36 +118,55 @@ async function refreshModel(): Promise<void> {
   }
   const status = statuses.find((s) => s.family === family.id);
   // A download started before this page opened keeps going; show its progress again.
-  if (status?.downloading) return void downloadModel(family.id);
+  if (status?.downloading) return void downloadModel(family);
   const downloaded = status?.downloaded ?? false;
-  modelStatus.textContent = downloaded
-    ? `${family.label} is downloaded and ready.`
-    : `${family.label} isn't downloaded yet. Translation needs it.`;
-  downloadButton.hidden = downloaded;
-  downloadButton.textContent = `Download ${family.label} (${sizeOf(family)})`;
+  modelStatus.textContent =
+    failure ??
+    (downloaded
+      ? `${family.label} is downloaded and ready.`
+      : `${family.label} isn't downloaded yet. Translation needs it.`);
+  // A load can fail after every file is cached (out of GPU memory, for one), so a failure
+  // always offers to try again; the download then only loads.
+  downloadButton.hidden = downloaded && failure === undefined;
+  downloadButton.textContent = downloaded
+    ? `Load ${family.label} again`
+    : `Download ${family.label} (${sizeOf(family)})`;
   deleteButton.hidden = !downloaded;
   deleteButton.textContent = `Delete ${family.label}`;
 }
 
-async function run(what: string, work: () => Promise<unknown>): Promise<void> {
+/** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */
+function explain(what: string, error: unknown, family: ModelFamily): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id, "above") ??
+    `${what} failed: ${message}`
+  );
+}
+
+/** The model chosen in settings, which getSettings keeps to a model in the list. */
+const chosenFamily = async () => findFamily((await getSettings()).model) as ModelFamily;
+
+async function run(what: string, work: () => Promise<unknown>, family: ModelFamily): Promise<void> {
   busy = true;
-  downloadButton.disabled = deleteButton.disabled = true;
+  // The model can't change while its download or delete runs, so the advice fits the model shown after.
+  downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = true;
+  let failure: string | undefined;
   try {
     await work();
   } catch (error) {
-    busy = false;
-    modelStatus.textContent = `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
-    return;
+    failure = explain(what, error, family);
   } finally {
-    downloadButton.disabled = deleteButton.disabled = false;
+    busy = false;
+    downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = false;
     progress.hidden = true;
   }
-  busy = false;
-  await refreshModel();
+  // The buttons come back either way, so a failed download can be tried again.
+  await refreshModel(failure);
 }
 
 /** Starts the family's download, or follows the one already under way, showing its progress. */
-async function downloadModel(family: string): Promise<void> {
+async function downloadModel(family: ModelFamily): Promise<void> {
   downloadButton.hidden = deleteButton.hidden = true;
   progress.value = 0;
   progress.hidden = false;
@@ -149,7 +175,7 @@ async function downloadModel(family: string): Promise<void> {
     "The download",
     () =>
       client.request(
-        { type: "download", family },
+        { type: "download", family: family.id },
         {
           // The bar moves with every update, but the status, a live region that screen readers
           // read out, changes only every 10%, and no tooltip changes while hovered.
@@ -160,17 +186,30 @@ async function downloadModel(family: string): Promise<void> {
           },
         },
       ).result,
+    family,
   );
 }
 
+/**
+ * The pressed button is hidden while its work runs, which drops keyboard
+ * focus to the page; once done, give it to the button now shown.
+ */
+function refocus(): void {
+  if (document.activeElement !== document.body) return;
+  const shown = [downloadButton, deleteButton].find((button) => !button.hidden);
+  shown?.focus();
+}
+
 downloadButton.addEventListener("click", async () => {
-  await downloadModel((await getSettings()).model);
+  await downloadModel(await chosenFamily());
+  refocus();
 });
 
 deleteButton.addEventListener("click", async () => {
-  const family = (await getSettings()).model;
+  const family = await chosenFamily();
   modelStatus.textContent = "Deleting…";
-  await run("Deleting", () => client.request({ type: "delete", family }).result);
+  await run("Deleting", () => client.request({ type: "delete", family: family.id }).result, family);
+  refocus();
 });
 
 // Tab access
@@ -199,12 +238,12 @@ accessButton.addEventListener("click", () => {
 // Shortcuts
 
 /** Commands in the order the page lists them; the browser lists them alphabetically. */
-const COMMAND_ORDER = ["translate-selection", ...TAB_ACTIONS];
+const COMMAND_ORDER = ["translate-selection", "translate-page", ...TAB_ACTIONS];
 
 async function showShortcuts(): Promise<void> {
   const list = $<HTMLDListElement>("#shortcuts");
   const commands = (await chrome.commands.getAll()).filter(
-    (c) => c.name !== undefined && (isTabAction(c.name) || c.name === "translate-selection"),
+    (c) => c.name !== undefined && COMMAND_ORDER.includes(c.name),
   );
   commands.sort((a, b) => COMMAND_ORDER.indexOf(a.name ?? "") - COMMAND_ORDER.indexOf(b.name ?? ""));
   for (const command of commands) {

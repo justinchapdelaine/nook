@@ -41,12 +41,28 @@ export function findFamily(id: string): ModelFamily | undefined {
   return FAMILIES.find((f) => f.id === id);
 }
 
+/** The most GPU memory any build of the family needs, in MB. */
+export const vramOf = (family: ModelFamily) => Math.max(...family.builds.map((b) => b.vramMB));
+
+/**
+ * The model to suggest when `id` runs out of GPU memory: of the models that
+ * need less, the one needing most, so quality drops as little as it can.
+ */
+export function lighterFamily(id: string): ModelFamily | undefined {
+  const family = findFamily(id);
+  if (!family) return undefined;
+  return FAMILIES.filter((f) => vramOf(f) < vramOf(family)).sort((a, b) => vramOf(b) - vramOf(a))[0];
+}
+
 /** The build to load on a GPU with or without shader-f16. */
 export function pickBuild(family: ModelFamily, hasF16: boolean): ModelBuild {
   const build = family.builds.find((b) => b.needsF16 === hasF16) ?? family.builds.find((b) => !b.needsF16);
   if (!build) throw new Error(`${family.id} has no build for this GPU`);
   return build;
 }
+
+/** A size in MB as the user reads it: 1083 gives "1.1 GB". */
+export const gigabytes = (mb: number) => `${(mb / 1000).toFixed(1)} GB`;
 
 /** Where a packaged model library is served from, inside the extension. */
 export const libUrl = (origin: string, lib: string) => `${origin}/model-libs/${lib}`;

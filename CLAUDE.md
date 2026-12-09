@@ -31,7 +31,7 @@ These are fixed. If one turns out not to work, raise it with a concrete reason r
 - **WebLLM is the only inference runtime.** No second runtime (such as Transformers.js) for now.
 - **No cloud translation.** No Google Cloud Translation or any other remote API. Page text never leaves the device.
 - **Translation is done by an LLM**, not a dedicated translation model.
-- **The model list lives in config, not code.** The final model is not chosen; Qwen3.5-2B is the stand-in and 0.8B the light option. Changing model is a config change.
+- **The model list lives in config, not code.** Qwen3.5-2B ships, with 0.8B as the light option; the weaker languages (Japanese, Chinese, Tagalog) are named in the settings and the store listing rather than fixed by another model. Changing model is a config change.
 - **Never insert model output as HTML.** Translated text goes into text nodes only.
 - **Restore by keeping the original nodes.** Never rebuild elements from saved `innerHTML`; keep the original nodes and swap their text back.
 - **Chrome Web Store ready from the start.** Minimal, justified permissions. No remotely hosted code: JS and Wasm (including WebLLM `model_lib` files) ship inside the package; only model weights are downloaded.

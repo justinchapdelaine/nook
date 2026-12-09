@@ -1,7 +1,16 @@
 // Translate selection and the model setup, against the scripted fake engine
 // (tests/e2e/fake-engine.ts), which "translates" by upper-casing the text.
+
 import { expect, nookTest as test } from "./fixtures";
-import { bubble, download, openSettings, pickTranslateSelection, settings, translateOn } from "./translate-helpers";
+import {
+  bubble,
+  download,
+  failNextLoad,
+  openSettings,
+  pickTranslateSelection,
+  settings,
+  translateOn,
+} from "./translate-helpers";
 
 test.beforeEach(async ({ serviceWorker }) => {
   await settings(serviceWorker, { targetLanguage: "en" });
@@ -18,6 +27,8 @@ test("the settings page downloads and deletes the model, and says the download i
   await expect(page.getByText(/Qwen3\.5 0\.8B.*translates noticeably worse/)).toBeVisible();
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  // The pressed button hid while it worked, so keyboard focus moves to the one shown now.
+  await expect(page.getByRole("button", { name: "Delete Qwen3.5 2B" })).toBeFocused();
   await page.reload();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   await page.getByRole("button", { name: "Delete Qwen3.5 2B" }).click();
@@ -178,4 +189,26 @@ test("Markdown emphasis the source didn't have is left out", async ({ page, exte
   await translateOn(page, serviceWorker, "/french", "Le chat dort sur le canapé depuis ce matin, en markdown.");
   await expect.poll(async () => (await bubble(page))?.status).toMatch(/^Translated/);
   expect((await bubble(page))?.text).toBe("LE CHAT DORT SUR LE CANAPÉ DEPUIS CE MATIN, EN MARKDOWN.");
+});
+
+test("a download that runs out of GPU memory says so and suggests the lighter model", async ({ page, extensionId }) => {
+  await openSettings(page, extensionId);
+  // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory: after the files are cached.
+  await failNextLoad(page, "DeviceLostError|The WebGPU device was lost");
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await expect(page.locator("#model-status")).toHaveText(
+    "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B above.",
+  );
+  // The files are cached, so the next try only loads, and works.
+  await page.getByRole("button", { name: "Load Qwen3.5 2B again" }).click();
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+});
+
+test("a download that loses the network says so", async ({ page, extensionId }) => {
+  await openSettings(page, extensionId);
+  await failNextLoad(page, "TypeError|Failed to fetch");
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await expect(page.locator("#model-status")).toContainText(
+    "The model's files couldn't be downloaded. Check the network connection",
+  );
 });
