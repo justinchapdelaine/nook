@@ -1,73 +1,191 @@
+@import "../../core/theme/tokens.css";
+
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  font-family: var(--nook-font-body);
   line-height: 1.5;
+  accent-color: var(--nook-accent);
+  background: var(--nook-bg);
+  color: var(--nook-text);
 }
 
 body {
   margin: 0;
-  background: Canvas;
-  color: CanvasText;
 }
 
 main {
-  max-width: 40rem;
+  max-inline-size: 44rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: var(--nook-space-5) var(--nook-space-4) calc(var(--nook-space-5) * 2);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--nook-font-display);
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h2 {
+  margin-block: 0 var(--nook-space-3);
+  font-size: 1.45rem;
+}
+
+h3 {
+  margin-block: var(--nook-space-4) var(--nook-space-2);
+  font-size: 1.1rem;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 .lead {
-  color: color-mix(in srgb, CanvasText 70%, Canvas);
+  color: var(--nook-text-muted);
+  font-size: 1.05rem;
 }
 
-dl {
+/* The page header: the icon, the name and what Nook promises. */
+.masthead {
   display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--nook-space-1) var(--nook-space-4);
+  margin-block-end: var(--nook-space-5);
+
+  img {
+    grid-row: span 2;
+    inline-size: 4rem;
+    block-size: 4rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 2.4rem;
+  }
+
+  .lead {
+    margin: 0;
+  }
 }
 
-dt {
-  font-family: ui-monospace, monospace;
+/* A small lamp before the promise that nothing leaves the device. */
+.lead::before {
+  content: "";
+  display: inline-block;
+  inline-size: 0.55em;
+  block-size: 0.55em;
+  margin-inline-end: var(--nook-space-2);
+  border-radius: 50%;
+  background: var(--nook-amber);
+  box-shadow: 0 0 0 0.25em var(--nook-lamp-soft);
+  vertical-align: 0.1em;
 }
 
-dd {
-  margin: 0;
-}
-
-button {
-  font: inherit;
-  padding: 0.25rem 0.75rem;
-  /* At least the 24 by 24 pixel target WCAG asks for, however the text wraps. */
-  min-block-size: 24px;
-  min-inline-size: 24px;
+section {
+  padding: var(--nook-space-4) var(--nook-space-4) var(--nook-space-5);
+  background: var(--nook-surface);
+  border: 1px solid var(--nook-border);
+  border-radius: var(--nook-radius-lg);
+  box-shadow: var(--nook-shadow);
 }
 
 section + section {
-  margin-block-start: 2rem;
+  margin-block-start: var(--nook-space-4);
 }
 
-.note {
+section > p:first-of-type {
+  margin-block-start: 0;
+}
+
+strong {
+  font-weight: 600;
+}
+
+.note,
+#model-status {
   font-size: 0.9em;
-  color: color-mix(in srgb, CanvasText 70%, Canvas);
+  color: var(--nook-text-muted);
 }
 
 .field {
   display: grid;
-  gap: 0.25rem;
-  margin-block: 0.75rem;
+  gap: var(--nook-space-1);
+  margin-block: var(--nook-space-3);
   max-inline-size: 28rem;
+  font-weight: 500;
 }
 
 select,
 textarea {
   font: inherit;
+  font-weight: normal;
+  color: inherit;
+  padding: var(--nook-space-2) var(--nook-space-3);
+  background: var(--nook-bg);
+  border: 1px solid var(--nook-border-strong);
+  border-radius: var(--nook-radius-sm);
 }
 
+textarea {
+  font-family: var(--nook-font-mono);
+  font-size: 0.9em;
+  resize: vertical;
+}
+
+:is(button, select, textarea, input):focus-visible {
+  outline: 2px solid var(--nook-focus);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  font-weight: 500;
+  color: var(--nook-accent);
+  padding: var(--nook-space-2) var(--nook-space-4);
+  background: transparent;
+  border: 1px solid var(--nook-border-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color var(--nook-duration) var(--nook-ease);
+  /* At least the 24 by 24 pixel target WCAG asks for, however the text wraps. */
+  min-block-size: 24px;
+  min-inline-size: 24px;
+}
+
+button:hover {
+  background: var(--nook-accent-soft);
+}
+
+/* The one main action in a section. */
+button.primary {
+  color: var(--nook-on-accent);
+  background: var(--nook-accent);
+  border-color: var(--nook-accent);
+}
+
+button.primary:hover {
+  background: color-mix(in oklab, var(--nook-accent) 88%, var(--nook-text));
+}
+
+button.danger {
+  color: var(--nook-danger);
+}
+
+#sites-saved {
+  margin-inline-start: var(--nook-space-3);
+  color: var(--nook-text-muted);
+}
+
+/* The model choices: each one a card, the chosen one in indigo. */
 fieldset {
   display: grid;
-  gap: 0.5rem;
-  border: 1px solid color-mix(in srgb, CanvasText 25%, Canvas);
-  border-radius: 6px;
+  gap: var(--nook-space-2);
+  margin: var(--nook-space-4) 0 var(--nook-space-3);
+  padding: 0;
+  border: 0;
 }
 
 /* The grid above would otherwise show a hidden fieldset. */
@@ -75,18 +193,74 @@ fieldset[hidden] {
   display: none;
 }
 
-.choice {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
+legend {
+  margin-block-end: var(--nook-space-2);
+  padding: 0;
+  font-weight: 500;
 }
 
-progress {
+.choice {
+  display: flex;
+  gap: var(--nook-space-3);
+  align-items: baseline;
+  padding: var(--nook-space-3) var(--nook-space-4);
+  background: var(--nook-bg);
+  border: 1px solid var(--nook-border);
+  border-radius: var(--nook-radius);
+  cursor: pointer;
+  transition:
+    border-color var(--nook-duration) var(--nook-ease),
+    background-color var(--nook-duration) var(--nook-ease);
+}
+
+.choice:hover {
+  border-color: var(--nook-border-strong);
+}
+
+.choice:has(:checked) {
+  background: var(--nook-accent-soft);
+  border-color: var(--nook-accent);
+}
+
+/* Shown once a model is downloaded. */
+.detail:not(:empty) {
+  color: var(--nook-lamp);
+  font-weight: 500;
+}
+
+progress:not([hidden]) {
+  display: block;
   inline-size: 100%;
   max-inline-size: 28rem;
+  accent-color: var(--nook-lamp);
 }
 
 .actions {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: var(--nook-space-2);
+  margin-block-end: var(--nook-space-3);
+}
+
+/* Shortcuts: the keys, then what they do. */
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: baseline;
+  gap: var(--nook-space-2) var(--nook-space-4);
+}
+
+dt {
+  justify-self: start;
+  padding: 0.1em var(--nook-space-2);
+  font-family: var(--nook-font-mono);
+  font-size: 0.85em;
+  background: var(--nook-surface-sunk);
+  border: 1px solid var(--nook-border);
+  border-block-end-width: 2px;
+  border-radius: var(--nook-radius-sm);
+}
+
+dd {
+  margin: 0;
 }

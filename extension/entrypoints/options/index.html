@@ -10,8 +10,11 @@
   </head>
   <body>
     <main>
-      <h1>Nook</h1>
-      <p class="lead">Everything Nook does runs on this device.</p>
+      <header class="masthead">
+        <img src="../../assets/icon.svg" alt="" />
+        <h1>Nook</h1>
+        <p class="lead">Everything Nook does runs on this device.</p>
+      </header>
 
       <section aria-labelledby="translation-heading">
         <h2 id="translation-heading">Translation</h2>
@@ -37,7 +40,7 @@
             One site per line, such as example.com (which covers its subdomains)
             <textarea id="excluded-sites" rows="3" spellcheck="false"></textarea>
           </label>
-          <button type="submit">Save sites</button>
+          <button type="submit" class="primary">Save sites</button>
           <span id="sites-saved" role="status"></span>
         </form>
       </section>
@@ -55,8 +58,8 @@
         <p id="model-status" role="status"></p>
         <progress id="download-progress" max="1" value="0" aria-label="Download progress" hidden></progress>
         <div class="actions">
-          <button type="button" id="download" hidden></button>
-          <button type="button" id="delete" hidden></button>
+          <button type="button" id="download" class="primary" hidden></button>
+          <button type="button" id="delete" class="danger" hidden></button>
         </div>
 
         <label class="field">
