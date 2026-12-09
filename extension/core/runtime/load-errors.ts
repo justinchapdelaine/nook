@@ -10,7 +10,9 @@ export function explainLoadError(error: unknown): unknown {
   // cause, not the only one, so the advice says it may be that.
   if (error.name === "DeviceLostError") return new HostError("gpu-memory", error.message);
   // Cache Storage and IndexedDB both reject a write past the quota with this DOMException.
-  if (error.name === "QuotaExceededError") return new HostError("no-space", error.message);
+  // The browser's own wording is a sentence of its own, so the message is Nook's, in the form
+  // the advice puts after a colon, like the host's check before a download.
+  if (error.name === "QuotaExceededError") return new HostError("no-space", "the download filled the space allowed");
   // fetch() and Cache.add() reject with a TypeError when the network fails, and WebLLM's own
   // fetches throw "Network response was not ok" (its wording) for an error status.
   if (

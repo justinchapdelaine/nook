@@ -53,11 +53,11 @@ const modelStatus = $<HTMLParagraphElement>("#model-status");
 const progress = $<HTMLProgressElement>("#download-progress");
 const downloadButton = $<HTMLButtonElement>("#download");
 const deleteButton = $<HTMLButtonElement>("#delete");
+const modelChoice = $<HTMLFieldSetElement>("#models");
 let busy = false;
 
 async function showModels(): Promise<void> {
   const settings = await getSettings();
-  const fieldset = $<HTMLFieldSetElement>("#models");
   for (const family of FAMILIES) {
     const label = document.createElement("label");
     label.className = "choice";
@@ -78,7 +78,7 @@ async function showModels(): Promise<void> {
     detail.dataset.family = family.id;
     text.append(name, ` (${sizeOf(family)}). ${family.note}`, detail);
     label.append(radio, text);
-    fieldset.append(label);
+    modelChoice.append(label);
   }
   $<HTMLSelectElement>("#idle-minutes").value = String(settings.idleMinutes);
   $<HTMLSelectElement>("#idle-minutes").addEventListener("change", (event) => {
@@ -106,10 +106,10 @@ async function refreshModel(failure?: string): Promise<void> {
     downloadButton.hidden = deleteButton.hidden = true;
     const noWebGPU = error instanceof HostRequestError && error.code === "no-webgpu";
     // Without WebGPU no model can run, so there is nothing to pick or download.
-    $<HTMLFieldSetElement>("#models").hidden = noWebGPU;
+    modelChoice.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
       ? "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer. Group tabs still groups by site, and the other tab tools work as usual."
-      : explain("Checking the model", error, family);
+      : (failure ?? explain("Checking the model", error, family));
     return;
   }
   for (const status of statuses) {
@@ -125,8 +125,12 @@ async function refreshModel(failure?: string): Promise<void> {
     (downloaded
       ? `${family.label} is downloaded and ready.`
       : `${family.label} isn't downloaded yet. Translation needs it.`);
-  downloadButton.hidden = downloaded;
-  downloadButton.textContent = `Download ${family.label} (${sizeOf(family)})`;
+  // A load can fail after every file is cached (out of GPU memory, for one), so a failure
+  // always offers to try again; the download then only loads.
+  downloadButton.hidden = downloaded && failure === undefined;
+  downloadButton.textContent = downloaded
+    ? `Load ${family.label} again`
+    : `Download ${family.label} (${sizeOf(family)})`;
   deleteButton.hidden = !downloaded;
   deleteButton.textContent = `Delete ${family.label}`;
 }
@@ -135,7 +139,7 @@ async function refreshModel(failure?: string): Promise<void> {
 function explain(what: string, error: unknown, family: ModelFamily): string {
   const message = error instanceof Error ? error.message : String(error);
   return (
-    loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id) ??
+    loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id, "above") ??
     `${what} failed: ${message}`
   );
 }
@@ -145,7 +149,8 @@ const chosenFamily = async () => findFamily((await getSettings()).model) as Mode
 
 async function run(what: string, work: () => Promise<unknown>, family: ModelFamily): Promise<void> {
   busy = true;
-  downloadButton.disabled = deleteButton.disabled = true;
+  // The model can't change while its download or delete runs, so the advice fits the model shown after.
+  downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = true;
   let failure: string | undefined;
   try {
     await work();
@@ -153,7 +158,7 @@ async function run(what: string, work: () => Promise<unknown>, family: ModelFami
     failure = explain(what, error, family);
   } finally {
     busy = false;
-    downloadButton.disabled = deleteButton.disabled = false;
+    downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = false;
     progress.hidden = true;
   }
   // The buttons come back either way, so a failed download can be tried again.

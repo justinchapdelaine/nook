@@ -10,6 +10,7 @@
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 // A test can make the next load fail, as a real one can, by putting an error's
 // name and message, as "name|message", in the fake cache under FAIL_NEXT_LOAD.
+// A "DeviceLostError" fails after the files are cached, as WebLLM's does.
 //
 // Tags marking inline formatting (<a1>…</a1>) stay as they are, as a good
 // reply keeps them, unless the text contains "droptags", whose reply leaves them out,
@@ -50,11 +51,11 @@ export function createEngine(): Engine {
     async load(build, onProgress) {
       const cache = await caches.open(CACHE);
       const failure = await cache.match(FAIL_NEXT_LOAD);
-      if (failure) {
-        await cache.delete(FAIL_NEXT_LOAD);
-        const [name, message] = (await failure.text()).split("|");
-        throw Object.assign(new Error(message), { name });
-      }
+      await cache.delete(FAIL_NEXT_LOAD);
+      const [name, message] = failure ? (await failure.text()).split("|") : [];
+      const fail = () => Object.assign(new Error(message), { name });
+      // WebLLM loses the GPU only after every file is cached; other failures stop the download.
+      if (name && name !== "DeviceLostError") throw fail();
       if (!(await cache.match(cacheKey(build.id)))) {
         const step = build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100;
         for (const fraction of [0, 0.5, 1]) {
@@ -63,6 +64,7 @@ export function createEngine(): Engine {
         }
         await cache.put(cacheKey(build.id), new Response("weights"));
       }
+      if (name) throw fail();
       onProgress(`Loaded ${build.id}`, 1);
     },
     unload: async () => {},
