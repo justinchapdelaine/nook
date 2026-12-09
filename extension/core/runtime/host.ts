@@ -55,9 +55,10 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
     const { quota, usage } = (await navigator.storage?.estimate().catch(() => undefined)) ?? {};
     if (quota === undefined || usage === undefined) return;
     const free = (quota - usage) / 1e6;
-    // Usage may hold part of this model from an interrupted download, which is kept, so only
-    // what can't be part of it counts against the room: a retry isn't refused for what it already has.
-    if (free < build.downloadMB - usage / 1e6)
+    // The whole download is compared, even when an interrupted one left part of it cached:
+    // the host can't tell those parts from other data, and a check that lets through
+    // a download that can't fit is worse than one that asks for room it may not need.
+    if (free < build.downloadMB)
       throw new HostError(
         "no-space",
         `the model needs ${(build.downloadMB / 1000).toFixed(1)} GB and ${(free / 1000).toFixed(1)} GB is free`,

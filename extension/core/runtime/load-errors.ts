@@ -6,7 +6,8 @@ import { HostError } from "./engine";
 /** The HostError for a known load failure, or `error` itself when it isn't one. */
 export function explainLoadError(error: unknown): unknown {
   if (!(error instanceof Error) || error instanceof HostError) return error;
-  // WebLLM reports a GPU device lost during a load this way, and the usual cause is running out of memory.
+  // WebLLM reports a GPU device lost during a load this way. Running out of memory is the usual
+  // cause, not the only one, so the advice says it may be that.
   if (error.name === "DeviceLostError") return new HostError("gpu-memory", error.message);
   // Cache Storage and IndexedDB both reject a write past the quota with this DOMException.
   if (error.name === "QuotaExceededError") return new HostError("no-space", error.message);

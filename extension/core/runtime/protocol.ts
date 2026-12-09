@@ -64,7 +64,7 @@ export type HostErrorCode =
   | "not-downloaded"
   /** This browser or GPU has no WebGPU. */
   | "no-webgpu"
-  /** The GPU ran out of memory loading the model. */
+  /** The GPU device was lost while loading the model, most likely for lack of memory. */
   | "gpu-memory"
   /** The disk has too little free space for the model's files. */
   | "no-space"

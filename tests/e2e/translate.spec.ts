@@ -197,7 +197,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
   await failNextLoad(page, "DeviceLostError|The WebGPU device was lost");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText(
-    "The graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B in Nook's settings.",
+    "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B in Nook's settings.",
   );
   // The next try works.
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();

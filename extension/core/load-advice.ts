@@ -11,7 +11,7 @@ export function loadAdvice(reason: HostErrorCode | undefined, message: string, f
   if (reason === "gpu-memory") {
     const lighter = family === undefined ? undefined : lighterFamily(family);
     return (
-      "The graphics card ran out of memory loading the model. Close other tabs or apps that use it and try again" +
+      "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again" +
       (lighter ? `, or switch to ${lighter.label} in Nook's settings.` : ".")
     );
   }
