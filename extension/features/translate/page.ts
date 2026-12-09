@@ -541,7 +541,7 @@ class PageSession {
     const linksLeft = this.linkWork.length + this.linksSent - this.linksDone;
     if (linksLeft > 0) {
       this.indicator?.setProgress(this.linksDone, this.linksDone + linksLeft);
-      this.indicator?.setStatus(`Translated${fromLabel}. Putting links back…`);
+      this.indicator?.setStatus("Formatting…");
       this.indicator?.setAction({ label: "Show original", run: () => this.showOriginal() });
       return;
     }
