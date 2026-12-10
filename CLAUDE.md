@@ -7,11 +7,13 @@ Nook is a Chromium extension (Helium first) that adds AI features running only o
 ## Where things live
 
 - **CLAUDE.md** (this file): rules and locked decisions. Short, and always current. When a decision changes, update it here in the same PR.
-- **[docs/architecture.md](docs/architecture.md)**: the current design and module boundaries. Update it when the design changes.
+- **[docs/architecture.md](docs/architecture.md)**: the current design, file layout and module boundaries. Update it when the design changes.
 - **[docs/discovery-brief.md](docs/discovery-brief.md)**: the starting brief, a snapshot from 2026-11-26. Not kept up to date; use it for background and reasoning only.
-- **[docs/plan.md](docs/plan.md)**: the implementation plan: repo layout, phases and open decisions. Edited when the plan changes.
+- **[docs/discovery.md](docs/discovery.md)** and **[docs/bench-results.md](docs/bench-results.md)**: what discovery and Nook Bench found, with the reasoning behind the stack and the model. Records; add to them when a new bench round runs.
+- **[docs/plan.md](docs/plan.md)**: the implementation plan, all six phases built. A record of how and why, not kept up to date.
+- **[docs/backlog.md](docs/backlog.md)**: ideas and known gaps not built yet. Add to it rather than leaving them in conversation; remove an item when it is built or dropped.
 - New findings, plans and longer decision records go in new files under `docs/`, linked from here or from the architecture page.
-- **[CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)**: the store listing as it will be submitted, with a justification for every permission. A PR that adds or widens a permission updates it.
+- **[CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)**: the store listing as it will be submitted, with a justification for every permission. A PR that adds or widens a permission updates it. **[PRIVACY.md](PRIVACY.md)** is the privacy policy the listing links to; keep both at the repo root.
 - **[bench/](bench/README.md)**: Nook Bench, the benchmark test harness for the experiments in discovery.md. Not the extension; its code need not carry over.
 
 ## Product principles

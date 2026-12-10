@@ -1,6 +1,33 @@
 # Architecture
 
-This is the current design and is kept up to date as it changes. The reasoning behind it is in [discovery-brief.md](discovery-brief.md). The planned file layout and phases are in [plan.md](plan.md); this page changes as they land.
+This is the current design and is kept up to date as it changes. The reasoning behind it is in [discovery-brief.md](discovery-brief.md) and [discovery.md](discovery.md), and the phases that built it are recorded in [plan.md](plan.md). Ideas not built yet are in [backlog.md](backlog.md).
+
+## Repo layout
+
+One npm package: one lockfile, one Biome config, one TypeScript config, and two WXT build roots.
+
+```text
+extension/        Nook, the extension (a WXT root)
+  entrypoints/    service worker, offscreen document, translator script, toolbar menu, settings page
+  core/           shared by all features; no feature imports another feature
+    runtime/      the model host: engine, scheduler, protocol, client (only webllm.ts imports WebLLM)
+    tasks/        prompts and reply checks for each model task (translate, group tabs)
+    theme/        design tokens and shared styles
+  features/
+    tabs/         duplicates, grouping by site and topic, undo
+    translate/    blocks, segments, language detection, bubble and indicator
+  assets/         the icon source
+  public/         the rendered icons (model libraries are fetched here at build time)
+bench/            Nook Bench, the benchmark harness (a WXT root); see bench/README.md
+models/           models.json, the model list Nook ships, also read by the bench
+scripts/          Node scripts: fetch the model libraries, render the icons, make the FLORES fixture
+tests/e2e/        Playwright tests of both built extensions, with a fake model
+tests/smoke/      the real-model smoke test, run on demand
+docs/             design, records and the backlog
+```
+
+- Unit tests sit next to the code they test (`*.test.ts`). Files named `*.browser.test.ts` test DOM logic and run in headless Chromium through Vitest's browser mode; the rest run in Node.
+- Entry points wire features to the browser. Features call `core/tasks` and never see a model.
 
 ## Module boundaries
 

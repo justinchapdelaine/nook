@@ -2,7 +2,7 @@
 
 Nook is a Chromium browser extension that adds small quality-of-life features powered by AI that runs entirely on your own machine, through WebGPU. Page content never leaves the device; the only network use is downloading model files.
 
-Planned features:
+Features:
 
 - **Page translation:** translate a selection or a whole page in place, keeping links and layout, into many more languages than today's offline translators support.
 - **Tab grouping:** sort open tabs into named, coloured native tab groups, on request only.
@@ -12,7 +12,7 @@ Nook targets [Helium](https://helium.computer/) first and aims to work in other 
 
 ## Status
 
-Discovery and [Nook Bench](bench/README.md), the harness that measured on-device model hosting, speed and translation quality, are done. The extension is being built in the phases of [docs/plan.md](docs/plan.md). It now has its tab tools (group tabs, close duplicate tabs, undo the last change), which work with no model, and Translate selection and Translate page, which download a model once from the settings page. With the model downloaded, Group tabs sorts tabs by topic and names the groups; without it, it groups by site. Phase 6, the last planned phase, readies it for the Chrome Web Store: see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) and [PRIVACY.md](PRIVACY.md).
+All planned phases are built, and Nook is being readied for the Chrome Web Store: see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) for the listing and what is left before submitting, and [PRIVACY.md](PRIVACY.md) for the privacy policy. The tab tools work with no model. Translate selection and Translate page need the model, downloaded once from the settings page; with it, Group tabs sorts tabs by topic and names the groups, and without it, it groups by site. [Nook Bench](bench/README.md) measured on-device model hosting, speed and quality along the way, and ideas not built yet are in [docs/backlog.md](docs/backlog.md).
 
 ```sh
 npm run build      # fetch the packaged model libraries, then build Nook to extension/.output/chrome-mv3 (load it unpacked)
@@ -23,7 +23,7 @@ npm run test:smoke # slow: download the real 0.8B model and translate with it in
 npm run check      # Biome and TypeScript
 ```
 
-See [CLAUDE.md](CLAUDE.md) for the rules that apply to all work in this repo, [docs/architecture.md](docs/architecture.md) for the current design, and [docs/discovery-brief.md](docs/discovery-brief.md) for the starting context and open questions.
+See [CLAUDE.md](CLAUDE.md) for the rules that apply to all work in this repo, [docs/architecture.md](docs/architecture.md) for the current design and file layout, and [docs/discovery-brief.md](docs/discovery-brief.md) for the starting context.
 
 ## License
 

@@ -12,7 +12,7 @@ const TAB_COMMANDS = {
   undo: { suggested_key: { default: "Alt+Shift+U" }, description: "Undo the last tab change" },
 } satisfies Record<TabAction, Command>;
 
-// Nook, the extension (docs/plan.md has the phases).
+// Nook, the extension (docs/architecture.md has the design).
 //
 // Test builds: headless Chromium can't answer a permission prompt, click a
 // page menu or press a browser shortcut, so `--mode e2e` and `--mode smoke`
