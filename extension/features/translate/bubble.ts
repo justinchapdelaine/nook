@@ -17,13 +17,17 @@ header {
   font-size: 12px;
   color: var(--nook-text-muted);
 }
+/* Centred on the status text as a flex item: vertical-align: middle set it a little low. */
+.status.working {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .status.working::before {
   content: "";
-  display: inline-block;
+  flex: none;
   inline-size: 6px;
   block-size: 6px;
-  margin-inline-end: 6px;
-  vertical-align: middle;
   border-radius: 50%;
   background: var(--nook-lamp);
   box-shadow: 0 0 0 3px var(--nook-lamp-soft);
