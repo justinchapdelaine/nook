@@ -47,6 +47,19 @@ async function panel(page: Page, className: string, then?: (cdp: CDPSession, pan
   }
 }
 
+/** Runs `fn` with `this` set to the node, and returns what it returns. */
+async function callOn(cdp: CDPSession, node: Node, fn: string) {
+  const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: node.backendNodeId });
+  const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId,
+    functionDeclaration: fn,
+    returnByValue: true,
+  });
+  if (exceptionDetails)
+    throw new Error(`In the page: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+  return result.value;
+}
+
 /** The bubble's status line and text. */
 export async function bubble(page: Page): Promise<{ status: string; text: string } | null> {
   const found = await panel(page, "bubble");
@@ -61,16 +74,33 @@ export async function indicator(page: Page): Promise<{ status: string; action?: 
   return { status: textOf(find(found, "status")), action: hidden(action) ? undefined : textOf(action) };
 }
 
+/**
+ * What a panel looks like in the light scheme, from core/theme/tokens.css:
+ * --nook-surface behind it and --nook-border-strong around it. When the
+ * tokens don't reach the shadow root, the background reads transparent and
+ * the border falls back to the text colour.
+ */
+export const PANEL_COLORS = { background: "rgb(255, 252, 246)", border: "rgb(140, 127, 108)" };
+
+/** A panel's computed background and border colours, or null with no such panel. */
+export async function panelColors(page: Page, className: "bubble" | "indicator") {
+  let colors: typeof PANEL_COLORS | null = null;
+  await panel(page, className, async (cdp, found) => {
+    colors = await callOn(
+      cdp,
+      found,
+      "function () { const s = getComputedStyle(this); return { background: s.backgroundColor, border: s.borderTopColor }; }",
+    );
+  });
+  return colors;
+}
+
 /** Presses the indicator's button. */
 export async function pressIndicatorAction(page: Page) {
   const found = await panel(page, "indicator", async (cdp, indicator) => {
     const action = find(indicator, "action");
     if (!action || hidden(action)) throw new Error("The indicator shows no button");
-    const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: action.backendNodeId });
-    await cdp.send("Runtime.callFunctionOn", {
-      objectId: object.objectId,
-      functionDeclaration: "function () { this.click(); }",
-    });
+    await callOn(cdp, action, "function () { this.click(); }");
   });
   if (!found) throw new Error("No indicator");
 }
