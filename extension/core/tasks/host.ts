@@ -66,11 +66,12 @@ export interface ReplyHandlers {
 }
 
 /**
- * Streams one reply from the model chosen in settings. Rejects only with
- * TaskError: a host failure, or a cancel (reason "cancelled").
+ * Streams one reply from `request.family`, or when it is left out, from the
+ * model chosen in settings. Rejects only with TaskError: a host failure, or
+ * a cancel (reason "cancelled").
  */
 export function generate(
-  request: Omit<GenerateRequest, "family">,
+  request: Omit<GenerateRequest, "family"> & { family?: string },
   handlers: ReplyHandlers = {},
 ): PendingRequest<Reply> {
   let cancelled = false;
@@ -79,7 +80,7 @@ export function generate(
   let reply = "";
   let stopped = false;
   const result = (async (): Promise<Reply> => {
-    family = (await getSettings()).model;
+    family = request.family ?? (await getSettings()).model;
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family });
     const sent = hostClient().request(
       { type: "generate", request: { ...request, family } },

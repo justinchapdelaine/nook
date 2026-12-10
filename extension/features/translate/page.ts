@@ -28,9 +28,8 @@ const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
 const cache = new Map<string, string>();
-/** The model the cached translations came from: after a switch, the page is translated afresh with the new one. */
-let cachedModel: string | undefined;
-const cacheKey = (from: string | undefined, to: string, text: string) => `${from ?? ""}\n${to}\n${text}`;
+const cacheKey = (family: string, from: string | undefined, to: string, text: string) =>
+  `${family}\n${from ?? ""}\n${to}\n${text}`;
 
 interface Piece {
   text: string;
@@ -105,6 +104,7 @@ class PageSession {
   private stopped = false;
   private pumping = false;
   private to = "";
+  private family = "";
   private pageLanguage: string | undefined;
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private readonly markStale = () => {
@@ -153,10 +153,7 @@ class PageSession {
     ]);
     if (this.stopped) return;
     this.to = settings.targetLanguage;
-    if (settings.model !== cachedModel) {
-      cache.clear();
-      cachedModel = settings.model;
-    }
+    this.family = settings.model;
     this.pageLanguage = pageLanguage;
     // Only the text itself says a page needs no translating: many sites set lang="en" whatever they say.
     if (reliable && sameLanguage(reliable, this.to)) {
@@ -326,7 +323,7 @@ class PageSession {
       if (batch.length > 0 && lang !== from) break;
       for (const piece of entry.pieces) {
         if (piece.state !== "waiting") continue;
-        const cached = cache.get(cacheKey(lang, this.to, piece.text));
+        const cached = cache.get(cacheKey(this.family, lang, this.to, piece.text));
         if (cached !== undefined) {
           piece.state = "done";
           piece.translation = cached;
@@ -348,6 +345,7 @@ class PageSession {
     for (const entry of entries) this.pulse(entry);
     const to = this.to;
     const request = translateBatch(texts, {
+      family: this.family,
       priority: visible ? "user" : "background",
       from,
       to,
@@ -370,7 +368,7 @@ class PageSession {
           const { piece } = batch[i] as { piece: Piece };
           piece.state = "done";
           piece.translation = translation;
-          if (translation !== undefined) cache.set(cacheKey(from, to, piece.text), translation);
+          if (translation !== undefined) cache.set(cacheKey(this.family, from, to, piece.text), translation);
           this.queueLinks(batch[i]?.entry as Entry, piece, from);
         });
         for (const entry of entries) this.finishIfDone(entry);
@@ -406,7 +404,7 @@ class PageSession {
     }
     if (texts.length === 0) return false;
     for (const w of texts) this.wordsSent.add(w);
-    const request = translateBatch(texts, { priority: "background", to: this.to });
+    const request = translateBatch(texts, { family: this.family, priority: "background", to: this.to });
     this.requests.add(request);
     request.result.then(
       (translations) => {
@@ -431,7 +429,7 @@ class PageSession {
 
   /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
   private wordKey(words: string): string {
-    return cacheKey("tag words", this.to, words);
+    return cacheKey(this.family, "tag words", this.to, words);
   }
 
   /** Queues a piece for sendLinks when its translation lost the tags its text has, and they have words to look for. */
@@ -465,7 +463,7 @@ class PageSession {
       const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
       if (placed === undefined) continue;
       piece.translation = placed;
-      cache.set(cacheKey(from, this.to, piece.text), placed);
+      cache.set(cacheKey(this.family, from, this.to, piece.text), placed);
       if (entry.state === "translated") changed.add(entry);
     }
     for (const entry of changed) this.writeTranslation(entry);

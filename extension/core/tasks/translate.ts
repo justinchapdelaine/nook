@@ -53,6 +53,8 @@ export function translatePrompt(text: string, from: string | undefined, to: stri
 }
 
 export interface TranslateOptions {
+  /** The model family; left out, the one chosen in settings. A page translation keeps the one it started with. */
+  family?: string;
   priority: Priority;
   /** Source language, when known. */
   from?: string;
@@ -84,7 +86,7 @@ export const cleanerFor = (source: string) =>
  * changes. Host failures reject with TaskError.
  */
 function guardedRequest(
-  request: Omit<GenerateRequest, "family" | "temperature">,
+  request: Omit<GenerateRequest, "family" | "temperature"> & { family?: string },
   source: string,
   options: { onReply?(reply: string): void; onLoading?(fraction: number): void },
 ): PendingRequest<{ reply: string; cut?: Translation["cut"] }> {
@@ -106,7 +108,7 @@ export const translateRequest = (text: string, from: string | undefined, to: str
 export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
   const clean = cleanerFor(text);
   const request = guardedRequest(
-    { priority: options.priority, ...translateRequest(text, options.from, options.to) },
+    { family: options.family, priority: options.priority, ...translateRequest(text, options.from, options.to) },
     text,
     {
       onLoading: options.onLoading,
@@ -404,7 +406,7 @@ export function translateBatch(
   const send: BatchSender = {
     batch: async (batch) => {
       const request = guardedRequest(
-        { priority: options.priority, ...batchRequest(batch, options.from, options.to) },
+        { family: options.family, priority: options.priority, ...batchRequest(batch, options.from, options.to) },
         batch.join("\n"),
         { onLoading: options.onLoading },
       );

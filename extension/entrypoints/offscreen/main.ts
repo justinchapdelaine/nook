@@ -12,8 +12,11 @@ import { HOST_PORT } from "../../core/runtime/protocol";
 import type { WorkerIn, WorkerOut } from "../../core/runtime/worker";
 import { DEFAULT_IDLE_MINUTES } from "../../core/settings";
 
-/** How long the document stays open with no model loaded. */
-const EMPTY_IDLE_MS = 30_000;
+/** True only in the test builds (see wxt.config.ts). */
+declare const __NOOK_TEST_BUILD__: boolean;
+
+/** How long the document stays open with no model loaded; a moment in the test builds. */
+const EMPTY_IDLE_MS = __NOOK_TEST_BUILD__ ? 1_000 : 30_000;
 
 let idleMs = Number(new URLSearchParams(location.search).get("idleMinutes") ?? DEFAULT_IDLE_MINUTES) * 60_000;
 
