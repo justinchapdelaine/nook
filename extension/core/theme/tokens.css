@@ -10,9 +10,9 @@
  * (core/badge.ts) can't read CSS, so they keep their own copies of the
  * colours they use: change those too when the palette changes.
  *
- * Every text colour has at least 4.5:1 contrast on --nook-bg and
- * --nook-surface in both schemes; --nook-border-strong, --nook-lamp and
- * --nook-focus have at least 3:1.
+ * Every text colour, --nook-lamp included, has at least 4.5:1 contrast on
+ * --nook-bg and --nook-surface in both schemes; --nook-border-strong and
+ * --nook-focus, used only for edges, have at least 3:1.
  *
  * Sizes are in em, so they follow the text size around them: the settings
  * page's root size, or a panel's own fixed size on a web page.
@@ -37,7 +37,7 @@
   --nook-accent: light-dark(var(--nook-indigo), #b9c0f7);
   --nook-on-accent: light-dark(#fffaf0, #1a1d33);
   --nook-accent-soft: light-dark(#e9e8f5, #2a2f52);
-  --nook-lamp: light-dark(#a2650c, #efb653);
+  --nook-lamp: light-dark(#985e0a, #efb653);
   --nook-lamp-soft: light-dark(#f8e7c6, #3a3022);
   --nook-danger: light-dark(#a3332a, #f2a199);
   --nook-focus: light-dark(var(--nook-indigo), #efb653);

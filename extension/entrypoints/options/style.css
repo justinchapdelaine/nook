@@ -167,7 +167,7 @@ button {
   min-inline-size: 24px;
 }
 
-button:hover {
+button:hover:enabled {
   background: var(--nook-accent-soft);
 }
 
@@ -178,12 +178,20 @@ button.primary {
   border-color: var(--nook-accent);
 }
 
-button.primary:hover {
+button.primary:hover:enabled {
   background: color-mix(in oklab, var(--nook-accent) 88%, var(--nook-text));
 }
 
 button.danger {
   color: var(--nook-danger);
+}
+
+/* Greyed out while Nook is busy, as the browser's own look would be; the classes outrank .primary and .danger. */
+:is(button, button.primary, button.danger):disabled {
+  color: GrayText;
+  background: transparent;
+  border-color: var(--nook-border);
+  cursor: default;
 }
 
 #sites-saved {
@@ -216,6 +224,11 @@ legend {
   align-items: baseline;
   max-inline-size: 62ch;
   cursor: pointer;
+
+  fieldset:disabled & {
+    color: GrayText;
+    cursor: default;
+  }
 }
 
 /* Shown once a model is downloaded. */
