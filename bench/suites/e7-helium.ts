@@ -12,6 +12,13 @@ async function attempt<T>(body: () => Promise<T>): Promise<T | { error: string }
   }
 }
 
+/** Resolves once the tab has finished loading. */
+async function loaded(tabId: number): Promise<void> {
+  while ((await chrome.tabs.get(tabId)).status !== "complete") {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 /** Fails a browser API call that never settles, so one stuck call cannot hang the run. */
 function within<T>(seconds: number, what: string, call: Promise<T>): Promise<T> {
   return Promise.race([
@@ -71,16 +78,25 @@ export async function runHeliumChecks(ctx: RunContext) {
     return { grouped: true, userSawGroup: visible };
   });
 
-  // Page language needs the page loaded.
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  // Page language needs the page loaded, and the browser keeps a closed tab
+  // in its recently closed list only once its page has loaded. A fixed wait
+  // wasn't always enough on a slow machine.
+  await within(20, "Loading the test tab", loaded(first));
   ctx.log("Detecting the test tab's language…");
   result.pageLanguage = await attempt(() => within(20, "Detecting page language", chrome.tabs.detectLanguage(first)));
 
   ctx.log("Closing a tab and restoring it…");
   result.restore = await attempt(async () => {
     await within(20, "Closing the tab", chrome.tabs.remove(first));
-    const closed = await within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
-    const entry = closed.find((s) => s.tab && (s.tab.url === url || s.tab.title === "Nook Bench test tab"));
+    // The browser may add the tab to its recently closed list a moment after
+    // the close resolves, so look a few times.
+    let closed: chrome.sessions.Session[] = [];
+    let entry: chrome.sessions.Session | undefined;
+    for (let tries = 0; tries < 20 && !entry; tries++) {
+      if (tries > 0) await new Promise((resolve) => setTimeout(resolve, 100));
+      closed = await within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
+      entry = closed.find((s) => s.tab && (s.tab.url === url || s.tab.title === "Nook Bench test tab"));
+    }
     if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
     const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
     if (restored.tab?.id !== undefined) others.push(restored.tab.id);
