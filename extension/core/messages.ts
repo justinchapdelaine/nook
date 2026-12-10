@@ -29,11 +29,13 @@ export interface TabActionResult {
  * Asks the service worker to run a tab action in the sender's window, or the
  * last focused one. Send it straight from a click handler: the service worker
  * asks for tab access first, and needs the click to still count as a user
- * gesture. Reply: TabActionResult.
+ * gesture. Reply: TabActionResult, or nothing as soon as the action is
+ * queued when `reply` is "received" (for the toolbar menu, which closes then).
  */
 export interface RunTabActionMessage {
   type: "tabs:run";
   action: TabAction;
+  reply?: "received";
 }
 
 /**

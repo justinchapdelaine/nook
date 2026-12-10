@@ -214,7 +214,12 @@ export default defineBackground({
       }
       if (message?.type !== "tabs:run" || !isTabAction(message.action)) return false;
       // runTabAction makes its permission request before this awaits anything.
-      void (async () => sendResponse(await runTabAction(message.action, sender.tab?.windowId)))();
+      const result = runTabAction(message.action, sender.tab?.windowId);
+      if (message.reply === "received") {
+        sendResponse();
+        return false;
+      }
+      void (async () => sendResponse(await result))();
       return true;
     });
 

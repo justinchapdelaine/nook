@@ -1,15 +1,15 @@
 // The toolbar menu: what a left click on Nook's icon opens. It offers the
 // same actions as the icon's right-click menu and hands each to the service
 // worker, which reports the result on the badge, as it does for the menus.
-import type { NookMessage } from "../../core/messages";
-import { isTabAction } from "../../core/messages";
+import { isTabAction, type NookMessage } from "../../core/messages";
 
 const logError = (error: unknown) => console.error("Nook: menu action failed", error);
 
 function run(action: string | undefined): Promise<unknown> {
   // Sent straight from the click, with nothing awaited first: a tab action may
   // ask for tab access, which needs the click to still count as a user gesture.
-  if (isTabAction(action)) return chrome.runtime.sendMessage({ type: "tabs:run", action } satisfies NookMessage);
+  if (isTabAction(action))
+    return chrome.runtime.sendMessage({ type: "tabs:run", action, reply: "received" } satisfies NookMessage);
   if (action === "translate-page") return chrome.runtime.sendMessage({ type: "page:translate" } satisfies NookMessage);
   if (action === "settings") return chrome.runtime.openOptionsPage();
   return Promise.resolve();
@@ -28,7 +28,8 @@ for (const button of buttons) {
 
 // Each action's shortcut next to it, as the user set them; none when unset.
 const commands = await chrome.commands.getAll();
-for (const key of document.querySelectorAll<HTMLElement>("kbd[data-command]")) {
-  const shortcut = commands.find((command) => command.name === key.dataset.command)?.shortcut;
-  if (shortcut) key.textContent = shortcut;
+for (const button of buttons) {
+  const shortcut = commands.find((command) => command.name === button.dataset.run)?.shortcut;
+  const key = button.querySelector("kbd");
+  if (shortcut && key) key.textContent = shortcut;
 }
