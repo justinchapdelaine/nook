@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { TestWindow } from "../../bench/lib/fixtures";
-import { WINDOWS } from "../../bench/lib/fixtures";
-import type { GroupingReply, GroupingRequest, Variant } from "../../bench/lib/grouping-quality";
+import { groupingPrompt } from "../../extension/core/tasks/group-tabs";
+import type { TestWindow } from "./fixtures";
+import { WINDOWS } from "./fixtures";
+import type { GroupingReply, GroupingRequest, Variant } from "./grouping-quality";
 import {
   applyVariant,
   consistency,
@@ -15,8 +16,7 @@ import {
   scoreVariant,
   tabOrder,
   VARIANTS,
-} from "../../bench/lib/grouping-quality";
-import { groupingPrompt } from "../../extension/core/tasks/group-tabs";
+} from "./grouping-quality";
 
 const reply = (text: string, finishReason = "stop"): GroupingReply => ({
   text,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { corpusChrf, sentenceChrf } from "../../bench/lib/chrf";
-import { SENTENCES } from "../../bench/lib/fixtures";
+import { corpusChrf, sentenceChrf } from "./chrf";
+import { SENTENCES } from "./fixtures";
 
 // Expected values from sacreBLEU 2.6.0 (corpus_chrf and sentence_chrf, defaults).
 describe("chrF", () => {

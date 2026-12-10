@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { FormattingItem, Send } from "../../bench/lib/formatting-quality";
-import { scoreFormatting, TAG_RULES } from "../../bench/lib/formatting-quality";
+import type { FormattingItem, Send } from "./formatting-quality";
+import { scoreFormatting, TAG_RULES } from "./formatting-quality";
 
 const items: FormattingItem[] = [
   { source: "The <b1>red</b1> cat", plain: "The red cat", reference: "Le chat rouge" },
