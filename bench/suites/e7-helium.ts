@@ -12,13 +12,6 @@ async function attempt<T>(body: () => Promise<T>): Promise<T | { error: string }
   }
 }
 
-/** Resolves once the tab has finished loading. */
-async function loaded(tabId: number): Promise<void> {
-  while ((await chrome.tabs.get(tabId)).status !== "complete") {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
-
 /** Fails a browser API call that never settles, so one stuck call cannot hang the run. */
 function within<T>(seconds: number, what: string, call: Promise<T>): Promise<T> {
   return Promise.race([
@@ -78,32 +71,20 @@ export async function runHeliumChecks(ctx: RunContext) {
     return { grouped: true, userSawGroup: visible };
   });
 
-  // Page language needs the page loaded, and the browser keeps a closed tab
-  // in its recently closed list only once its page has loaded. A fixed wait
-  // wasn't always enough on a slow machine.
-  await within(20, "Loading the test tab", loaded(first));
+  // Page language needs the page loaded.
+  await new Promise((resolve) => setTimeout(resolve, 1000));
   ctx.log("Detecting the test tab's language…");
   result.pageLanguage = await attempt(() => within(20, "Detecting page language", chrome.tabs.detectLanguage(first)));
 
   ctx.log("Closing a tab and restoring it…");
   result.restore = await attempt(async () => {
     await within(20, "Closing the tab", chrome.tabs.remove(first));
-    // The browser may add the tab to its recently closed list a moment after
-    // the close resolves, so look a few times.
-    let closed: chrome.sessions.Session[] = [];
-    let entry: chrome.sessions.Session | undefined;
-    for (let tries = 0; tries < 20 && !entry; tries++) {
-      if (tries > 0) await new Promise((resolve) => setTimeout(resolve, 100));
-      closed = await within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
-      entry = closed.find((s) => s.tab && (s.tab.url === url || s.tab.title === "Nook Bench test tab"));
-    }
-    if (!entry?.tab?.sessionId) {
-      // What the list held instead, to see why the tab wasn't found.
-      const entries = closed.map((s) =>
-        s.window ? "a window" : (s.tab?.url ?? s.tab?.title ?? "a tab with no address"),
-      );
-      return { found: false, entries };
-    }
+    const closed = await within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
+    // Newest first, so the tab just closed is the first tab entry. Without
+    // the tabs permission, Chromium 153 hid its address and title (in CI;
+    // 158 showed them), so don't match on those.
+    const entry = closed.find((s) => s.tab);
+    if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
     const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
     if (restored.tab?.id !== undefined) others.push(restored.tab.id);
     return { found: true, restored: Boolean(restored.tab), urlVisible: Boolean(entry.tab.url) };
