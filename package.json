@@ -31,7 +31,7 @@
     "zip": "npm run fetch:libs && wxt zip extension",
     "build:e2e": "npm run fetch:libs && wxt build extension --mode e2e",
     "build:smoke": "npm run fetch:libs && wxt build extension --mode smoke",
-    "bench:dev": "wxt bench",
+    "bench:dev": "npm run bench:fetch:libs && wxt bench",
     "bench:build": "npm run bench:fetch:libs && wxt build bench",
     "bench:zip": "npm run bench:fetch:libs && wxt zip bench",
     "check": "biome check . && tsc --noEmit",

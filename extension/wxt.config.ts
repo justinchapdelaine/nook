@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
+import pkg from "../package.json" with { type: "json" };
 import type { TabAction } from "./core/messages";
 
 type Command = { suggested_key: { default: string }; description: string };
@@ -43,7 +44,8 @@ export default defineConfig({
     const testBuild = mode === "e2e" || mode === "smoke";
     return {
       name: "Nook",
-      version: "0.7.0",
+      // One version for the package and the extension, set in package.json.
+      version: pkg.version,
       description: "Tab tools and translation that run only on your device.",
       minimum_chrome_version: "153",
       // Each permission's reason is in CHROMEWEBSTORE.md.

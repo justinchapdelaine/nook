@@ -1,5 +1,5 @@
 {
-  "extends": "./bench/.wxt/tsconfig.json",
+  "extends": "./extension/.wxt/tsconfig.json",
   "compilerOptions": {
     "types": ["chrome", "@webgpu/types", "node", "vite/client"],
     "resolveJsonModule": true
