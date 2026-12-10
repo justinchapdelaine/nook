@@ -78,12 +78,13 @@ export async function runHeliumChecks(ctx: RunContext) {
 
   ctx.log("Closing a tab and restoring it…");
   result.restore = await attempt(async () => {
+    // Find the entry by what is new in the list, as Nook's undo does: without
+    // the tabs permission, Chromium 153 hides a closed tab's address and title.
+    const recent = () => within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
+    const before = new Set((await recent()).map((s) => s.tab?.sessionId));
     await within(20, "Closing the tab", chrome.tabs.remove(first));
-    const closed = await within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
-    // Newest first, so the tab just closed is the first tab entry. Without
-    // the tabs permission, Chromium 153 hid its address and title (in CI;
-    // 158 showed them), so don't match on those.
-    const entry = closed.find((s) => s.tab);
+    const closed = await recent();
+    const entry = closed.find((s) => s.tab?.sessionId && !before.has(s.tab.sessionId));
     if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
     const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
     if (restored.tab?.id !== undefined) others.push(restored.tab.id);
