@@ -33,11 +33,11 @@
 import type { Engine } from "../../extension/core/runtime/engine";
 import { HostError } from "../../extension/core/runtime/engine";
 import type { HostErrorCode } from "../../extension/core/runtime/protocol";
+import { GROUPS_KEY, readItemLines } from "../../extension/core/tasks/group-tabs";
 import { TAG } from "../../extension/core/tasks/tags";
+import { readBatchTexts, TRANSLATIONS_KEY } from "../../extension/core/tasks/translate";
+import { CACHE, cacheKey, FAIL_NEXT_LOAD } from "./fake-engine-keys";
 
-export const CACHE = "nook-fake-models";
-const cacheKey = (id: string) => `https://fake.invalid/${id}`;
-export const FAIL_NEXT_LOAD = cacheKey("fail-next-load");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Upper-cases the text around any tags, and drops the tags, or the last tag with its words, when asked to. */
@@ -80,15 +80,15 @@ export function createEngine(): Engine {
       const task = request.jsonSchema
         ? (JSON.parse(request.jsonSchema) as { required: string[] }).required[0]
         : undefined;
-      if (task === "translations") {
-        const texts = Object.values(JSON.parse(text) as Record<string, string>);
+      if (task === TRANSLATIONS_KEY) {
+        const texts = readBatchTexts(text);
         if (/\bslow\b/i.test(text)) await sleep(1000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(
           /\bbadbatch\b/i.test(text)
             ? '{"translations":['
             : JSON.stringify({
-                translations: Object.fromEntries(
+                [TRANSLATIONS_KEY]: Object.fromEntries(
                   texts.map((t, i) => [
                     String(i + 1),
                     /\becho\b/i.test(t) ? t : (/\bdrift\b/i.test(t) ? "猫" : "") + upper(t),
@@ -98,7 +98,7 @@ export function createEngine(): Engine {
         );
         return { finishReason: "stop" };
       }
-      if (task === "groups") {
+      if (task === GROUPS_KEY) {
         if (/\bslow\b/i.test(text)) await sleep(2000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(fakeGrouping(text, request.temperature));
@@ -125,11 +125,10 @@ function fakeGrouping(prompt: string, temperature: number): string {
   if (/badjson/i.test(prompt)) return "{ not json";
   if (/flaky/i.test(prompt) && temperature === 0) return '{"groups":[{"name":"Gar';
   const groups = new Map<string, number[]>();
-  for (const [, n, rest] of prompt.matchAll(/^(\d+)\. (.*)$/gm)) {
-    // "Title (address)": the first word of the title names the group.
-    const word = (rest ?? "").match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
+  for (const { n, title } of readItemLines(prompt)) {
+    const word = title.match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
     const name = word[0]?.toUpperCase() + word.slice(1).toLowerCase();
-    groups.set(name, [...(groups.get(name) ?? []), Number(n)]);
+    groups.set(name, [...(groups.get(name) ?? []), n]);
   }
-  return JSON.stringify({ groups: [...groups].map(([name, tabs]) => ({ name, tabs })) });
+  return JSON.stringify({ [GROUPS_KEY]: [...groups].map(([name, tabs]) => ({ name, tabs })) });
 }

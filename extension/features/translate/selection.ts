@@ -68,7 +68,6 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
         continue;
       }
       const job = translate(part, {
-        family: settings.model,
         priority: "user",
         from,
         to,

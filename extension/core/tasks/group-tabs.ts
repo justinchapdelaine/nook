@@ -1,9 +1,9 @@
 // groupByTopic(): asks the model to sort tabs into named groups by topic, with
 // the reply held to a JSON schema, and checks the answer. Features call this
 // and never see the model, the prompt or the host.
-import { CONTEXT_WINDOW } from "../models";
 import type { ChatMessage } from "../runtime/protocol";
-import { hostClient, TaskError, toTaskError } from "./host";
+import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS } from "./budget";
+import { generate, TaskError } from "./host";
 
 /** One line of the prompt: one tab. */
 export interface TabItem {
@@ -18,13 +18,16 @@ export interface TopicGroup {
   items: number[];
 }
 
+/** Reply tokens for the JSON around the groups, and for each item in a group of its own (see maxTokensForGrouping). */
+const REPLY_BASE_TOKENS = 64;
+const TOKENS_PER_ITEM = 32;
+
 /**
  * Most items one request takes: the most for which maxTokensForGrouping
- * still leaves room for every item in a group of its own (64 + 32 × 94 =
- * 3072). Fewer go when long lines would not fit the context window (see
- * itemsThatFit).
+ * still leaves room for every item in a group of its own. Fewer go when
+ * long lines would not fit the context window (see itemsThatFit).
  */
-export const MAX_ITEMS = 94;
+export const MAX_ITEMS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_ITEM);
 const MAX_TITLE_CHARS = 80;
 const MAX_ADDRESS_CHARS = 80;
 export const MAX_NAME_CHARS = 40;
@@ -38,12 +41,18 @@ const oneLine = (text: string, max: number) => {
 /** A group name as the prompt shows it and a reply's names come back: on one line, cut to MAX_NAME_CHARS. */
 const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);
 
-// The end-to-end tests' fake engine (tests/e2e/fake-engine.ts) reads these lines, so keep the two in step.
 // One tab a line: a line standing for several tabs led the model to repeat its number once per tab.
 function itemLine(item: TabItem, n: number): string {
   const title = oneLine(item.title, MAX_TITLE_CHARS) || "Untitled";
   return `${n}. ${title} (${oneLine(item.address, MAX_ADDRESS_CHARS)})`;
 }
+
+/** The number and title of each item line in a grouping prompt, as itemLine writes them. For the end-to-end tests' fake engine. */
+export const readItemLines = (prompt: string) =>
+  [...prompt.matchAll(/^(\d+)\. (.*) \(.*\)$/gm)].map(([, n, title]) => ({ n: Number(n), title: title ?? "" }));
+
+/** The key a grouping reply puts its groups under; also how the fake engine tells a grouping request. */
+export const GROUPS_KEY = "groups";
 
 export function groupingPrompt(items: readonly TabItem[], existing: readonly string[]): ChatMessage[] {
   const lines = items.map((item, i) => itemLine(item, i + 1));
@@ -68,27 +77,6 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
 }
 
 /**
- * A cautious guess at a text's token count, with no tokenizer to hand: a
- * token for every two ASCII characters (English runs nearer four, but ids in
- * addresses split finely), one for each other character in the Basic
- * Multilingual Plane (accented, Cyrillic and CJK text often take one each),
- * and two for anything past it, such as emoji.
- */
-export function estimateTokens(text: string): number {
-  let ascii = 0;
-  let other = 0;
-  for (const char of text) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code < 128) ascii++;
-    else other += code > 0xffff ? 2 : 1;
-  }
-  return Math.ceil(ascii / 2) + other;
-}
-
-/** Room left in the window for the chat template and the guess being low. */
-const CONTEXT_MARGIN = 512;
-
-/**
  * How many of `items`, from the first, one request can take, at most
  * MAX_ITEMS: the prompt and the longest reply for that many must fit the
  * context window. Short lines all fit; long titles and addresses, above all
@@ -96,11 +84,10 @@ const CONTEXT_MARGIN = 512;
  */
 export function itemsThatFit(items: readonly TabItem[], existing: readonly string[]): number {
   let used = groupingPrompt([], existing).reduce((sum, message) => sum + estimateTokens(message.content), 0);
-  const limit = CONTEXT_WINDOW - CONTEXT_MARGIN;
   const count = Math.min(items.length, MAX_ITEMS);
   for (let n = 1; n <= count; n++) {
     used += estimateTokens(itemLine(items[n - 1] as TabItem, n)) + 1;
-    if (used + maxTokensForGrouping(n) > limit) return n - 1;
+    if (!fitsContext(used, maxTokensForGrouping(n))) return n - 1;
   }
   return count;
 }
@@ -115,7 +102,7 @@ export function groupingSchema(count: number): string {
   return JSON.stringify({
     type: "object",
     properties: {
-      groups: {
+      [GROUPS_KEY]: {
         type: "array",
         maxItems: count,
         items: {
@@ -129,7 +116,7 @@ export function groupingSchema(count: number): string {
         },
       },
     },
-    required: ["groups"],
+    required: [GROUPS_KEY],
     additionalProperties: false,
   });
 }
@@ -140,7 +127,8 @@ export function groupingSchema(count: number): string {
  * (the grammar allows whitespace between elements). itemsThatFit keeps the
  * prompt small enough to leave this much room.
  */
-export const maxTokensForGrouping = (count: number) => Math.min(3072, 64 + count * 32);
+export const maxTokensForGrouping = (count: number) =>
+  Math.min(MAX_OUTPUT_TOKENS, REPLY_BASE_TOKENS + count * TOKENS_PER_ITEM);
 
 /**
  * Checks a reply and turns it into groups, or returns why it doesn't check
@@ -165,7 +153,7 @@ export function parseGrouping(
   } catch {
     return { problem: "not JSON" };
   }
-  const groups = (parsed as { groups?: unknown } | null)?.groups;
+  const groups = (parsed as Record<string, unknown> | null)?.[GROUPS_KEY];
   if (!Array.isArray(groups)) return { problem: "no groups" };
   const used = new Set<number>();
   const result: TopicGroup[] = [];
@@ -195,10 +183,6 @@ export function checkReply(
   return finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply, count, existing);
 }
 
-export interface GroupByTopicOptions {
-  family: string;
-}
-
 /**
  * Groups `items` by topic. `existing` names the groups already in the
  * window, which the model may add to. Only the first items that fit one
@@ -207,47 +191,25 @@ export interface GroupByTopicOptions {
  * check out is asked for once more, with some randomness so it can differ;
  * a second failure throws TaskError, as does any host failure.
  */
-export async function groupByTopic(
-  items: readonly TabItem[],
-  existing: readonly string[],
-  options: GroupByTopicOptions,
-): Promise<TopicGroup[]> {
+export async function groupByTopic(items: readonly TabItem[], existing: readonly string[]): Promise<TopicGroup[]> {
   const count = itemsThatFit(items, existing);
   const messages = groupingPrompt(items.slice(0, count), existing);
   const jsonSchema = groupingSchema(count);
   let problem = "";
   for (const temperature of [0, 0.7]) {
-    let reply = "";
-    const request = hostClient().request(
-      {
-        type: "generate",
-        request: {
-          family: options.family,
-          priority: "user",
-          messages,
-          maxTokens: maxTokensForGrouping(count),
-          temperature,
-          jsonSchema,
-        },
-      },
-      {
-        onDelta: (delta) => {
-          reply += delta;
-        },
-        onRestart: () => {
-          reply = "";
-        },
-      },
-    );
-    const { finishReason } = await request.result.catch((error: unknown) => {
-      throw toTaskError(error);
-    });
-    const result = checkReply(reply, finishReason, count, existing);
+    const reply = await generate({
+      priority: "user",
+      messages,
+      maxTokens: maxTokensForGrouping(count),
+      temperature,
+      jsonSchema,
+    }).result;
+    const result = checkReply(reply.text, reply.finishReason, count, existing);
     // Verbose level, hidden unless asked for: the prompt and reply, for judging the model's groupings.
-    console.debug("Nook: tab grouping", { prompt: messages[1]?.content, reply });
+    console.debug("Nook: tab grouping", { prompt: messages[1]?.content, reply: reply.text });
     if (Array.isArray(result)) return result;
     problem = result.problem;
-    console.warn(`Nook: the model's tab grouping didn't check out (${problem})`, reply);
+    console.warn(`Nook: the model's tab grouping didn't check out (${problem})`, reply.text);
   }
   throw new TaskError(`The model's grouping didn't check out (${problem})`);
 }

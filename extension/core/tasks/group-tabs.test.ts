@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
-import { CONTEXT_WINDOW } from "../models";
+import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS } from "./budget";
 import {
-  estimateTokens,
   groupingPrompt,
   groupingSchema,
   itemsThatFit,
@@ -9,7 +8,22 @@ import {
   MAX_NAME_CHARS,
   maxTokensForGrouping,
   parseGrouping,
+  readItemLines,
 } from "./group-tabs";
+
+test("readItemLines reads each tab's number and title back from the prompt", () => {
+  const [, user] = groupingPrompt(
+    [
+      { title: "Lentil soup (vegan)", address: "bbcgoodfood.com/soup" },
+      { title: "", address: "example.org" },
+    ],
+    ["Trip"],
+  );
+  expect(readItemLines(user?.content ?? "")).toEqual([
+    { n: 1, title: "Lentil soup (vegan)" },
+    { n: 2, title: "Untitled" },
+  ]);
+});
 
 test("the prompt numbers each tab, one a line with its address, and names existing groups", () => {
   const [system, user] = groupingPrompt(
@@ -53,13 +67,7 @@ test("long lines in a script that takes a token a character make a request take 
   expect(fit).toBeLessThan(MAX_ITEMS);
   const prompt = groupingPrompt(long.slice(0, fit), []);
   const tokens = prompt.reduce((sum, message) => sum + estimateTokens(message.content), 0);
-  expect(tokens + maxTokensForGrouping(fit)).toBeLessThanOrEqual(CONTEXT_WINDOW);
-});
-
-test("estimateTokens counts two ASCII characters, one other character or half an emoji as a token", () => {
-  expect(estimateTokens("abcdef")).toBe(3);
-  expect(estimateTokens("東京")).toBe(2);
-  expect(estimateTokens("🙂")).toBe(2);
+  expect(fitsContext(tokens, maxTokensForGrouping(fit))).toBe(true);
 });
 
 test("the schema allows only the numbers in the prompt", () => {
@@ -71,7 +79,7 @@ test("the schema allows only the numbers in the prompt", () => {
 
 test("the token limit grows with the tabs and stays capped", () => {
   expect(maxTokensForGrouping(10)).toBeGreaterThan(maxTokensForGrouping(2));
-  expect(maxTokensForGrouping(1000)).toBe(3072);
+  expect(maxTokensForGrouping(1000)).toBe(MAX_OUTPUT_TOKENS);
   // A full request still has room for every tab in a group of its own.
   expect(maxTokensForGrouping(MAX_ITEMS)).toBe(64 + 32 * MAX_ITEMS);
 });

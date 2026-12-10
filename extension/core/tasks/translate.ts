@@ -1,24 +1,27 @@
-// translate(): turns a piece of text into a translation request, streams the
-// answer back, and checks it. Features call this and never see the model or
-// the host: this module owns the connection and turns host errors into reasons.
+// translate() and translateBatch(): turn text into translation requests,
+// stream the answers back through the shared host connection (see host.ts),
+// and check them. Features call these and never see the model or the host.
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
-import { hostClient, TaskError, toTaskError } from "./host";
+import { MAX_OUTPUT_TOKENS } from "./budget";
+import { generate, TaskError } from "./host";
 import { findRepetition } from "./repetition";
 import { inWrongScript } from "./scripts";
 import { hasTags, keepTags, stripTags } from "./tags";
 
-/** Longest text one request takes: with its answer, it fits the 8K context window even for Chinese or Japanese. */
+/**
+ * Longest text one request takes: with its answer, it fits the context
+ * window even for Chinese or Japanese, a token a character (translate.test.ts
+ * checks it against CONTEXT_WINDOW).
+ */
 export const MAX_INPUT_CHARS = 4000;
-/** Never ask for more than this many tokens. */
-const MAX_OUTPUT_TOKENS = 3072;
 
 /**
  * A token limit sized to the input, so a reply stuck repeating itself stops
  * soon. A token is at least one character in every language Nook offers,
  * and a translation rarely runs past 1.5 times the source's length.
  */
-export function maxTokensFor(text: string): number {
+function maxTokensFor(text: string): number {
   return Math.min(MAX_OUTPUT_TOKENS, Math.ceil(text.length * 1.5) + 64);
 }
 
@@ -50,7 +53,6 @@ export function translatePrompt(text: string, from: string | undefined, to: stri
 }
 
 export interface TranslateOptions {
-  family: string;
   priority: Priority;
   /** Source language, when known. */
   from?: string;
@@ -77,47 +79,21 @@ export const cleanerFor = (source: string) =>
 
 /**
  * Runs one translation request with the repetition guard watching its
- * stream: when the reply starts looping, the request is cancelled and the
+ * stream: when the reply starts looping, the request is stopped and the
  * reply kept up to the loop. `onReply` gets the reply so far each time it
  * changes. Host failures reject with TaskError.
  */
 function guardedRequest(
-  request: Omit<GenerateRequest, "temperature">,
+  request: Omit<GenerateRequest, "family" | "temperature">,
   source: string,
   options: { onReply?(reply: string): void; onLoading?(fraction: number): void },
 ): PendingRequest<{ reply: string; cut?: Translation["cut"] }> {
-  let reply = "";
-  let repeatedAt = -1;
-  const pending = hostClient().request(
-    { type: "generate", request: { ...request, temperature: 0 } },
-    {
-      onProgress: (_text, fraction) => options.onLoading?.(fraction),
-      onRestart: () => {
-        reply = "";
-        options.onReply?.("");
-      },
-      onDelta: (delta) => {
-        if (repeatedAt >= 0) return;
-        reply += delta;
-        repeatedAt = findRepetition(reply, source);
-        if (repeatedAt >= 0) {
-          reply = reply.slice(0, repeatedAt);
-          pending.cancel();
-        }
-        options.onReply?.(reply);
-      },
-    },
+  const pending = generate(
+    { ...request, temperature: 0 },
+    { ...options, stopAt: (reply) => findRepetition(reply, source) },
   );
-  const result = (async () => {
-    try {
-      const { finishReason } = await pending.result;
-      return finishReason === "length" ? { reply, cut: "length" as const } : { reply };
-    } catch (error) {
-      // The guard cancelled the reply itself; what came before the loop is the answer.
-      if (repeatedAt >= 0) return { reply, cut: "repetition" as const };
-      throw toTaskError(error);
-    }
-  })();
+  const cuts = { stop: undefined, length: "length", stopped: "repetition" } as const;
+  const result = pending.result.then(({ text, finishReason }) => ({ reply: text, cut: cuts[finishReason] }));
   return { result, cancel: pending.cancel };
 }
 
@@ -130,15 +106,14 @@ export const translateRequest = (text: string, from: string | undefined, to: str
 export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
   const clean = cleanerFor(text);
   const request = guardedRequest(
-    {
-      family: options.family,
-      priority: options.priority,
-      ...translateRequest(text, options.from, options.to),
-    },
+    { priority: options.priority, ...translateRequest(text, options.from, options.to) },
     text,
-    { onLoading: options.onLoading, onReply: (reply) => options.onText?.(clean(reply)) },
+    {
+      onLoading: options.onLoading,
+      onReply: (reply) => options.onText?.(clean(reply)),
+    },
   );
-  const result = request.result.then(({ reply, cut }) => (cut ? { text: clean(reply), cut } : { text: clean(reply) }));
+  const result = request.result.then(({ reply, cut }) => ({ text: clean(reply), cut }));
   return { result, cancel: request.cancel };
 }
 
@@ -153,6 +128,9 @@ export function fitsBatch(texts: readonly string[], next: string): boolean {
   if (texts.length >= BATCH_SIZE) return false;
   return texts.reduce((sum, text) => sum + text.length, next.length) <= MAX_BATCH_CHARS;
 }
+
+/** The key a batch reply puts its translations under; also how the end-to-end tests' fake engine tells a batch request. */
+export const TRANSLATIONS_KEY = "translations";
 
 /** The numbers a batch's texts go by, "1" to the batch's size. */
 const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1));
@@ -171,12 +149,15 @@ export function batchPrompt(texts: readonly string[], from: string | undefined, 
       role: "system",
       content:
         `Translate${source} to ${languageName(to)}. The user sends a JSON object of ${texts.length} separate texts from one web page, numbered 1 to ${texts.length}. ` +
-        `Reply with JSON only, in this shape: {"translations":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
+        `Reply with JSON only, in this shape: {"${TRANSLATIONS_KEY}":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
         `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.${tagRule(texts)}`,
     },
     { role: "user", content: JSON.stringify(numbered) },
   ];
 }
+
+/** A batch prompt's texts, in order, read back from its user message. For the end-to-end tests' fake engine. */
+export const readBatchTexts = (content: string) => Object.values(JSON.parse(content) as Record<string, string>);
 
 /** The reply's JSON schema: a translation under each text's number and no other, so a reply can't drop, merge or add texts. */
 export function batchSchema(count: number): string {
@@ -184,14 +165,14 @@ export function batchSchema(count: number): string {
   return JSON.stringify({
     type: "object",
     properties: {
-      translations: {
+      [TRANSLATIONS_KEY]: {
         type: "object",
         properties: Object.fromEntries(numbers.map((key) => [key, { type: "string" }])),
         required: numbers,
         additionalProperties: false,
       },
     },
-    required: ["translations"],
+    required: [TRANSLATIONS_KEY],
     additionalProperties: false,
   });
 }
@@ -206,6 +187,10 @@ function prose(text: string): boolean {
   return words.length >= 4 && words.filter((w) => /^\P{L}*\p{Ll}/u.test(w)).length > words.length / 2;
 }
 
+/** Added to every length in misaligned, so short texts, such as a menu item, don't swing the ratio. */
+const PAD = 12;
+const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+
 /**
  * Whether a batch's translations look misplaced. The schema fixes how many
  * there are, not which text each belongs to, and a small model sometimes
@@ -216,10 +201,6 @@ function prose(text: string): boolean {
  * was, or a text whose numbers all went missing, sends the batch back to
  * be translated text by text.
  */
-/** Added to every length in misaligned, so short texts, such as a menu item, don't swing the ratio. */
-const PAD = 12;
-const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
-
 export function misaligned(translations: readonly string[], texts: readonly string[]): boolean {
   const length = (list: readonly string[]) => list.reduce((sum, t) => sum + t.length + PAD, 0);
   const overall = length(translations) / length(texts);
@@ -276,7 +257,7 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
   } catch {
     return undefined;
   }
-  const translations = (parsed as { translations?: Record<string, unknown> } | null)?.translations;
+  const translations = (parsed as Record<string, Record<string, unknown> | undefined> | null)?.[TRANSLATIONS_KEY];
   if (typeof translations !== "object" || translations === null) return undefined;
   const result = keys(texts.length).map((key, i) => {
     const t = translations[key];
@@ -289,14 +270,8 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
   return misaligned(plain, plainTexts) ? undefined : result;
 }
 
-export interface BatchOptions {
-  family: string;
-  priority: Priority;
-  /** Source language, when known; one for the whole batch. */
-  from?: string;
-  to: string;
-  /** Called while the model loads, with a fraction from 0 to 1. */
-  onLoading?(fraction: number): void;
+/** As for translate(), with `from` one language for the whole batch. */
+export interface BatchOptions extends Omit<TranslateOptions, "onText"> {
   /**
    * A check of the caller's own on each translation, such as that it isn't
    * still in the source language. A batch with a translation it turns down
@@ -429,7 +404,7 @@ export function translateBatch(
   const send: BatchSender = {
     batch: async (batch) => {
       const request = guardedRequest(
-        { family: options.family, priority: options.priority, ...batchRequest(batch, options.from, options.to) },
+        { priority: options.priority, ...batchRequest(batch, options.from, options.to) },
         batch.join("\n"),
         { onLoading: options.onLoading },
       );

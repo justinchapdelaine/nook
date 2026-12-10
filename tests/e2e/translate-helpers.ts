@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD } from "./fake-engine";
+import { CACHE, FAIL_NEXT_LOAD } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
