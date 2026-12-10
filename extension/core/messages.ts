@@ -29,11 +29,13 @@ export interface TabActionResult {
  * Asks the service worker to run a tab action in the sender's window, or the
  * last focused one. Send it straight from a click handler: the service worker
  * asks for tab access first, and needs the click to still count as a user
- * gesture. Reply: TabActionResult.
+ * gesture. Reply: TabActionResult, or nothing as soon as the action is
+ * queued when `reply` is "received" (for the toolbar menu, which closes then).
  */
 export interface RunTabActionMessage {
   type: "tabs:run";
   action: TabAction;
+  reply?: "received";
 }
 
 /**
@@ -64,4 +66,13 @@ export interface OpenSetupMessage {
   type: "setup:open";
 }
 
-export type NookMessage = RunTabActionMessage | OpenSetupMessage;
+/**
+ * From the toolbar menu: translate the page in the last focused window's
+ * active tab, or show its original. Opening the menu grants activeTab for
+ * that tab, which is what lets Nook into the page. No reply.
+ */
+export interface TranslateActivePageMessage {
+  type: "page:translate";
+}
+
+export type NookMessage = RunTabActionMessage | OpenSetupMessage | TranslateActivePageMessage;

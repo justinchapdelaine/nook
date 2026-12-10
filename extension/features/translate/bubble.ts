@@ -10,29 +10,37 @@ const STYLE = `
   max-inline-size: min(28rem, calc(100vw - 16px));
   max-block-size: 50vh;
   overflow: auto;
-  padding: 10px 12px;
-  font: 15px/1.5 system-ui, sans-serif;
+  padding: var(--nook-space-2) var(--nook-space-3) var(--nook-space-3);
+  /* A note in the margin: an amber rule, and the translation set in the book serif. */
+  border-inline-start: 3px solid var(--nook-lamp);
+  font: 15px/1.5 var(--nook-font-body);
 }
 header {
   font-size: 12px;
-  color: light-dark(#5f6368, #a8abb3);
+  color: var(--nook-text-muted);
+}
+/* Centred on the status text as a flex item: vertical-align: middle set it a little low. */
+.status.working {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .status.working::before {
   content: "";
-  display: inline-block;
+  flex: none;
   inline-size: 6px;
   block-size: 6px;
-  margin-inline-end: 6px;
-  vertical-align: middle;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--nook-lamp);
+  box-shadow: 0 0 0 3px var(--nook-lamp-soft);
 }
 @media (prefers-reduced-motion: no-preference) {
   .status.working::before { animation: pulse 1.2s ease-in-out infinite; }
 }
 @keyframes pulse { 50% { opacity: 0.25; } }
 .text {
-  margin: 6px 0 0;
+  margin: var(--nook-space-1) 0 0;
+  font: 17px/1.45 var(--nook-font-display);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

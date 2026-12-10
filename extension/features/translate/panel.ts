@@ -3,7 +3,9 @@
 // can't reach it and page scripts can't read it, a popover in the top layer,
 // so it sits above the page whatever its z-indexes, and a top row with a
 // status line and a close button. All text goes into text nodes: model
-// output is never parsed as HTML.
+// output is never parsed as HTML. The look comes from Nook's design tokens
+// (core/theme/tokens.css), loaded into each shadow root.
+import TOKENS from "../../core/theme/tokens.css?inline";
 
 const BASE_STYLE = `
 .panel {
@@ -11,22 +13,26 @@ const BASE_STYLE = `
   margin: 0;
   box-sizing: border-box;
   inline-size: max-content;
-  border: 1px solid light-dark(#d0d4da, #44474e);
-  border-radius: 10px;
-  background: light-dark(#ffffff, #1f2024);
-  color: light-dark(#1b1c1f, #e3e3e8);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  border: 1px solid var(--nook-border-strong);
+  border-radius: var(--nook-radius);
+  background: var(--nook-surface);
+  color: var(--nook-text);
+  box-shadow: var(--nook-shadow);
   text-align: start;
-  transition: opacity 0.15s;
+  transition: opacity var(--nook-duration) var(--nook-ease);
   @starting-style { opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .panel { transition-duration: 0.05s; }
+/* With reduced motion the panel still fades in, which doesn't move; it only slides up without it. */
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    transition-property: opacity, translate;
+    @starting-style { translate: 0 4px; }
+  }
 }
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--nook-space-2);
 }
 .status { flex: 1; }
 button {
@@ -35,14 +41,14 @@ button {
   place-items: center;
   min-inline-size: 24px;
   min-block-size: 24px;
-  border-radius: 6px;
+  border-radius: var(--nook-radius);
   cursor: pointer;
   color: inherit;
 }
 button[hidden] { display: none; }
-button.close { font-size: 16px; line-height: 1; }
-button:hover { background: light-dark(#eef0f3, #2e3036); }
-button:focus-visible { outline: 2px solid light-dark(#1a62d6, #8ab4f8); outline-offset: 1px; }
+button.close { font-size: 16px; line-height: 1; color: var(--nook-text-muted); }
+button:hover { background: var(--nook-accent-soft); color: var(--nook-text); }
+button:focus-visible { outline: 2px solid var(--nook-focus); outline-offset: 1px; }
 `;
 
 export interface Panel {
@@ -73,7 +79,7 @@ export function openPanel(className: string, label: string, style: string, onClo
   host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
   const sheet = document.createElement("style");
-  sheet.textContent = BASE_STYLE + style;
+  sheet.textContent = TOKENS + BASE_STYLE + style;
 
   const panel = document.createElement("section");
   panel.className = `panel ${className}`;

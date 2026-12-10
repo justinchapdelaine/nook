@@ -9,19 +9,19 @@ const STYLE = `
   position: fixed;
   inset: auto 16px 16px auto;
   max-inline-size: min(22rem, calc(100vw - 32px));
-  padding: 8px 8px 8px 12px;
-  font: 13px/1.4 system-ui, sans-serif;
+  padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
+  font: 13px/1.4 var(--nook-font-body);
 }
 progress {
   display: block;
   inline-size: 100%;
-  margin-block-start: 6px;
-  accent-color: light-dark(#1a62d6, #8ab4f8);
+  margin-block-start: var(--nook-space-2);
+  accent-color: var(--nook-lamp);
 }
 progress[hidden] { display: none; }
 button.action {
-  padding-inline: 6px;
-  color: light-dark(#1a62d6, #8ab4f8);
+  padding-inline: var(--nook-space-2);
+  color: var(--nook-accent);
   font-weight: 600;
 }
 `;

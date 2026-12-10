@@ -1,0 +1,75 @@
+/*
+ * Nook's design tokens: the colours, fonts, spacing and timing the settings
+ * page and the in-page panels share. Change the look here, not in the
+ * components. The settings page reads them from :root; the in-page panels
+ * import this file as text into their closed shadow root, where they apply
+ * to .panel (set there, not on :host, so the page's own rules can't win).
+ *
+ * The warm reading nook: deep indigo, cream paper and a lamp amber, taken
+ * from the icon. The icon (extension/assets/icon.svg) and the toolbar badge
+ * (core/badge.ts) can't read CSS, so they keep their own copies of the
+ * colours they use: change those too when the palette changes.
+ *
+ * Every text colour, --nook-lamp included, has at least 4.5:1 contrast on
+ * --nook-bg and --nook-surface in both schemes; --nook-border-strong and
+ * --nook-focus, used only for edges, have at least 3:1.
+ *
+ * Sizes are in em, so they follow the text size around them: the settings
+ * page's root size, or a panel's own fixed size on a web page.
+ */
+:where(:root, .panel) {
+  /* Brand colours, as in the icon. Cream and amber are only drawn in the icon; they
+     are listed so tokens.test.ts can keep the icon and badge in step. */
+  --nook-indigo: #2f3a8f;
+  --nook-cream: #f6efe2;
+  --nook-amber: #e0a43a;
+
+  /* Surfaces and text. */
+  --nook-bg: light-dark(#f7f1e6, #161824);
+  --nook-surface: light-dark(#fffcf6, #20233a);
+  --nook-surface-sunk: light-dark(#f0e8d9, #1b1d2e);
+  --nook-border: light-dark(#e4d9c6, #34385a);
+  /* For the edges of controls, which need 3:1 against the surface. */
+  --nook-border-strong: light-dark(#8c7f6c, #80839f);
+  --nook-text: light-dark(#2b2620, #f1eadb);
+  --nook-text-muted: light-dark(#685d50, #b8b0a1);
+
+  /* Accents: indigo for actions and choices, amber for the lamp's glow (activity, progress). */
+  --nook-accent: light-dark(var(--nook-indigo), #b9c0f7);
+  --nook-on-accent: light-dark(#fffaf0, #1a1d33);
+  --nook-accent-soft: light-dark(#e9e8f5, #2a2f52);
+  --nook-lamp: light-dark(#985e0a, #efb653);
+  --nook-lamp-soft: light-dark(#f8e7c6, #3a3022);
+  --nook-danger: light-dark(#a3332a, #f2a199);
+  --nook-focus: light-dark(var(--nook-indigo), #efb653);
+
+  /* Type. Headings use a book serif that ships with Windows and macOS. */
+  --nook-font-body: system-ui, sans-serif;
+  --nook-font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --nook-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* Space, corners and depth. */
+  --nook-space-1: 0.25em;
+  --nook-space-2: 0.5em;
+  --nook-space-3: 0.75em;
+  --nook-space-4: 1.25em;
+  --nook-space-5: 2em;
+  --nook-radius: 6px;
+  /* Just enough lift for a panel to stand off the page it sits on. */
+  --nook-shadow: 0 2px 6px light-dark(rgb(60 40 10 / 0.1), rgb(0 0 0 / 0.35));
+
+  /*
+   * Motion. Colour changes keep it with reduced motion on; anything that
+   * moves opts in with prefers-reduced-motion: no-preference.
+   */
+  --nook-duration: 160ms;
+  --nook-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Windows high contrast: let the system colours through where a token would hide them. */
+  @media (forced-colors: active) {
+    --nook-accent: Highlight;
+    --nook-on-accent: HighlightText;
+    --nook-focus: Highlight;
+    --nook-lamp: Highlight;
+  }
+}

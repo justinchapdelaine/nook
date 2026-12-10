@@ -43,7 +43,7 @@ export default defineConfig({
     const testBuild = mode === "e2e" || mode === "smoke";
     return {
       name: "Nook",
-      version: "0.6.0",
+      version: "0.7.0",
       description: "Tab tools and translation that run only on your device.",
       minimum_chrome_version: "153",
       // Each permission's reason is in CHROMEWEBSTORE.md.
@@ -62,7 +62,7 @@ export default defineConfig({
       // Asked for on the first tab action, not at install.
       optional_permissions: testBuild ? [] : ["tabs"],
       ...(testBuild ? { host_permissions: ["<all_urls>"] } : {}),
-      action: { default_title: "Nook: right-click for tab tools" },
+      action: { default_title: "Nook" },
       commands: {
         ...TAB_COMMANDS,
         "translate-selection": {

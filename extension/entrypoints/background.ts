@@ -1,6 +1,7 @@
-// Service worker: wires the menus, keyboard shortcuts and messages to the
-// tab tools and the translator, reports results on the toolbar badge, and
-// opens and closes the offscreen document that hosts the model.
+// Service worker: wires the right-click menus, keyboard shortcuts and
+// messages (the toolbar menu's buttons among them) to the tab tools and the
+// translator, reports results on the toolbar badge, and opens and closes the
+// offscreen document that hosts the model.
 import { defineBackground } from "wxt/utils/define-background";
 
 /** True only in the test builds (see wxt.config.ts). */
@@ -53,8 +54,11 @@ function runTabAction(action: TabAction, windowId: number | undefined): Promise<
   // runAfter handles a refusal, maybe only after an earlier action finishes;
   // mark it handled now so the worker doesn't log it as uncaught meanwhile.
   granted.catch(() => {});
+  // The window is the one in front now, not when an earlier action finishes.
+  const target = (async () => windowId ?? (await chrome.windows.getLastFocused()).id)();
+  target.catch(() => {});
   const previous = queue;
-  const result = runAfter(previous, action, windowId, granted);
+  const result = runAfter(previous, action, target, granted);
   queue = result;
   return result;
 }
@@ -62,7 +66,7 @@ function runTabAction(action: TabAction, windowId: number | undefined): Promise<
 async function runAfter(
   previous: Promise<unknown>,
   action: TabAction,
-  windowId: number | undefined,
+  windowId: Promise<number | undefined>,
   granted: Promise<boolean>,
 ): Promise<TabActionResult> {
   await previous;
@@ -71,7 +75,7 @@ async function runAfter(
     if (!(await granted)) {
       result = { action, count: 0, error: "no-permission" };
     } else {
-      const target = windowId ?? (await chrome.windows.getLastFocused()).id;
+      const target = await windowId;
       if (target === undefined) throw new Error("No browser window is open");
       result = { action, ...(await RUN[action](target)) };
     }
@@ -200,9 +204,25 @@ export default defineBackground({
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
         return false;
       }
+      // Only the toolbar menu sends this, so the page is the active tab of
+      // the window it was opened from. The reply only says the message
+      // arrived: the page shows its own progress.
+      if (message?.type === "page:translate") {
+        sendResponse();
+        void (async () => {
+          const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+          await translatePage(tab);
+        })().catch((error: unknown) => console.error("Nook: translating the page failed", error));
+        return false;
+      }
       if (message?.type !== "tabs:run" || !isTabAction(message.action)) return false;
       // runTabAction makes its permission request before this awaits anything.
-      void (async () => sendResponse(await runTabAction(message.action, sender.tab?.windowId)))();
+      const result = runTabAction(message.action, sender.tab?.windowId);
+      if (message.reply === "received") {
+        sendResponse();
+        return false;
+      }
+      void (async () => sendResponse(await result))();
       return true;
     });
 

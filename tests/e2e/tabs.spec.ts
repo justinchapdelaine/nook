@@ -163,3 +163,16 @@ test("undo still works after the service worker restarts", async ({ context }) =
   expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
   expect(await windowTabs(page)).toEqual(before);
 });
+
+test("the toolbar menu runs a tab action and shows each action's shortcut", async ({ context, extensionId }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, ["http://a.example.com/x", "http://a.example.com/x#part"]);
+  // The menu opens as a popup on a real click; here it is opened as a page in the same window.
+  const menu = await context.newPage();
+  await menu.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(menu.locator("button kbd")).toHaveText(["", "Alt+Shift+G", "Alt+Shift+D", "Alt+Shift+U"]);
+
+  await menu.getByRole("button", { name: /Close duplicates/ }).click();
+  await expect.poll(() => badge(page)).toBe("1");
+  expect((await windowTabs(page)).map((t) => t.url)).not.toContain("http://a.example.com/x#part");
+});
