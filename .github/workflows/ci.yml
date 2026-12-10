@@ -1,7 +1,8 @@
 # Runs Biome, TypeScript and the tests on each pull request and each push
 # to main. The end-to-end tests load the built extension, with a fake model,
-# in headless Chromium; the real-model smoke test needs a GPU and stays
-# manual (npm run test:smoke).
+# in headless Chromium. The real-model smoke test is slow, downloads the
+# model, and needs a real GPU for its replies, so it runs on demand
+# (npm run test:smoke).
 name: CI
 
 on:
