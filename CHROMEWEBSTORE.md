@@ -95,6 +95,7 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.5.0 | 2026-12-08 | Translate page keeps links and inline formatting working. | Draft, not submitted |
 | 0.5.2 | 2026-12-09 | Words inside lost formatting are no longer dropped, and lost links are put back. | Draft, not submitted |
 | 0.6.0 | 2026-12-09 | Clear messages when the model can't download or load, settings open at the model step on install, and Nook's own icon. | Draft, not submitted |
+| 0.7.0 | 2026-12-10 | A new look for the settings page and the translation panels, in light and dark. | Draft, not submitted |
 
 ## Review notes
 
