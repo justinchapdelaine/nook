@@ -3,7 +3,7 @@
 // has needed the model for the idle time (from its URL, ?idleMinutes=10, or
 // as changed since on the settings page), which frees GPU memory. With no
 // model loaded (after Group tabs found none downloaded, or a settings page
-// that only checked the models) it closes after half a minute instead, as
+// that only checked the models) it closes after a few seconds instead, as
 // it holds nothing worth keeping. It reopens on the next request and
 // reloads from cache.
 
@@ -12,11 +12,13 @@ import { HOST_PORT } from "../../core/runtime/protocol";
 import type { WorkerIn, WorkerOut } from "../../core/runtime/worker";
 import { DEFAULT_IDLE_MINUTES } from "../../core/settings";
 
-/** True only in the test builds (see wxt.config.ts). */
-declare const __NOOK_TEST_BUILD__: boolean;
-
-/** How long the document stays open with no model loaded; a moment in the test builds. */
-const EMPTY_IDLE_MS = __NOOK_TEST_BUILD__ ? 1_000 : 30_000;
+/**
+ * How long the document stays open with no model loaded. Not 0: a client
+ * lets go of its port between two requests (the settings page checks the
+ * models, then downloads one), and closing in that gap would turn the
+ * second request away.
+ */
+const EMPTY_IDLE_MS = 5_000;
 
 let idleMs = Number(new URLSearchParams(location.search).get("idleMinutes") ?? DEFAULT_IDLE_MINUTES) * 60_000;
 

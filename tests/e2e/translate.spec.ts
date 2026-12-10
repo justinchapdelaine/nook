@@ -110,7 +110,7 @@ test("with no model loaded, the model host closes well before the idle time", as
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B isn't downloaded yet. Translation needs it.");
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   await page.goto("about:blank");
-  // The idle time stays at its 10-minute default; test builds wait a moment instead of half a minute.
+  // The idle time stays at its 10-minute default.
   await expect
     .poll(() => serviceWorker.evaluate(() => chrome.offscreen.hasDocument()), { timeout: 10_000 })
     .toBe(false);
