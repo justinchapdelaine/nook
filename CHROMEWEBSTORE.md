@@ -30,7 +30,7 @@ FEATURES
 
 HOW TO USE
 1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB, or 0.45 GB for the lighter one). This is a one-time download.
-2. Right-click a page, or Nook's toolbar icon, to translate. Right-click the toolbar icon or a tab for the tab tools.
+2. Click Nook's toolbar icon for its menu: Translate page and the tab tools. They are also on the right-click menus of a page, the toolbar icon and a tab.
 3. Change the language to translate into, the shortcuts and the sites where translation is off in Settings.
 
 LANGUAGES
@@ -63,7 +63,7 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `sessions` | permissions | Undo last change reopens tabs that Close duplicates closed from the browser's recently closed list, so they come back with their back and forward history. |
 | `publicSuffix` | permissions | Group tabs puts tabs from the same site together, for example news.bbc.co.uk and www.bbc.co.uk, by asking the browser for each address's registrable domain. |
 | `tabs` | optional_permissions | Not granted at install. Asked for the first time the user runs a tab tool. Nook reads the addresses and titles of the tabs in the current window to find tabs showing the same page and to group tabs by site or by topic. Addresses are compared, and titles and addresses sorted into topics by the on-device model, on the device; neither is sent anywhere. |
-| `activeTab` | permissions | When the user picks Translate selection or Translate page from a right-click menu or presses its shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation under it, or to translate the page's text in place and put the original back on request. Nook has no access to pages otherwise. |
+| `activeTab` | permissions | When the user picks Translate selection or Translate page from a right-click menu or Nook's toolbar menu, or presses its shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation under it, or to translate the page's text in place and put the original back on request. Nook has no access to pages otherwise. |
 | `scripting` | permissions | Translate selection and Translate page add Nook's translator to the page the user is on, only after the user picks one of them there. Nothing is added to pages in advance. |
 | `offscreen` | permissions | The on-device language model, used for translation and for grouping tabs by topic, runs in a hidden extension page, which keeps it loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
 | `unlimitedStorage` | permissions | The language model is a file of about 1.1 GB (0.45 GB for the lighter model), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
@@ -96,13 +96,14 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.5.2 | 2026-12-09 | Words inside lost formatting are no longer dropped, and lost links are put back. | Draft, not submitted |
 | 0.6.0 | 2026-12-09 | Clear messages when the model can't download or load, settings open at the model step on install, and Nook's own icon. | Draft, not submitted |
 | 0.7.0 | 2026-12-10 | A new look for the settings page and the translation panels, in light and dark. | Draft, not submitted |
+| 0.8.0 | 2026-12-10 | Clicking Nook's toolbar icon opens a small menu with Translate page and the tab tools. | Draft, not submitted |
 
 ## Review notes
 
 - The keyboard shortcuts (Alt+Shift+L, Alt+Shift+G, Alt+Shift+D, Alt+Shift+U) need no permission.
 - The extension page content security policy allows `'wasm-unsafe-eval'` because the on-device model's code is WebAssembly, compiled at run time. Those files ship inside the package (`model-libs/`); none is fetched from the network.
 - To test translation: open Settings, download the model, then select text on any page and pick Translate selection, or right-click a page and pick Translate page (pick it again to see the original).
-- To test grouping by topic: with the model downloaded, open a few tabs on different subjects and pick Group tabs from the toolbar icon's right-click menu.
+- To test grouping by topic: with the model downloaded, open a few tabs on different subjects and click Nook's toolbar icon and pick Group tabs.
 - A new install opens Nook's settings at the model step once. Nothing else opens a page unless the user asks.
 
 ## Before submitting
