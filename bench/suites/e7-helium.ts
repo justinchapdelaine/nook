@@ -97,7 +97,13 @@ export async function runHeliumChecks(ctx: RunContext) {
       closed = await within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
       entry = closed.find((s) => s.tab && (s.tab.url === url || s.tab.title === "Nook Bench test tab"));
     }
-    if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
+    if (!entry?.tab?.sessionId) {
+      // What the list held instead, to see why the tab wasn't found.
+      const entries = closed.map((s) =>
+        s.window ? "a window" : (s.tab?.url ?? s.tab?.title ?? "a tab with no address"),
+      );
+      return { found: false, entries };
+    }
     const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
     if (restored.tab?.id !== undefined) others.push(restored.tab.id);
     return { found: true, restored: Boolean(restored.tab), urlVisible: Boolean(entry.tab.url) };
