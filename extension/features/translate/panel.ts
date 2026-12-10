@@ -13,8 +13,8 @@ const BASE_STYLE = `
   margin: 0;
   box-sizing: border-box;
   inline-size: max-content;
-  border: 1px solid var(--nook-border);
-  border-radius: var(--nook-radius);
+  border: 1px solid var(--nook-border-strong);
+  border-radius: var(--nook-radius-sm);
   background: var(--nook-surface);
   color: var(--nook-text);
   box-shadow: var(--nook-shadow);

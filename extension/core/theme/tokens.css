@@ -55,9 +55,8 @@
   --nook-space-5: 2em;
   --nook-radius-sm: 6px;
   --nook-radius: 12px;
-  --nook-shadow:
-    0 1px 2px light-dark(rgb(60 40 10 / 0.08), rgb(0 0 0 / 0.3)),
-    0 8px 24px light-dark(rgb(60 40 10 / 0.12), rgb(0 0 0 / 0.35));
+  /* Just enough lift for a panel to stand off the page it sits on. */
+  --nook-shadow: 0 2px 6px light-dark(rgb(60 40 10 / 0.1), rgb(0 0 0 / 0.35));
 
   /*
    * Motion. Colour changes keep it with reduced motion on; anything that
