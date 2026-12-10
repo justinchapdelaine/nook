@@ -22,7 +22,14 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run check
+      # The packaged model libraries, checked by hash, so a hit downloads nothing.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            extension/public/model-libs
+            bench/public/model-libs
+          key: model-libs-${{ hashFiles('models/models.json', 'bench/models.json') }}
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run test:e2e
