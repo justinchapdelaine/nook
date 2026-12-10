@@ -54,8 +54,11 @@ function runTabAction(action: TabAction, windowId: number | undefined): Promise<
   // runAfter handles a refusal, maybe only after an earlier action finishes;
   // mark it handled now so the worker doesn't log it as uncaught meanwhile.
   granted.catch(() => {});
+  // The window is the one in front now, not when an earlier action finishes.
+  const target = (async () => windowId ?? (await chrome.windows.getLastFocused()).id)();
+  target.catch(() => {});
   const previous = queue;
-  const result = runAfter(previous, action, windowId, granted);
+  const result = runAfter(previous, action, target, granted);
   queue = result;
   return result;
 }
@@ -63,7 +66,7 @@ function runTabAction(action: TabAction, windowId: number | undefined): Promise<
 async function runAfter(
   previous: Promise<unknown>,
   action: TabAction,
-  windowId: number | undefined,
+  windowId: Promise<number | undefined>,
   granted: Promise<boolean>,
 ): Promise<TabActionResult> {
   await previous;
@@ -72,7 +75,7 @@ async function runAfter(
     if (!(await granted)) {
       result = { action, count: 0, error: "no-permission" };
     } else {
-      const target = windowId ?? (await chrome.windows.getLastFocused()).id;
+      const target = await windowId;
       if (target === undefined) throw new Error("No browser window is open");
       result = { action, ...(await RUN[action](target)) };
     }
