@@ -3,12 +3,12 @@
 // relays each client port's messages here, tagged with the port's id.
 import type { ModelBuild } from "../models";
 import { FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
-import { CancelledError, Scheduler, type Ticket } from "../scheduler";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
 import { explainLoadError } from "./load-errors";
 import type { ClientMessage, HostMessage, HostRequest, HostResults, ModelStatus } from "./protocol";
 import { HEARTBEAT_MS } from "./protocol";
+import { CancelledError, Scheduler, type Ticket } from "./scheduler";
 
 type Send = (message: HostMessage) => void;
 

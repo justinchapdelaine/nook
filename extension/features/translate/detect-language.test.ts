@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseLanguage, sameLanguage } from "./language";
+import { chooseLanguage, sameLanguage } from "./detect-language";
 
 const reliable = (language: string) => ({ isReliable: true, languages: [{ language, percentage: 99 }] });
 

@@ -5,8 +5,8 @@ import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
 import type { BubbleView } from "./bubble";
 import { openBubble } from "./bubble";
+import { detectLanguage, sameLanguage } from "./detect-language";
 import { reportFailure } from "./failure";
-import { detectLanguage, sameLanguage } from "./language";
 import { languageLabel } from "./languages";
 import { paragraphs } from "./segments";
 

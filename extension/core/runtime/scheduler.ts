@@ -4,7 +4,7 @@
 // served. When user work arrives while background work runs, the
 // running job is stopped and put back at the front of its queue, to start
 // again from the beginning once the user work is done.
-import type { Priority } from "./runtime/protocol";
+import type { Priority } from "./protocol";
 
 export interface Job<T> {
   /** Background jobs must be safe to stop part-way and run again from the start. */
