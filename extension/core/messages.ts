@@ -64,4 +64,13 @@ export interface OpenSetupMessage {
   type: "setup:open";
 }
 
-export type NookMessage = RunTabActionMessage | OpenSetupMessage;
+/**
+ * From the toolbar menu: translate the page in the last focused window's
+ * active tab, or show its original. Opening the menu grants activeTab for
+ * that tab, which is what lets Nook into the page. No reply.
+ */
+export interface TranslateActivePageMessage {
+  type: "page:translate";
+}
+
+export type NookMessage = RunTabActionMessage | OpenSetupMessage | TranslateActivePageMessage;

@@ -1,0 +1,63 @@
+@import "../../core/theme/base.css";
+
+/* A short menu in the book-page look: the name, then the actions in ruled groups. */
+body {
+  inline-size: 17rem;
+  padding: var(--nook-space-3) 0 var(--nook-space-2);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: var(--nook-space-2);
+  padding-inline: var(--nook-space-4);
+  margin-block-end: var(--nook-space-2);
+
+  img {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.3rem;
+  }
+}
+
+nav {
+  display: grid;
+}
+
+hr {
+  inline-size: 100%;
+  margin-block: var(--nook-space-1);
+  border: 0;
+  border-block-start: 1px solid var(--nook-border);
+}
+
+/* Menu rows rather than the base sheet's buttons: full width, no edge, the shortcut at the end. */
+nav button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--nook-space-3);
+  padding: var(--nook-space-2) var(--nook-space-4);
+  color: var(--nook-text);
+  text-align: start;
+  border: 0;
+  border-radius: 0;
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+kbd {
+  font-family: var(--nook-font-mono);
+  font-size: 0.8em;
+  color: var(--nook-text-muted);
+}
+
+.note {
+  margin: var(--nook-space-2) var(--nook-space-4) 0;
+}

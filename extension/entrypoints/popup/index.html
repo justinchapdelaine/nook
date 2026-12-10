@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Nook</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <img src="../../assets/icon.svg" alt="" />
+      <h1>Nook</h1>
+    </header>
+    <nav aria-label="Nook">
+      <button type="button" data-run="translate-page">Translate page <kbd data-command="translate-page"></kbd></button>
+      <hr />
+      <button type="button" data-run="group-tabs">Group tabs <kbd data-command="group-tabs"></kbd></button>
+      <button type="button" data-run="close-duplicates">
+        Close duplicates <kbd data-command="close-duplicates"></kbd>
+      </button>
+      <button type="button" data-run="undo">Undo last change <kbd data-command="undo"></kbd></button>
+      <hr />
+      <button type="button" data-run="settings">Settings</button>
+    </nav>
+    <p class="note">To translate a few words, select them and right-click.</p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

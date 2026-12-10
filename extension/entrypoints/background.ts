@@ -1,6 +1,7 @@
-// Service worker: wires the menus, keyboard shortcuts and messages to the
-// tab tools and the translator, reports results on the toolbar badge, and
-// opens and closes the offscreen document that hosts the model.
+// Service worker: wires the right-click menus, keyboard shortcuts and
+// messages (the toolbar menu's buttons among them) to the tab tools and the
+// translator, reports results on the toolbar badge, and opens and closes the
+// offscreen document that hosts the model.
 import { defineBackground } from "wxt/utils/define-background";
 
 /** True only in the test builds (see wxt.config.ts). */
@@ -198,6 +199,13 @@ export default defineBackground({
       }
       if (message?.type === "setup:open") {
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
+        return false;
+      }
+      if (message?.type === "page:translate") {
+        chrome.tabs
+          .query({ active: true, lastFocusedWindow: true })
+          .then(([tab]) => translatePage(tab))
+          .catch((error: unknown) => console.error("Nook: translating the page failed", error));
         return false;
       }
       if (message?.type !== "tabs:run" || !isTabAction(message.action)) return false;
