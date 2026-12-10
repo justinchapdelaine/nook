@@ -53,7 +53,8 @@ strong {
 }
 
 /* What the form controls share: the page's type, and an edge with 3:1 contrast. */
-:is(button, select, textarea, input[type="text"]) {
+/* :where() keeps this at zero specificity, so the rules below can refine it. */
+:where(button, select, textarea, input[type="text"]) {
   font: inherit;
   border: 1px solid var(--nook-border-strong);
   border-radius: var(--nook-radius);
