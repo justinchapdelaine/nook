@@ -2,7 +2,10 @@
 // itself after a few seconds.
 
 const SHOW_MS = 4000;
-const COLORS = { done: "#2f6f4f", info: "#5f6368", error: "#b3261e" } as const;
+// From Nook's palette (core/theme/tokens.css): the brand indigo, the muted
+// text and the danger colours of the light scheme, each at least 6:1 with
+// the white badge text. The badge API takes plain colours, not CSS tokens.
+const COLORS = { done: "#2f3a8f", info: "#685d50", error: "#a3332a" } as const;
 
 let clearTimer: ReturnType<typeof setTimeout> | undefined;
 

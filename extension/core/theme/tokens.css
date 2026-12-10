@@ -6,8 +6,9 @@
  * to .panel (set there, not on :host, so the page's own rules can't win).
  *
  * The warm reading nook: deep indigo, cream paper and a lamp amber, taken
- * from the icon (extension/assets/icon.svg, which keeps its own copy of the
- * three brand colours, as does core/badge.ts). Every text colour has at
+ * from the icon. The icon (extension/assets/icon.svg) and the toolbar badge
+ * (core/badge.ts) can't read CSS, so they keep their own copies of the
+ * colours they use: change those too when the palette changes. Every text colour has at
  * least 4.5:1 contrast on --nook-bg and --nook-surface in both schemes;
  * --nook-border-strong, --nook-lamp and --nook-focus have at least 3:1.
  *
