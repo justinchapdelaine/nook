@@ -406,3 +406,16 @@ test("a selection of several paragraphs is translated one paragraph at a time", 
   await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
   expect((await bubble(page))?.text).toMatch(/LE RÉVEILLER\. MERGE\n+LE CHIEN MERGE DORT AUSSI DANS LE JARDIN\.$/);
 });
+
+test("Translate page in the toolbar menu translates the active tab", async ({ page, context, extensionId }) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  // The menu opens as a popup over the active tab on a real click; here it is
+  // a background tab, so the article stays the active one.
+  const menu = await context.newPage();
+  await menu.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.bringToFront();
+  await menu.getByRole("button", { name: /Translate page/ }).click();
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
+});
