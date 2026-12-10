@@ -6,9 +6,16 @@ import { expect, test } from "vitest";
 // copies of Nook's colours. This keeps those copies in the palette.
 const EXTENSION = join(import.meta.dirname, "../..");
 const read = (path: string) => readFile(join(EXTENSION, path), "utf8");
-const hexes = (text: string) => [...text.matchAll(/#[0-9a-f]{6}\b/gi)].map(([hex]) => hex.toLowerCase());
+// Hex colours, long or short (#fff), as six-digit lower case.
+const hexes = (text: string) =>
+  [...text.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map(
+    ([, hex = ""]) => `#${(hex.length === 3 ? hex.replace(/./g, "$&$&") : hex).toLowerCase()}`,
+  );
 
 test("the icon's and the badge's colours are in the design tokens", async () => {
+  // Colours written any other way (rgb(), names) would slip past the check below.
+  for (const path of ["assets/icon.svg", "core/badge.ts"])
+    expect(await read(path)).not.toMatch(/rgba?\(|hsla?\(|"(white|black)"/i);
   const tokens = hexes(await read("core/theme/tokens.css"));
   // White is the badge's text colour, not part of the palette.
   const copies = [...hexes(await read("assets/icon.svg")), ...hexes(await read("core/badge.ts"))].filter(
