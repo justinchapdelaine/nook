@@ -50,11 +50,13 @@ async function panel(page: Page, className: string, then?: (cdp: CDPSession, pan
 /** Runs `fn` with `this` set to the node, and returns what it returns. */
 async function callOn(cdp: CDPSession, node: Node, fn: string) {
   const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: node.backendNodeId });
-  const { result } = await cdp.send("Runtime.callFunctionOn", {
+  const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
     objectId: object.objectId,
     functionDeclaration: fn,
     returnByValue: true,
   });
+  if (exceptionDetails)
+    throw new Error(`In the page: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
   return result.value;
 }
 
@@ -72,13 +74,21 @@ export async function indicator(page: Page): Promise<{ status: string; action?: 
   return { status: textOf(find(found, "status")), action: hidden(action) ? undefined : textOf(action) };
 }
 
-/** The bubble's computed background and border colours, to check the shared look reached its shadow root. */
-export async function bubbleColors(page: Page): Promise<{ background: string; border: string } | undefined> {
-  let colors: { background: string; border: string } | undefined;
-  await panel(page, "bubble", async (cdp, bubble) => {
+/**
+ * What a panel looks like in the light scheme, from core/theme/tokens.css:
+ * --nook-surface behind it and --nook-border-strong around it. When the
+ * tokens don't reach the shadow root, the background reads transparent and
+ * the border falls back to the text colour.
+ */
+export const PANEL_COLORS = { background: "rgb(255, 252, 246)", border: "rgb(140, 127, 108)" };
+
+/** A panel's computed background and border colours, or null with no such panel. */
+export async function panelColors(page: Page, className: "bubble" | "indicator") {
+  let colors: typeof PANEL_COLORS | null = null;
+  await panel(page, className, async (cdp, found) => {
     colors = await callOn(
       cdp,
-      bubble,
+      found,
       "function () { const s = getComputedStyle(this); return { background: s.backgroundColor, border: s.borderTopColor }; }",
     );
   });

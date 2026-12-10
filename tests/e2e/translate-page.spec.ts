@@ -6,6 +6,8 @@ import {
   bubble,
   download,
   indicator,
+  PANEL_COLORS,
+  panelColors,
   pickTranslatePage,
   pickTranslateSelection,
   pressIndicatorAction,
@@ -45,6 +47,7 @@ test("the page is translated in place and put back exactly on Show original", as
   await pickTranslatePage(serviceWorker, page.url());
   await expect.poll(() => finished(page)).toBe("Translated from French.");
   expect(await indicator(page)).toEqual({ status: "Translated from French.", action: "Show original" });
+  expect(await panelColors(page, "indicator")).toEqual(PANEL_COLORS);
 
   expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
   expect(await text(page, "#plain")).toBe(
