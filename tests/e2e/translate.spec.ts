@@ -55,8 +55,8 @@ test("a selection's translation streams into a bubble under it", async ({ page, 
   // The theme's colours reach the closed shadow root: a solid panel with an edge, not see-through.
   const transparent = "rgba(0, 0, 0, 0)";
   const colors = await bubbleColors(page);
-  expect(colors.background).not.toBe(transparent);
-  expect(colors.border).not.toBe(transparent);
+  expect(colors?.background).not.toBe(transparent);
+  expect(colors?.border).not.toBe(transparent);
   // Escape closes it.
   await page.keyboard.press("Escape");
   await expect.poll(() => bubble(page)).toBeNull();
