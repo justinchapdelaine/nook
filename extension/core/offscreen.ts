@@ -22,15 +22,15 @@ export function ensureOffscreen(): Promise<void> {
     // createDocument can resolve before the document's script has added its
     // port listener, and a port opened before then never reaches it. Wait
     // for the document to say it is ready.
-    let listener: ((message: OffscreenMessage) => void) | undefined;
-    const ready = new Promise<void>((resolve, reject) => {
-      listener = (message) => {
-        if (message?.type === "offscreen:ready") resolve();
-      };
-      chrome.runtime.onMessage.addListener(listener);
-      setTimeout(() => reject(new Error("The model host didn't start")), READY_TIMEOUT_MS);
-    }).finally(() => {
-      if (listener) chrome.runtime.onMessage.removeListener(listener);
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const listener = (message: OffscreenMessage) => {
+      if (message?.type === "offscreen:ready") resolve();
+    };
+    chrome.runtime.onMessage.addListener(listener);
+    const timer = setTimeout(() => reject(new Error("The model host didn't start")), READY_TIMEOUT_MS);
+    const ready = promise.finally(() => {
+      clearTimeout(timer);
+      chrome.runtime.onMessage.removeListener(listener);
     });
     ready.catch(() => {}); // Handled below; this keeps a failed createDocument from leaving it unhandled.
     const { idleMinutes } = await getSettings();

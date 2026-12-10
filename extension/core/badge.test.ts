@@ -27,14 +27,14 @@ describe("badge", () => {
   });
 
   it("keeps a badge shown while an earlier flash was still being set", async () => {
-    void flashBadge("0", "info", "nothing to do");
+    void flashBadge("0", "nothing to do", "info");
     void showBadge("…", "working…");
     await vi.advanceTimersByTimeAsync(10_000);
     expect(text).toBe("…");
   });
 
   it("clears a flash after a few seconds", async () => {
-    void flashBadge("3", "done", "closed 3 tabs");
+    void flashBadge("3", "closed 3 tabs", "done");
     await vi.advanceTimersByTimeAsync(10_000);
     expect(text).toBe("");
   });

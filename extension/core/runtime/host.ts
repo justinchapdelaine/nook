@@ -87,13 +87,10 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
     const follow: Progress = (text, fraction) => send({ id, kind: "progress", text, fraction });
     const { followers } = entry;
     followers.add(follow);
-    let stopped!: () => void;
-    const cancelled = new Promise<never>((_, reject) => {
-      stopped = () => reject(new CancelledError());
-    });
+    const cancelled = Promise.withResolvers<never>();
     return {
-      result: Promise.race([entry.result, cancelled]).finally(() => followers.delete(follow)),
-      cancel: stopped,
+      result: Promise.race([entry.result, cancelled.promise]).finally(() => followers.delete(follow)),
+      cancel: () => cancelled.reject(new CancelledError()),
     };
   }
 

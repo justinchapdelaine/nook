@@ -6,8 +6,9 @@
 import type { OffscreenMessage } from "../../core/runtime/protocol";
 import { HOST_PORT } from "../../core/runtime/protocol";
 import type { WorkerIn, WorkerOut } from "../../core/runtime/worker";
+import { DEFAULT_IDLE_MINUTES } from "../../core/settings";
 
-let idleMs = Number(new URLSearchParams(location.search).get("idleMinutes") ?? 10) * 60_000;
+let idleMs = Number(new URLSearchParams(location.search).get("idleMinutes") ?? DEFAULT_IDLE_MINUTES) * 60_000;
 
 const worker = new Worker(new URL("../../core/runtime/worker.ts", import.meta.url), { type: "module" });
 const ports = new Map<number, chrome.runtime.Port>();

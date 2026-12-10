@@ -15,14 +15,17 @@ export interface Settings {
 
 export const SETTINGS_KEY = "settings";
 
+/** Minutes without use before the model is unloaded, until the user picks another time. */
+export const DEFAULT_IDLE_MINUTES = 10;
+
 /** The primary subtag of a language tag: "en-GB" gives "en". */
 export const primaryLanguage = (tag: string) => tag.split(/[-_]/)[0]?.toLowerCase() ?? tag;
 
-export function defaultSettings(): Settings {
+function defaultSettings(): Settings {
   return {
     targetLanguage: primaryLanguage(chrome.i18n.getUILanguage()),
     model: DEFAULT_FAMILY,
-    idleMinutes: 10,
+    idleMinutes: DEFAULT_IDLE_MINUTES,
     excludedSites: [],
   };
 }

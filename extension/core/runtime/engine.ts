@@ -2,15 +2,10 @@
 // real one; the end-to-end tests build with a scripted fake in its place
 // (tests/e2e/fake-engine.ts), so feature tests run fast and need no model.
 import type { ModelBuild } from "../models";
-import type { ChatMessage, HostErrorCode } from "./protocol";
+import type { FinishReason, GenerateRequest, HostErrorCode } from "./protocol";
 
-export interface EngineRequest {
-  messages: ChatMessage[];
-  maxTokens: number;
-  temperature: number;
-  /** A JSON schema, as a string, that the reply must follow. */
-  jsonSchema?: string;
-}
+/** A request as the engine gets it: the host has already picked the build and the order. */
+export type EngineRequest = Omit<GenerateRequest, "family" | "priority">;
 
 export interface Engine {
   /** Whether the GPU has shader-f16. Throws HostError "no-webgpu" when there is no usable GPU. */
@@ -34,7 +29,7 @@ export interface Engine {
     request: EngineRequest,
     onDelta: (text: string) => void,
     signal: AbortSignal,
-  ): Promise<{ finishReason: string | null }>;
+  ): Promise<{ finishReason: FinishReason }>;
 }
 
 /** A failure the client can act on, by its code. */

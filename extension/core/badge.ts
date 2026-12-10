@@ -14,7 +14,7 @@ let clearTimer: ReturnType<typeof setTimeout> | undefined;
  * Shows `text` (up to about 4 characters) on the badge, and `title` as the
  * icon's tooltip for the same time, so the result can also be read in full.
  */
-export async function flashBadge(text: string, tone: keyof typeof COLORS, title: string): Promise<void> {
+export async function flashBadge(text: string, title: string, tone: keyof typeof COLORS): Promise<void> {
   const shown = showBadge(text, title, tone);
   // Set before awaiting, so a showBadge or flashBadge that starts meanwhile
   // replaces this timer rather than leaving it to clear the newer badge.
