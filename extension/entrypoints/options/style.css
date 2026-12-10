@@ -1,32 +1,10 @@
-@import "../../core/theme/tokens.css";
-
-:root {
-  color-scheme: light dark;
-  font-family: var(--nook-font-body);
-  line-height: 1.5;
-  accent-color: var(--nook-accent);
-  background: var(--nook-bg);
-  color: var(--nook-text);
-}
-
-body {
-  margin: 0;
-}
+@import "../../core/theme/base.css";
 
 main {
   container-type: inline-size;
   max-inline-size: 50rem;
   margin: 0 auto;
   padding: var(--nook-space-5) var(--nook-space-4) calc(var(--nook-space-5) * 2);
-}
-
-h1,
-h2,
-h3 {
-  font-family: var(--nook-font-display);
-  font-weight: 600;
-  line-height: 1.2;
-  text-wrap: balance;
 }
 
 h2 {
@@ -37,10 +15,6 @@ h2 {
 h3 {
   margin-block: var(--nook-space-4) var(--nook-space-2);
   font-size: 1.1rem;
-}
-
-p {
-  text-wrap: pretty;
 }
 
 /* The page header: the icon, the name and what Nook promises. */
@@ -112,86 +86,12 @@ section {
   max-inline-size: 62ch;
 }
 
-strong {
-  font-weight: 600;
-}
-
-.note {
-  font-size: 0.9em;
-  color: var(--nook-text-muted);
-}
-
 .field {
   display: grid;
   gap: var(--nook-space-1);
   margin-block: var(--nook-space-3);
   max-inline-size: 28rem;
   font-weight: 500;
-}
-
-/* What the form controls share: the page's type, and an edge with 3:1 contrast. */
-:is(button, select, textarea) {
-  font: inherit;
-  border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
-}
-
-select,
-textarea {
-  font-weight: normal;
-  color: inherit;
-  padding: var(--nook-space-2) var(--nook-space-3);
-  background: var(--nook-surface);
-}
-
-textarea {
-  font-family: var(--nook-font-mono);
-  font-size: 0.9em;
-  resize: vertical;
-}
-
-:is(button, select, textarea, input):focus-visible {
-  outline: 2px solid var(--nook-focus);
-  outline-offset: 2px;
-}
-
-button {
-  font-weight: 500;
-  color: var(--nook-accent);
-  padding: var(--nook-space-2) var(--nook-space-4);
-  background: transparent;
-  cursor: pointer;
-  transition: background-color var(--nook-duration) var(--nook-ease);
-  /* At least the 24 by 24 pixel target WCAG asks for, however the text wraps. */
-  min-block-size: 24px;
-  min-inline-size: 24px;
-}
-
-button:hover:enabled {
-  background: var(--nook-accent-soft);
-}
-
-/* The one main action in a section. */
-button.primary {
-  color: var(--nook-on-accent);
-  background: var(--nook-accent);
-  border-color: var(--nook-accent);
-}
-
-button.primary:hover:enabled {
-  background: color-mix(in oklab, var(--nook-accent) 88%, var(--nook-text));
-}
-
-button.danger {
-  color: var(--nook-danger);
-}
-
-/* Greyed out while Nook is busy, as the browser's own look would be; the classes outrank .primary and .danger. */
-:is(button, button.primary, button.danger):disabled {
-  color: GrayText;
-  background: transparent;
-  border-color: var(--nook-border);
-  cursor: default;
 }
 
 #sites-saved {
@@ -235,13 +135,6 @@ legend {
 .detail:not(:empty) {
   color: var(--nook-lamp);
   font-weight: 500;
-}
-
-progress:not([hidden]) {
-  display: block;
-  inline-size: 100%;
-  max-inline-size: 28rem;
-  accent-color: var(--nook-lamp);
 }
 
 .actions {
