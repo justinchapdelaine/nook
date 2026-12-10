@@ -1,5 +1,6 @@
 import { defineConfig } from "wxt";
 
+// Kept in step with MINIMUM_CHROME in extension/wxt.config.ts.
 const MINIMUM_CHROME = "153";
 
 // Nook Bench: a test harness, not the Nook extension. It measures what
