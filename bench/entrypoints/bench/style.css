@@ -9,11 +9,9 @@ body {
 
 h1 {
   margin-block-end: var(--nook-space-1);
-  font-size: 2.2rem;
 }
 
 h2 {
-  font-size: 1.3rem;
   margin: 0 0 var(--nook-space-1);
 }
 
@@ -56,7 +54,7 @@ summary {
   font-size: 0.8rem;
   white-space: pre-wrap;
   background: var(--nook-surface-sunk);
-  border-radius: var(--nook-radius-sm);
+  border-radius: var(--nook-radius);
 }
 
 table {
@@ -80,21 +78,6 @@ input[type="text"] {
   line-height: 1.4;
 }
 
-/* base.css styles textarea; text inputs here match it. */
-input[type="text"] {
-  font-family: var(--nook-font-mono);
-  color: inherit;
-  padding: var(--nook-space-2) var(--nook-space-3);
-  background: var(--nook-surface);
-  border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
-
-  &:focus-visible {
-    outline: 2px solid var(--nook-focus);
-    outline-offset: 2px;
-  }
-}
-
 .manual li {
   margin-block-end: var(--nook-space-3);
 }
@@ -114,7 +97,7 @@ dialog {
   color: inherit;
   background: var(--nook-surface);
   border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
+  border-radius: var(--nook-radius);
   box-shadow: var(--nook-shadow);
 }
 

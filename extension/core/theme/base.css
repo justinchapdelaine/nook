@@ -27,6 +27,18 @@ h3 {
   text-wrap: balance;
 }
 
+h1 {
+  font-size: 2.4rem;
+}
+
+h2 {
+  font-size: 1.35rem;
+}
+
+h3 {
+  font-size: 1.1rem;
+}
+
 p {
   text-wrap: pretty;
 }
@@ -41,21 +53,23 @@ strong {
 }
 
 /* What the form controls share: the page's type, and an edge with 3:1 contrast. */
-:is(button, select, textarea) {
+:is(button, select, textarea, input[type="text"]) {
   font: inherit;
   border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
+  border-radius: var(--nook-radius);
 }
 
 select,
-textarea {
+textarea,
+input[type="text"] {
   font-weight: normal;
   color: inherit;
   padding: var(--nook-space-2) var(--nook-space-3);
   background: var(--nook-surface);
 }
 
-textarea {
+textarea,
+input[type="text"] {
   font-family: var(--nook-font-mono);
   font-size: 0.9em;
   resize: vertical;

@@ -9,12 +9,10 @@ main {
 
 h2 {
   margin: 0;
-  font-size: 1.35rem;
 }
 
 h3 {
   margin-block: var(--nook-space-4) var(--nook-space-2);
-  font-size: 1.1rem;
 }
 
 /* The page header: the icon, the name and what Nook promises. */
@@ -33,7 +31,6 @@ h3 {
 
   h1 {
     margin: 0;
-    font-size: 2.4rem;
   }
 
   .lead {
@@ -160,7 +157,7 @@ dt {
   background: var(--nook-surface-sunk);
   border: 1px solid var(--nook-border);
   border-block-end-width: 2px;
-  border-radius: var(--nook-radius-sm);
+  border-radius: var(--nook-radius);
 }
 
 dd {

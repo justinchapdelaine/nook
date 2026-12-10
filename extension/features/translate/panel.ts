@@ -14,7 +14,7 @@ const BASE_STYLE = `
   box-sizing: border-box;
   inline-size: max-content;
   border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
+  border-radius: var(--nook-radius);
   background: var(--nook-surface);
   color: var(--nook-text);
   box-shadow: var(--nook-shadow);
@@ -41,7 +41,7 @@ button {
   place-items: center;
   min-inline-size: 24px;
   min-block-size: 24px;
-  border-radius: var(--nook-radius-sm);
+  border-radius: var(--nook-radius);
   cursor: pointer;
   color: inherit;
 }

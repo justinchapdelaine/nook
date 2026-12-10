@@ -18,7 +18,8 @@
  * page's root size, or a panel's own fixed size on a web page.
  */
 :where(:root, .panel) {
-  /* Brand colours, as in the icon (tokens.test.ts keeps the icon and badge in step). */
+  /* Brand colours, as in the icon. Cream and amber are only drawn in the icon; they
+     are listed so tokens.test.ts can keep the icon and badge in step. */
   --nook-indigo: #2f3a8f;
   --nook-cream: #f6efe2;
   --nook-amber: #e0a43a;
@@ -53,8 +54,7 @@
   --nook-space-3: 0.75em;
   --nook-space-4: 1.25em;
   --nook-space-5: 2em;
-  --nook-radius-sm: 6px;
-  --nook-radius: 12px;
+  --nook-radius: 6px;
   /* Just enough lift for a panel to stand off the page it sits on. */
   --nook-shadow: 0 2px 6px light-dark(rgb(60 40 10 / 0.1), rgb(0 0 0 / 0.35));
 
