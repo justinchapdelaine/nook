@@ -206,10 +206,10 @@ export default defineBackground({
       // arrived: the page shows its own progress.
       if (message?.type === "page:translate") {
         sendResponse();
-        chrome.tabs
-          .query({ active: true, lastFocusedWindow: true })
-          .then(([tab]) => translatePage(tab))
-          .catch((error: unknown) => console.error("Nook: translating the page failed", error));
+        void (async () => {
+          const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+          await translatePage(tab);
+        })().catch((error: unknown) => console.error("Nook: translating the page failed", error));
         return false;
       }
       if (message?.type !== "tabs:run" || !isTabAction(message.action)) return false;
