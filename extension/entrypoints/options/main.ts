@@ -3,7 +3,7 @@
 import { loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { FAMILIES, findFamily, gigabytes } from "../../core/models";
+import { downloadOf, FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -14,7 +14,7 @@ const $ = <T extends Element>(selector: string) => document.querySelector(select
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
 
 const client = new HostClient();
-const sizeOf = (family: ModelFamily) => gigabytes(family.downloadMB);
+const sizeOf = (family: ModelFamily) => gigabytes(downloadOf(family));
 
 // Translation
 

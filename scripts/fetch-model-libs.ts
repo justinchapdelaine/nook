@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-type Config = { libSource: string; models: { lib: string; sha256: string }[] };
+type Config = { libSource: string; families: { builds: { lib: string; sha256: string }[] }[] };
 
 const [outArg, ...lists] = process.argv.slice(2);
 if (!outArg || lists.length === 0) throw new Error("Usage: fetch-model-libs.ts <output folder> <models.json>...");
@@ -20,7 +20,7 @@ const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("h
 
 for (const list of lists) {
   const config: Config = JSON.parse(await readFile(resolve(list), "utf8"));
-  for (const { lib, sha256: expected } of config.models) {
+  for (const { lib, sha256: expected } of config.families.flatMap((family) => family.builds)) {
     const path = resolve(outDir, lib);
     const existing = await readFile(path).catch(() => null);
     if (existing && sha256(existing) === expected) {

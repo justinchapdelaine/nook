@@ -5,8 +5,12 @@ import type { AppConfig, ChatOptions } from "@mlc-ai/web-llm";
 import shared from "../../models/models.json";
 import extra from "../models.json";
 
-export type BenchModel = (typeof shared.models)[number] | (typeof extra.models)[number];
-export const MODELS: BenchModel[] = [...shared.models, ...extra.models];
+type Family = (typeof shared.families)[number] | (typeof extra.families)[number];
+/** A build, with the id of its family. */
+export type BenchModel = Family["builds"][number] & { family: string };
+export const MODELS: BenchModel[] = [...shared.families, ...extra.families].flatMap((family: Family) =>
+  family.builds.map((build) => ({ ...build, family: family.id })),
+);
 
 export function findModel(id: string): BenchModel {
   const model = MODELS.find((m) => m.id === id);
