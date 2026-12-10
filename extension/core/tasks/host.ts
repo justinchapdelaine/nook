@@ -93,7 +93,11 @@ export function generate(request: GenerateRequest, handlers: ReplyHandlers = {})
     },
   );
   const result = sent.result.then(
-    ({ finishReason }): Reply => ({ text: reply, finishReason: finishReason === "length" ? "length" : "stop" }),
+    ({ finishReason }): Reply => {
+      // The host ends a reply with "abort" only when it was cancelled before it finished.
+      if (finishReason === "abort") throw new TaskError("Cancelled", "cancelled", { family: request.family });
+      return { text: reply, finishReason };
+    },
     (error: unknown): Reply => {
       // stopAt cancelled the reply itself; what came before is the answer.
       if (stopped) return { text: reply, finishReason: "stopped" };
