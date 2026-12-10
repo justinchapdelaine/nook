@@ -194,7 +194,7 @@ test("Markdown emphasis the source didn't have is left out", async ({ page, exte
 test("a download that runs out of GPU memory says so and suggests the lighter model", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
   // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory: after the files are cached.
-  await failNextLoad(page, "DeviceLostError|The WebGPU device was lost");
+  await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText(
     "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B above.",
@@ -206,7 +206,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
 
 test("a download that loses the network says so", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
-  await failNextLoad(page, "TypeError|Failed to fetch");
+  await failNextLoad(page, "network|Failed to fetch");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toContainText(
     "The model's files couldn't be downloaded. Check the network connection",

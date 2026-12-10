@@ -16,7 +16,12 @@ export interface Engine {
   /** Whether the GPU has shader-f16. Throws HostError "no-webgpu" when there is no usable GPU. */
   hasF16(): Promise<boolean>;
   isCached(build: ModelBuild): Promise<boolean>;
-  /** Loads a build, downloading its weights first if they aren't cached. Replaces any loaded build. */
+  /**
+   * Loads a build, downloading its weights first if they aren't cached.
+   * Replaces any loaded build. A failure the user can act on throws HostError
+   * "gpu-memory" (the GPU was lost while loading), "no-space" (the cache is
+   * full) or "network" (the files couldn't be fetched).
+   */
   load(build: ModelBuild, onProgress: (text: string, fraction: number) => void): Promise<void>;
   unload(): Promise<void>;
   /** Deletes a build's weights and config from the cache. */

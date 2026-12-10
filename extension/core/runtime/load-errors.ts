@@ -1,6 +1,6 @@
-// Turns a failed model load into a HostError a client can explain, by the
-// error's name and message alone, so the host needs no import from the
-// runtime. The host applies it to every engine's load.
+// Turns a failed WebLLM load into a HostError a client can explain, by the
+// error's name and message, as the Engine contract asks (see engine.ts).
+// Only webllm.ts uses it; another engine maps its own failures.
 import { HostError } from "./engine";
 
 /** The HostError for a known load failure, or `error` itself when it isn't one. */

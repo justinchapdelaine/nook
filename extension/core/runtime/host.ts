@@ -5,7 +5,6 @@ import type { ModelBuild } from "../models";
 import { FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
-import { explainLoadError } from "./load-errors";
 import type { ClientMessage, HostMessage, HostRequest, HostResults, ModelStatus } from "./protocol";
 import { HEARTBEAT_MS } from "./protocol";
 import { CancelledError, Scheduler, type Ticket } from "./scheduler";
@@ -40,11 +39,7 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
   async function load(build: ModelBuild, progress: Progress): Promise<void> {
     if (loaded?.id === build.id) return;
     loaded = undefined;
-    try {
-      await engine.load(build, progress);
-    } catch (error) {
-      throw explainLoadError(error);
-    }
+    await engine.load(build, progress);
     loaded = build;
   }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "./engine";
+import { HostError } from "./engine";
 import { createHost } from "./host";
 import type { GenerateRequest, HostMessage } from "./protocol";
 
@@ -65,10 +66,10 @@ describe("host", () => {
     expect((await done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
 
-  it("names a load failure the user can act on", async () => {
+  it("passes on a load failure the user can act on", async () => {
     const engine = fakeEngine();
     engine.load = async () => {
-      throw Object.assign(new Error("The WebGPU device was lost"), { name: "DeviceLostError" });
+      throw new HostError("gpu-memory", "The WebGPU device was lost");
     };
     const host = createHost(engine, () => {});
     const { done } = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
