@@ -20,6 +20,10 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 - **Tagged texts are slower**: 1.1 to 3 times as long as the same text plain on 2B, more than the tags explain (E9).
 - **Weaker languages.** Japanese, Chinese and Tagalog are noticeably weaker with 2B. A better model is a config change, tested in the bench first; Qwen3.5-4B needs about 3.9 GB of GPU memory.
 
+## Model host
+
+- **The browser stutters while the model loads.** The first load after the model host opens copies about 1.1 GB of weights into GPU memory and compiles WebLLM's GPU programs. The model runs in a worker, but the browser draws every tab with the same GPU, so scrolling and drawing can stutter for those few seconds (seen in Helium on Windows). Ideas: start loading a moment earlier, such as when the page menu opens, or load in smaller steps if WebLLM allows it. Measure in the bench on a real GPU first.
+
 ## Tab grouping
 
 - 2B splits related topics and depends on tab order (E8). Not yet tried: naming the topics first and then assigning each tab one of them (two requests, or one schema), and a worked example in the prompt. E8 can measure either.
