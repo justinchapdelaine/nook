@@ -5,17 +5,23 @@ import type { NookMessage } from "../../core/messages";
 import { isTabAction } from "../../core/messages";
 
 const logError = (error: unknown) => console.error("Nook: menu action failed", error);
-const send = (message: NookMessage) => void chrome.runtime.sendMessage(message).catch(logError);
 
-for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-run]")) {
-  button.addEventListener("click", () => {
-    const action = button.dataset.run;
-    // Sent straight from the click: a tab action may first ask for tab access,
-    // which needs the click to still count as a user gesture.
-    if (isTabAction(action)) send({ type: "tabs:run", action });
-    else if (action === "translate-page") send({ type: "page:translate" });
-    else if (action === "settings") chrome.runtime.openOptionsPage().catch(logError);
-    // The badge shows the result; the menu has done its job.
+function run(action: string | undefined): Promise<unknown> {
+  // Sent straight from the click, with nothing awaited first: a tab action may
+  // ask for tab access, which needs the click to still count as a user gesture.
+  if (isTabAction(action)) return chrome.runtime.sendMessage({ type: "tabs:run", action } satisfies NookMessage);
+  if (action === "translate-page") return chrome.runtime.sendMessage({ type: "page:translate" } satisfies NookMessage);
+  if (action === "settings") return chrome.runtime.openOptionsPage();
+  return Promise.resolve();
+}
+
+const buttons = document.querySelectorAll<HTMLButtonElement>("button[data-run]");
+for (const button of buttons) {
+  button.addEventListener("click", async () => {
+    for (const each of buttons) each.disabled = true;
+    // Closing the menu ends its page, so it waits until the action has been
+    // handed over. The badge shows the result.
+    await run(button.dataset.run).catch(logError);
     window.close();
   });
 }

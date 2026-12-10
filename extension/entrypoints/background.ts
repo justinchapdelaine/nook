@@ -201,7 +201,11 @@ export default defineBackground({
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
         return false;
       }
+      // Only the toolbar menu sends this, so the page is the active tab of
+      // the window it was opened from. The reply only says the message
+      // arrived: the page shows its own progress.
       if (message?.type === "page:translate") {
+        sendResponse();
         chrome.tabs
           .query({ active: true, lastFocusedWindow: true })
           .then(([tab]) => translatePage(tab))
