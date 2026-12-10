@@ -194,4 +194,19 @@ describe("host", () => {
     await call(host, 1, 3, { id: 3, request: { type: "generate", request: generate("user") } }).done;
     expect(engine.loads).toEqual(["Qwen3.5-2B-q4f16_1-MLC", "Qwen3.5-2B-q4f16_1-MLC"]);
   });
+
+  it("answers a malformed request with an error, and stops its heartbeat", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = createHost(fakeEngine(), () => {});
+      const messages: HostMessage[] = [];
+      // A generate request without its body, as a client from another version might send.
+      const malformed = { id: 1, request: { type: "generate" } } as unknown as Parameters<typeof host.receive>[1];
+      host.receive(1, malformed, (message) => messages.push(message));
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(messages).toEqual([expect.objectContaining({ kind: "error" })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

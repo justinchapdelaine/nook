@@ -72,6 +72,8 @@ test("the schema allows only the numbers in the prompt", () => {
 test("the token limit grows with the tabs and stays capped", () => {
   expect(maxTokensForGrouping(10)).toBeGreaterThan(maxTokensForGrouping(2));
   expect(maxTokensForGrouping(1000)).toBe(3072);
+  // A full request still has room for every tab in a group of its own.
+  expect(maxTokensForGrouping(MAX_ITEMS)).toBe(64 + 32 * MAX_ITEMS);
 });
 
 test("a valid reply becomes groups of indexes from 0, without empty groups", () => {

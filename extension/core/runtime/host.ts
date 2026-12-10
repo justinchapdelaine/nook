@@ -177,8 +177,14 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
       tickets.get(id)?.cancel();
       return;
     }
+    let ticket: Ticket<unknown>;
+    try {
+      ticket = job(message.request, send, id);
+    } catch (error) {
+      // A malformed request (from another version, say) gets an error reply like any failure.
+      ticket = { result: Promise.reject(error), cancel() {} };
+    }
     const heartbeat = setInterval(() => send({ id, kind: "alive" }), HEARTBEAT_MS);
-    const ticket = job(message.request, send, id);
     tickets.set(id, ticket);
     ticket.result
       .then(

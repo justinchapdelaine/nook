@@ -71,10 +71,12 @@ export function createEngine(): Engine {
             break;
           }
           const choice = chunk.choices[0];
-          const text = choice?.delta?.content ? filter(choice.delta.content) : "";
+          const text = choice?.delta?.content ? filter.push(choice.delta.content) : "";
           if (text) onDelta(text);
           if (choice?.finish_reason) finishReason = choice.finish_reason;
         }
+        const rest = finishReason === "abort" ? "" : filter.flush();
+        if (rest) onDelta(rest);
         return { finishReason };
       } finally {
         signal.removeEventListener("abort", stop);

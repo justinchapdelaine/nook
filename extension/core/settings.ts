@@ -35,17 +35,36 @@ export async function getSettings(): Promise<Settings> {
   return settings;
 }
 
-export async function updateSettings(change: Partial<Settings>): Promise<Settings> {
-  const settings = { ...(await getSettings()), ...change };
-  await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
-  return settings;
+let updating: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves a change to some settings and returns them all. Updates from one
+ * page run one after another, so two made at once can't each write back a
+ * copy that lacks the other's change.
+ */
+export function updateSettings(change: Partial<Settings>): Promise<Settings> {
+  const update = async () => {
+    const settings = { ...(await getSettings()), ...change };
+    await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+    return settings;
+  };
+  const next = updating.then(update, update);
+  updating = next.catch(() => {});
+  return next;
 }
 
-/** Whether `hostname` is one of the excluded sites or a subdomain of one. */
+/**
+ * Whether `hostname` is one of the excluded sites or a subdomain of one. A
+ * site written as "*.example.com" or ".example.com" means the same as
+ * "example.com".
+ */
 export function isExcluded(hostname: string, excludedSites: string[]): boolean {
   const host = hostname.toLowerCase();
   return excludedSites.some((site) => {
-    const s = site.trim().toLowerCase();
+    const s = site
+      .trim()
+      .toLowerCase()
+      .replace(/^\*?\./, "");
     return s !== "" && (host === s || host.endsWith(`.${s}`));
   });
 }

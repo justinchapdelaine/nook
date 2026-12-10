@@ -18,8 +18,13 @@ export interface TopicGroup {
   items: number[];
 }
 
-/** Most items one request takes; fewer go when long lines would not fit the context window (see itemsThatFit). */
-export const MAX_ITEMS = 100;
+/**
+ * Most items one request takes: the most for which maxTokensForGrouping
+ * still leaves room for every item in a group of its own (64 + 32 × 94 =
+ * 3072). Fewer go when long lines would not fit the context window (see
+ * itemsThatFit).
+ */
+export const MAX_ITEMS = 94;
 const MAX_TITLE_CHARS = 80;
 const MAX_ADDRESS_CHARS = 80;
 export const MAX_NAME_CHARS = 40;
