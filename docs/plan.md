@@ -2,7 +2,7 @@
 
 > **Done.** All six phases are built (2026-12-10). This page is now a record of how Nook was planned and built, and why, and is not kept up to date. The current design and file layout are in [architecture.md](architecture.md); ideas not built yet are in [backlog.md](backlog.md).
 
-2026-11-27. How Nook gets from the benchmark to a shippable extension. It builds on [discovery.md](discovery.md) and the measured numbers in [bench-results.md](bench-results.md). Rules and locked decisions stay in [CLAUDE.md](../CLAUDE.md); the design as built goes in [architecture.md](architecture.md), which each phase updates as it lands. This page is the plan, and it is edited when the plan changes.
+2026-11-27. How Nook gets from the benchmark to a shippable extension. It builds on [discovery.md](discovery.md) and the measured numbers in [bench-results.md](bench-results.md). Rules and locked decisions stay in [CLAUDE.md](../CLAUDE.md); the design as built goes in [architecture.md](architecture.md), which each phase updates as it lands.
 
 ## Where things stand
 

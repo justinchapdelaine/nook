@@ -10,7 +10,7 @@ One npm package: one lockfile, one Biome config, one TypeScript config, and two 
 extension/        Nook, the extension (a WXT root)
   entrypoints/    service worker, offscreen document, translator script, toolbar menu, settings page
   core/           shared by all features; no feature imports another feature
-    runtime/      the model host: engine, scheduler, protocol, client (only webllm.ts imports WebLLM)
+    runtime/      the model host: engine, scheduler, protocol, client
     tasks/        prompts and reply checks for each model task (translate, group tabs)
     theme/        design tokens and shared styles
   features/
@@ -27,7 +27,6 @@ docs/             design, records and the backlog
 ```
 
 - Unit tests sit next to the code they test (`*.test.ts`). Files named `*.browser.test.ts` test DOM logic and run in headless Chromium through Vitest's browser mode; the rest run in Node.
-- Entry points wire features to the browser. Features call `core/tasks` and never see a model.
 
 ## Module boundaries
 

@@ -1,10 +1,10 @@
 # Backlog
 
-Ideas and known gaps that are not built yet, gathered from the phases in [plan.md](plan.md), the bench results and review. None is promised; each is here so it isn't lost. Remove an item when it is built or dropped, and record the design in [architecture.md](architecture.md) when it lands.
+Ideas and known gaps that are not built yet, gathered from the phases in [plan.md](plan.md), the bench results and review. None is promised; each is here so it isn't lost.
 
 ## Before the first store submission
 
-The open items in [CHROMEWEBSTORE.md](../CHROMEWEBSTORE.md#before-submitting): screenshots with the current look, taken on a machine with a graphics card; a monitored contact email on the developer account; the privacy policy URL checked live; and a last manual pass in Helium and Chrome on the release zip.
+See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store listing. The screenshots should show the current look.
 
 ## Features
 
@@ -26,4 +26,4 @@ The open items in [CHROMEWEBSTORE.md](../CHROMEWEBSTORE.md#before-submitting): s
 
 ## Bench
 
-- The bench still has its own model host and prompts for E1 to E7. E8 and E9 import Nook's shipped code; a later round that needs the real host should move the bench onto `extension/core/runtime` and delete its copy.
+- Move the bench's E1 to E7 onto Nook's own model host (`extension/core/runtime`) and prompts when a round next needs them, and delete the bench's copies.
