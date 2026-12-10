@@ -4,9 +4,8 @@
 import type { NookMessage } from "../../core/messages";
 import { isTabAction } from "../../core/messages";
 
-function send(message: NookMessage): void {
-  chrome.runtime.sendMessage(message).catch((error: unknown) => console.error("Nook: menu action failed", error));
-}
+const logError = (error: unknown) => console.error("Nook: menu action failed", error);
+const send = (message: NookMessage) => void chrome.runtime.sendMessage(message).catch(logError);
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-run]")) {
   button.addEventListener("click", () => {
@@ -15,7 +14,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("button[data-r
     // which needs the click to still count as a user gesture.
     if (isTabAction(action)) send({ type: "tabs:run", action });
     else if (action === "translate-page") send({ type: "page:translate" });
-    else if (action === "settings") chrome.runtime.openOptionsPage().catch(() => {});
+    else if (action === "settings") chrome.runtime.openOptionsPage().catch(logError);
     // The badge shows the result; the menu has done its job.
     window.close();
   });
