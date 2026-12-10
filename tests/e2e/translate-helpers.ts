@@ -61,6 +61,22 @@ export async function indicator(page: Page): Promise<{ status: string; action?: 
   return { status: textOf(find(found, "status")), action: hidden(action) ? undefined : textOf(action) };
 }
 
+/** The bubble's computed background and border colours, to check the shared look reached its shadow root. */
+export async function bubbleColors(page: Page): Promise<{ background: string; border: string }> {
+  let colors = { background: "", border: "" };
+  await panel(page, "bubble", async (cdp, bubble) => {
+    const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: bubble.backendNodeId });
+    const { result } = await cdp.send("Runtime.callFunctionOn", {
+      objectId: object.objectId,
+      functionDeclaration:
+        "function () { const s = getComputedStyle(this); return { background: s.backgroundColor, border: s.borderTopColor }; }",
+      returnByValue: true,
+    });
+    colors = result.value;
+  });
+  return colors;
+}
+
 /** Presses the indicator's button. */
 export async function pressIndicatorAction(page: Page) {
   const found = await panel(page, "indicator", async (cdp, indicator) => {

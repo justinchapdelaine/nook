@@ -4,6 +4,7 @@
 import { expect, nookTest as test } from "./fixtures";
 import {
   bubble,
+  bubbleColors,
   download,
   failNextLoad,
   openSettings,
@@ -51,6 +52,11 @@ test("a selection's translation streams into a bubble under it", async ({ page, 
       status: "Translated from French",
       text: "LE CHAT DORT SUR LE CANAPÉ DEPUIS CE MATIN, ET PERSONNE NE VEUT LE RÉVEILLER.",
     });
+  // The theme's colours reach the closed shadow root: a solid panel with an edge, not see-through.
+  const transparent = "rgba(0, 0, 0, 0)";
+  const colors = await bubbleColors(page);
+  expect(colors.background).not.toBe(transparent);
+  expect(colors.border).not.toBe(transparent);
   // Escape closes it.
   await page.keyboard.press("Escape");
   await expect.poll(() => bubble(page)).toBeNull();

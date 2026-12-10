@@ -3,6 +3,8 @@ import { defineConfig } from "wxt";
 import pkg from "../package.json" with { type: "json" };
 import type { TabAction } from "./core/messages";
 
+const MINIMUM_CHROME = "153";
+
 type Command = { suggested_key: { default: string }; description: string };
 
 // Each tab action is a command, so a renamed action can't silently lose its shortcut.
@@ -26,8 +28,15 @@ export default defineConfig({
   zip: { artifactTemplate: "nook-{{version}}-chrome.zip" },
   vite: ({ mode }) => ({
     define: { __NOOK_TEST_BUILD__: JSON.stringify(mode === "e2e" || mode === "smoke") },
-    // WebLLM is about 6 MB and is bundled whole into the engine worker.
-    build: { chunkSizeWarningLimit: 8000 },
+    build: {
+      // WebLLM is about 6 MB and is bundled whole into the engine worker.
+      chunkSizeWarningLimit: 8000,
+      // The same browser floor as minimum_chrome_version below. Vite's older
+      // default made the CSS minifier rewrite light-dark() into variables
+      // that only its own rewrite of color-scheme sets, which the in-page
+      // panels' styles (a JS string) never get, so their colours vanished.
+      cssTarget: `chrome${MINIMUM_CHROME}`,
+    },
     resolve: {
       alias:
         mode === "e2e"
@@ -47,7 +56,7 @@ export default defineConfig({
       // One version for the package and the extension, set in package.json.
       version: pkg.version,
       description: "Tab tools and translation that run only on your device.",
-      minimum_chrome_version: "153",
+      minimum_chrome_version: MINIMUM_CHROME,
       // Each permission's reason is in CHROMEWEBSTORE.md.
       permissions: [
         "contextMenus",
