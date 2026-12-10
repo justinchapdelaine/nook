@@ -1,102 +1,137 @@
-:root {
-  color-scheme: light dark;
-  font:
-    15px / 1.5 system-ui,
-    sans-serif;
-  --line: color-mix(in srgb, currentColor 20%, transparent);
-}
+/* Nook Bench takes the extension's look (text, buttons, controls) and adds only its own layout. */
+@import "../../../extension/core/theme/base.css";
+
 body {
-  max-width: 60rem;
+  max-inline-size: 60rem;
   margin: 0 auto;
-  padding: 1rem 1.5rem 4rem;
+  padding: var(--nook-space-4) var(--nook-space-4) calc(var(--nook-space-5) * 2);
 }
+
 h1 {
-  margin-bottom: 0.25rem;
+  margin-block-end: var(--nook-space-1);
+  font-size: 2.2rem;
 }
+
 h2 {
-  font-size: 1.15rem;
-  margin: 0 0 0.25rem;
+  font-size: 1.3rem;
+  margin: 0 0 var(--nook-space-1);
 }
+
 section {
-  border-top: 1px solid var(--line);
-  padding: 1rem 0;
+  border-block-start: 1px solid var(--nook-border);
+  padding-block: var(--nook-space-4);
 }
+
 .time {
+  font-family: var(--nook-font-body);
   font-weight: normal;
   font-size: 0.85rem;
-  opacity: 0.7;
+  color: var(--nook-text-muted);
 }
+
 label {
   display: block;
-  margin: 0.25rem 0;
+  margin-block: var(--nook-space-1);
 }
+
 .toggle input {
-  margin-inline-end: 0.4rem;
+  margin-inline-end: var(--nook-space-2);
 }
-button {
-  font: inherit;
-  padding: 0.3rem 0.9rem;
-  min-block-size: 24px;
-}
+
 .status {
-  font-family: ui-monospace, monospace;
+  font-family: var(--nook-font-mono);
   font-size: 0.85rem;
-  min-height: 1.4em;
+  min-block-size: 1.4em;
 }
+
+summary {
+  cursor: pointer;
+  color: var(--nook-text-muted);
+}
+
 .log {
-  max-height: 18rem;
+  max-block-size: 18rem;
   overflow: auto;
+  padding: var(--nook-space-2) var(--nook-space-3);
   font-size: 0.8rem;
   white-space: pre-wrap;
+  background: var(--nook-surface-sunk);
+  border-radius: var(--nook-radius-sm);
 }
-.note {
-  font-size: 0.85rem;
-  opacity: 0.8;
-}
+
 table {
   border-collapse: collapse;
-  width: 100%;
+  inline-size: 100%;
 }
+
 th,
 td {
   text-align: start;
-  padding: 0.3rem 0.5rem;
-  border-bottom: 1px solid var(--line);
+  padding: var(--nook-space-1) var(--nook-space-2);
+  border-block-end: 1px solid var(--nook-border);
 }
+
 textarea,
 input[type="text"] {
   display: block;
-  width: 100%;
+  inline-size: 100%;
   box-sizing: border-box;
-  font:
-    0.85rem / 1.4 ui-monospace,
-    monospace;
+  font-size: 0.85rem;
+  line-height: 1.4;
 }
+
+/* base.css styles textarea; text inputs here match it. */
+input[type="text"] {
+  font-family: var(--nook-font-mono);
+  color: inherit;
+  padding: var(--nook-space-2) var(--nook-space-3);
+  background: var(--nook-surface);
+  border: 1px solid var(--nook-border-strong);
+  border-radius: var(--nook-radius-sm);
+
+  &:focus-visible {
+    outline: 2px solid var(--nook-focus);
+    outline-offset: 2px;
+  }
+}
+
 .manual li {
-  margin-bottom: 0.75rem;
+  margin-block-end: var(--nook-space-3);
 }
+
 .seen {
   display: block;
   font-size: 0.85rem;
-  color: color-mix(in srgb, currentColor 60%, green);
+  color: var(--nook-lamp);
 }
+
 .tip {
-  margin-inline: 0.5rem;
+  margin-inline: var(--nook-space-2);
 }
+
 dialog {
-  max-width: 32rem;
+  max-inline-size: 32rem;
+  color: inherit;
+  background: var(--nook-surface);
+  border: 1px solid var(--nook-border-strong);
+  border-radius: var(--nook-radius-sm);
+  box-shadow: var(--nook-shadow);
 }
+
 dialog h1 {
-  font-size: 1.2rem;
+  font-size: 1.3rem;
 }
+
 dialog:modal {
   overscroll-behavior: contain;
 }
+
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: #0006;
+  background: rgb(0 0 0 / 0.4);
 }
+
 .buttons {
   text-align: end;
 }
