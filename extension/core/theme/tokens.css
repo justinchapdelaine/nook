@@ -1,6 +1,6 @@
 /*
- * Nook's design tokens: every colour, font, size and timing the settings
- * page and the in-page panels use. Change the look here, not in the
+ * Nook's design tokens: the colours, fonts, spacing and timing the settings
+ * page and the in-page panels share. Change the look here, not in the
  * components. The settings page reads them from :root; the in-page panels
  * import this file as text into their closed shadow root, where they apply
  * to .panel (set there, not on :host, so the page's own rules can't win).
@@ -8,15 +8,17 @@
  * The warm reading nook: deep indigo, cream paper and a lamp amber, taken
  * from the icon. The icon (extension/assets/icon.svg) and the toolbar badge
  * (core/badge.ts) can't read CSS, so they keep their own copies of the
- * colours they use: change those too when the palette changes. Every text colour has at
- * least 4.5:1 contrast on --nook-bg and --nook-surface in both schemes;
- * --nook-border-strong, --nook-lamp and --nook-focus have at least 3:1.
+ * colours they use: change those too when the palette changes.
+ *
+ * Every text colour has at least 4.5:1 contrast on --nook-bg and
+ * --nook-surface in both schemes; --nook-border-strong, --nook-lamp and
+ * --nook-focus have at least 3:1.
  *
  * Sizes are in em, so they follow the text size around them: the settings
  * page's root size, or a panel's own fixed size on a web page.
  */
 :where(:root, .panel) {
-  /* Brand colours, as in the icon. */
+  /* Brand colours, as in the icon (tokens.test.ts keeps the icon and badge in step). */
   --nook-indigo: #2f3a8f;
   --nook-cream: #f6efe2;
   --nook-amber: #e0a43a;
@@ -53,18 +55,16 @@
   --nook-space-5: 2em;
   --nook-radius-sm: 6px;
   --nook-radius: 12px;
-  --nook-radius-lg: 18px;
   --nook-shadow:
     0 1px 2px light-dark(rgb(60 40 10 / 0.08), rgb(0 0 0 / 0.3)),
     0 8px 24px light-dark(rgb(60 40 10 / 0.12), rgb(0 0 0 / 0.35));
 
-  /* Motion. */
+  /*
+   * Motion. Colour changes keep it with reduced motion on; anything that
+   * moves opts in with prefers-reduced-motion: no-preference.
+   */
   --nook-duration: 160ms;
   --nook-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-
-  @media (prefers-reduced-motion: reduce) {
-    --nook-duration: 1ms;
-  }
 
   /* Windows high contrast: let the system colours through where a token would hide them. */
   @media (forced-colors: active) {

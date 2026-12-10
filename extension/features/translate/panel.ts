@@ -19,8 +19,14 @@ const BASE_STYLE = `
   color: var(--nook-text);
   box-shadow: var(--nook-shadow);
   text-align: start;
-  transition: opacity var(--nook-duration) var(--nook-ease), translate var(--nook-duration) var(--nook-ease);
-  @starting-style { opacity: 0; translate: 0 4px; }
+  transition: opacity var(--nook-duration) var(--nook-ease);
+  @starting-style { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    transition-property: opacity, translate;
+    @starting-style { translate: 0 4px; }
+  }
 }
 .row {
   display: flex;

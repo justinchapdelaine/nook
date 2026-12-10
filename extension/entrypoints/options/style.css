@@ -43,11 +43,6 @@ p {
   text-wrap: pretty;
 }
 
-.lead {
-  color: var(--nook-text-muted);
-  font-size: 1.05rem;
-}
-
 /* The page header: the icon, the name and what Nook promises. */
 .masthead {
   display: grid;
@@ -69,20 +64,22 @@ p {
 
   .lead {
     margin: 0;
-  }
-}
+    color: var(--nook-text-muted);
+    font-size: 1.05rem;
 
-/* A small lamp before the promise that nothing leaves the device. */
-.lead::before {
-  content: "";
-  display: inline-block;
-  inline-size: 0.55em;
-  block-size: 0.55em;
-  margin-inline-end: var(--nook-space-2);
-  border-radius: 50%;
-  background: var(--nook-amber);
-  box-shadow: 0 0 0 0.25em var(--nook-lamp-soft);
-  vertical-align: 0.1em;
+    /* A small lamp before the promise that nothing leaves the device. */
+    &::before {
+      content: "";
+      display: inline-block;
+      inline-size: 0.55em;
+      block-size: 0.55em;
+      margin-inline-end: var(--nook-space-2);
+      border-radius: 50%;
+      background: var(--nook-lamp);
+      box-shadow: 0 0 0 0.25em var(--nook-lamp-soft);
+      vertical-align: 0.1em;
+    }
+  }
 }
 
 /*
@@ -119,8 +116,7 @@ strong {
   font-weight: 600;
 }
 
-.note,
-#model-status {
+.note {
   font-size: 0.9em;
   color: var(--nook-text-muted);
 }
@@ -133,15 +129,19 @@ strong {
   font-weight: 500;
 }
 
+/* What the form controls share: the page's type, and an edge with 3:1 contrast. */
+:is(button, select, textarea) {
+  font: inherit;
+  border: 1px solid var(--nook-border-strong);
+  border-radius: var(--nook-radius-sm);
+}
+
 select,
 textarea {
-  font: inherit;
   font-weight: normal;
   color: inherit;
   padding: var(--nook-space-2) var(--nook-space-3);
   background: var(--nook-surface);
-  border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
 }
 
 textarea {
@@ -156,13 +156,10 @@ textarea {
 }
 
 button {
-  font: inherit;
   font-weight: 500;
   color: var(--nook-accent);
   padding: var(--nook-space-2) var(--nook-space-4);
   background: transparent;
-  border: 1px solid var(--nook-border-strong);
-  border-radius: var(--nook-radius-sm);
   cursor: pointer;
   transition: background-color var(--nook-duration) var(--nook-ease);
   /* At least the 24 by 24 pixel target WCAG asks for, however the text wraps. */
@@ -191,7 +188,6 @@ button.danger {
 
 #sites-saved {
   margin-inline-start: var(--nook-space-3);
-  color: var(--nook-text-muted);
 }
 
 /* The model choices: plain rows, a radio and a line each. */
