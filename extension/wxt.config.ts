@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
+import pkg from "../package.json" with { type: "json" };
 import type { TabAction } from "./core/messages";
 
 type Command = { suggested_key: { default: string }; description: string };
@@ -11,7 +12,7 @@ const TAB_COMMANDS = {
   undo: { suggested_key: { default: "Alt+Shift+U" }, description: "Undo the last tab change" },
 } satisfies Record<TabAction, Command>;
 
-// Nook, the extension (docs/plan.md has the phases).
+// Nook, the extension (docs/architecture.md has the design).
 //
 // Test builds: headless Chromium can't answer a permission prompt, click a
 // page menu or press a browser shortcut, so `--mode e2e` and `--mode smoke`
@@ -43,7 +44,8 @@ export default defineConfig({
     const testBuild = mode === "e2e" || mode === "smoke";
     return {
       name: "Nook",
-      version: "0.7.0",
+      // One version for the package and the extension, set in package.json.
+      version: pkg.version,
       description: "Tab tools and translation that run only on your device.",
       minimum_chrome_version: "153",
       // Each permission's reason is in CHROMEWEBSTORE.md.

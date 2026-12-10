@@ -13,10 +13,10 @@ import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
 import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
+import { detectLanguage, detectReliably, SAMPLE_CHARS, sameLanguage, translated } from "./detect-language";
 import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
-import { detectLanguage, detectReliably, SAMPLE_CHARS, sameLanguage, translated } from "./language";
 import { languageLabel } from "./languages";
 import { joinPieces, piecesOf } from "./segments";
 

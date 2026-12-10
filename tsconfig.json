@@ -1,17 +1,21 @@
 {
-  "extends": "./bench/.wxt/tsconfig.json",
   "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
     "types": ["chrome", "@webgpu/types", "node", "vite/client"],
     "resolveJsonModule": true
   },
-  "include": [
-    "extension/**/*",
-    "extension/.wxt/wxt.d.ts",
-    "bench/**/*",
-    "bench/.wxt/wxt.d.ts",
-    "scripts/**/*",
-    "tests/**/*",
-    "*.config.ts"
-  ],
+  "include": ["extension/**/*", "bench/**/*", "scripts/**/*", "tests/**/*", "*.config.ts"],
   "exclude": ["extension/.output", "extension/.wxt", "bench/.output", "bench/.wxt"]
 }

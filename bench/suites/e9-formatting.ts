@@ -5,7 +5,7 @@
 
 import { parseTags, type TagNode, type TagTree } from "../../extension/core/tasks/tags";
 import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
-import { translated } from "../../extension/features/translate/language";
+import { translated } from "../../extension/features/translate/detect-language";
 import shared from "../../models/models.json";
 import type { Lang } from "../lib/fixtures";
 import { markSentence, SENTENCES } from "../lib/fixtures";

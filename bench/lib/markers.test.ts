@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { markSentence } from "../../bench/lib/fixtures";
-import type { MarkedBlock } from "../../bench/lib/markers";
-import { checkRuns, checkTagged, renderRuns, renderTagged } from "../../bench/lib/markers";
+import { markSentence } from "./fixtures";
+import type { MarkedBlock } from "./markers";
+import { checkRuns, checkTagged, renderRuns, renderTagged } from "./markers";
 
 const nested: MarkedBlock = {
   text: "The quick brown fox jumps",

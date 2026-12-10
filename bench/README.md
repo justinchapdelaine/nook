@@ -1,6 +1,6 @@
 # Nook Bench
 
-A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E9, plus a package check (E0). The real extension's architecture comes later and need not follow this code.
+A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E9, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8 and E9 import its shipped code, but the rest need not follow it.
 
 ## Install in Helium
 
@@ -38,7 +38,7 @@ All generation uses temperature 0 unless the results say otherwise. The q4f16 mo
 - The bench loads the models Nook ships, from [models/models.json](../models/models.json), plus its own extras in [models.json](models.json). Model libraries are not committed: `npm run bench:fetch:libs` downloads them into `public/model-libs/` and checks each against its pinned SHA-256, and the build packages them. Only weights are fetched at run time.
 - Fixtures ship in the package: [fixtures/flores.json](fixtures/flores.json) (24 FLORES-200 devtest sentences in 11 languages, CC BY-SA 4.0, made by `scripts/make-flores-fixture.ts`), [fixtures/screens.json](fixtures/screens.json) (article text written for this), [fixtures/tabs.json](fixtures/tabs.json) (made-up tabs) and [fixtures/windows.json](fixtures/windows.json) (made-up windows with an answer key, for E8).
 
-Three things learned while building it, worth keeping for the real extension:
+Three things learned while building it, which Nook's own model host builds on:
 
 - `chrome.offscreen.createDocument` can resolve before the document's script has added its `runtime.onConnect` listener, and a port opened in that gap never reaches it. The document now sends a ready message and the service worker waits for it.
 - A port opened with `runtime.connect` reaches every extension context with a listener, including the service worker. If the service worker disconnects a port meant for the offscreen document, the port closes for everyone, so it must ignore it instead. That also means a client gets no disconnect when the offscreen document closes, so it checks `runtime.getContexts` before reusing a port.
@@ -68,7 +68,7 @@ E9 measures Nook's own formatting path: each fixture sentence (the FLORES senten
 ```sh
 npm run bench:build  # fetch model libraries, then build to bench/.output/chrome-mv3
 npm run bench:zip    # same, plus bench/.output/nook-bench-<version>-chrome.zip
-npm test             # unit tests (chrF against sacreBLEU, markers, grouping checks)
+npm test             # unit tests, beside the code in lib/ (chrF against sacreBLEU, markers, grouping checks)
 npm run test:e2e     # build Nook and the bench, then load both in headless Chromium
 npm run check        # Biome and TypeScript
 ```

@@ -1,6 +1,32 @@
 # Architecture
 
-This is the current design and is kept up to date as it changes. The reasoning behind it is in [discovery-brief.md](discovery-brief.md). The planned file layout and phases are in [plan.md](plan.md); this page changes as they land.
+This is the current design and is kept up to date as it changes. The reasoning behind it is in [discovery-brief.md](discovery-brief.md) and [discovery.md](discovery.md), and the phases that built it are recorded in [plan.md](plan.md). Ideas not built yet are in [backlog.md](backlog.md).
+
+## Repo layout
+
+One npm package: one lockfile, one Biome config, one TypeScript config, and two WXT build roots.
+
+```text
+extension/        Nook, the extension (a WXT root)
+  entrypoints/    service worker, offscreen document, translator script, toolbar menu, settings page
+  core/           shared by all features; no feature imports another feature
+    runtime/      the model host: engine, scheduler, protocol, client
+    tasks/        prompts and reply checks for each model task (translate, group tabs)
+    theme/        design tokens and shared styles
+  features/
+    tabs/         duplicates, grouping by site and topic, undo
+    translate/    blocks, segments, language detection, bubble and indicator
+  assets/         the icon source
+  public/         the rendered icons (model libraries are fetched here at build time)
+bench/            Nook Bench, the benchmark harness (a WXT root); see bench/README.md
+models/           models.json, the model list Nook ships, also read by the bench
+scripts/          Node scripts: fetch the model libraries, render the icons, make the FLORES fixture
+tests/e2e/        Playwright tests of both built extensions, with a fake model
+tests/smoke/      the real-model smoke test, run on demand
+docs/             design, records and the backlog
+```
+
+- Unit tests sit next to the code they test (`*.test.ts`). Files named `*.browser.test.ts` test DOM logic and run in headless Chromium through Vitest's browser mode; the rest run in Node.
 
 ## Module boundaries
 
@@ -34,7 +60,7 @@ The inference runtime runs WebLLM in a dedicated worker inside an offscreen docu
 - **Model choice.** A model "family" (Qwen3.5-2B) is what settings store. The host loads the family's `q4f16` build when the GPU has `shader-f16` and its `q4f32` build otherwise, always with the context window from `models/models.json` (8K), so one load serves every task.
 - **Downloads.** Only the settings page asks the host to download, after the user presses Download. A download keeps going if the page closes, and the page follows it again when reopened. A translation request for a model that isn't cached fails with `not-downloaded`, and the translator opens the settings page at that step. A new install opens the settings page at that step once.
 - **Failures the user can act on.** Besides `not-downloaded` and `no-webgpu`, the host names a failed load from the error's name alone (`extension/core/runtime/load-errors.ts`), whatever the engine: `gpu-memory` (WebLLM reports a GPU device lost during a load; the usual cause is memory, so the advice says "most likely"), `no-space` (a cache write past the quota) and `network` (a failed fetch). It also fails a download with `no-space` before it starts when the browser's storage estimate leaves too little room. `extension/core/load-advice.ts` turns each into one sentence with what to do next, used by both the settings page and the translator. For `gpu-memory` it suggests the model in `models/models.json` that needs the most memory among those needing less than the chosen one, if there is one, so the advice follows the config rather than naming a model in code. After a failure the settings page offers the download again, and on a device without WebGPU it hides the model choice and says the tab tools still work.
-- **Scheduler** (`extension/core/scheduler.ts`). One queue: work the user is waiting on (`user`) before `background` work, then first come, first served. When user work arrives while background generation runs, the running request is stopped, put back at the front of its queue and later starts again from the beginning; its client hears `restart` and drops what it had. Loads, downloads and deletes are never stopped part-way. A client that cancels, or whose port closes, takes its requests out of the queue or stops the running one.
+- **Scheduler** (`extension/core/runtime/scheduler.ts`). One queue: work the user is waiting on (`user`) before `background` work, then first come, first served. When user work arrives while background generation runs, the running request is stopped, put back at the front of its queue and later starts again from the beginning; its client hears `restart` and drops what it had. Loads, downloads and deletes are never stopped part-way. A client that cancels, or whose port closes, takes its requests out of the queue or stops the running one.
 - **Engine contract** (`extension/core/runtime/engine.ts`). The host uses an engine through a small interface (GPU check, cache check, load, unload, remove, streaming generate with an abort signal, and an optional JSON schema the reply must follow, which WebLLM enforces while it generates). `webllm.ts` is the real one and the only file that imports WebLLM; it also removes the empty `<think></think>` block Qwen3.5 starts each reply with. The end-to-end tests build with a scripted fake in its place.
 
 ## Contexts and messages

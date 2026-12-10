@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { tabLists } from "../../bench/lib/fixtures";
-import { checkGrouping, hasReasoning, stripEmptyThinkBlock } from "../../bench/lib/prompts";
+import { tabLists } from "./fixtures";
+import { checkGrouping, hasReasoning, stripEmptyThinkBlock } from "./prompts";
 
 describe("checkGrouping", () => {
   const good =
