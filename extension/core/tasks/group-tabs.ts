@@ -47,7 +47,11 @@ function itemLine(item: TabItem, n: number): string {
   return `${n}. ${title} (${oneLine(item.address, MAX_ADDRESS_CHARS)})`;
 }
 
-/** The number and title of each item line in a grouping prompt, as itemLine writes them. For the end-to-end tests' fake engine. */
+/**
+ * The number and title of each item line in a grouping prompt, as itemLine
+ * writes them. For the end-to-end tests' fake engine; an address with " ("
+ * in it would run into the title, which the tests' addresses don't have.
+ */
 export const readItemLines = (prompt: string) =>
   [...prompt.matchAll(/^(\d+)\. (.*) \(.*\)$/gm)].map(([, n, title]) => ({ n: Number(n), title: title ?? "" }));
 
