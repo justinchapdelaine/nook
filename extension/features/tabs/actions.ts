@@ -4,6 +4,7 @@
 // record, then makes the change.
 
 import type { GroupedBy } from "../../core/messages";
+import { getSettings } from "../../core/settings";
 import type { TopicGroup } from "../../core/tasks/group-tabs";
 import { groupByTopic } from "../../core/tasks/group-tabs";
 import { TaskError } from "../../core/tasks/host";
@@ -48,7 +49,8 @@ async function readWindow(windowId: number) {
 async function askForTopics(prepared: PreparedTopics, onAsking: () => void): Promise<TopicGroup[] | undefined> {
   onAsking();
   try {
-    return await groupByTopic(prepared.items, prepared.existing);
+    const { model } = await getSettings();
+    return await groupByTopic(prepared.items, prepared.existing, { family: model });
   } catch (error) {
     // With no model downloaded or no WebGPU, grouping by site is the expected result, not a failure.
     const reason = error instanceof TaskError ? error.reason : undefined;

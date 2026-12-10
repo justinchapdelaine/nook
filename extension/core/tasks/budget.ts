@@ -3,6 +3,7 @@
 // models/models.json). There's no tokenizer to hand, so prompts are sized
 // by a cautious estimate.
 import { CONTEXT_WINDOW } from "../models";
+import type { ChatMessage } from "../runtime/protocol";
 
 /** Never ask for more than this many tokens in one reply. */
 export const MAX_OUTPUT_TOKENS = 3072;
@@ -31,3 +32,7 @@ export function estimateTokens(text: string): number {
   }
   return Math.ceil(ascii / 2) + other;
 }
+
+/** The estimated tokens of a prompt's messages together. */
+export const promptTokens = (messages: readonly ChatMessage[]) =>
+  messages.reduce((sum, message) => sum + estimateTokens(message.content), 0);

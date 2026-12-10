@@ -108,7 +108,7 @@ async function refreshModel(failure?: string): Promise<void> {
     // Without WebGPU no model can run, so there is nothing to pick or download.
     modelChoice.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
-      ? `${loadAdvice("no-webgpu", "")} Group tabs still groups by site, and the other tab tools work as usual.`
+      ? `${loadAdvice("no-webgpu")} Group tabs still groups by site, and the other tab tools work as usual.`
       : (failure ?? explain("Checking the model", error, family));
     return;
   }

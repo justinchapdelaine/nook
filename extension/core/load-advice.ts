@@ -10,7 +10,7 @@ import type { HostErrorCode } from "./runtime/protocol";
  */
 export function loadAdvice(
   reason: HostErrorCode | undefined,
-  message: string,
+  message = "",
   family?: string,
   where = "in Nook's settings",
 ): string | undefined {

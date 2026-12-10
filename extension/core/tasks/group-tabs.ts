@@ -2,7 +2,7 @@
 // the reply held to a JSON schema, and checks the answer. Features call this
 // and never see the model, the prompt or the host.
 import type { ChatMessage } from "../runtime/protocol";
-import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS } from "./budget";
+import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS, promptTokens } from "./budget";
 import { generate, TaskError } from "./host";
 
 /** One line of the prompt: one tab. */
@@ -51,9 +51,6 @@ function itemLine(item: TabItem, n: number): string {
 export const readItemLines = (prompt: string) =>
   [...prompt.matchAll(/^(\d+)\. (.*) \(.*\)$/gm)].map(([, n, title]) => ({ n: Number(n), title: title ?? "" }));
 
-/** The key a grouping reply puts its groups under; also how the fake engine tells a grouping request. */
-export const GROUPS_KEY = "groups";
-
 export function groupingPrompt(items: readonly TabItem[], existing: readonly string[]): ChatMessage[] {
   const lines = items.map((item, i) => itemLine(item, i + 1));
   const names = existing.map(shortName).filter(Boolean);
@@ -83,7 +80,7 @@ export function groupingPrompt(items: readonly TabItem[], existing: readonly str
  * in scripts that take a token a character, can make it fewer.
  */
 export function itemsThatFit(items: readonly TabItem[], existing: readonly string[]): number {
-  let used = groupingPrompt([], existing).reduce((sum, message) => sum + estimateTokens(message.content), 0);
+  let used = promptTokens(groupingPrompt([], existing));
   const count = Math.min(items.length, MAX_ITEMS);
   for (let n = 1; n <= count; n++) {
     used += estimateTokens(itemLine(items[n - 1] as TabItem, n)) + 1;
@@ -102,7 +99,7 @@ export function groupingSchema(count: number): string {
   return JSON.stringify({
     type: "object",
     properties: {
-      [GROUPS_KEY]: {
+      groups: {
         type: "array",
         maxItems: count,
         items: {
@@ -116,7 +113,7 @@ export function groupingSchema(count: number): string {
         },
       },
     },
-    required: [GROUPS_KEY],
+    required: ["groups"],
     additionalProperties: false,
   });
 }
@@ -153,7 +150,7 @@ export function parseGrouping(
   } catch {
     return { problem: "not JSON" };
   }
-  const groups = (parsed as Record<string, unknown> | null)?.[GROUPS_KEY];
+  const groups = (parsed as { groups?: unknown } | null)?.groups;
   if (!Array.isArray(groups)) return { problem: "no groups" };
   const used = new Set<number>();
   const result: TopicGroup[] = [];
@@ -191,13 +188,18 @@ export function checkReply(
  * check out is asked for once more, with some randomness so it can differ;
  * a second failure throws TaskError, as does any host failure.
  */
-export async function groupByTopic(items: readonly TabItem[], existing: readonly string[]): Promise<TopicGroup[]> {
+export async function groupByTopic(
+  items: readonly TabItem[],
+  existing: readonly string[],
+  options: { family: string },
+): Promise<TopicGroup[]> {
   const count = itemsThatFit(items, existing);
   const messages = groupingPrompt(items.slice(0, count), existing);
   const jsonSchema = groupingSchema(count);
   let problem = "";
   for (const temperature of [0, 0.7]) {
     const reply = await generate({
+      family: options.family,
       priority: "user",
       messages,
       maxTokens: maxTokensForGrouping(count),

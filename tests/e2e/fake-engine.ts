@@ -33,9 +33,8 @@
 import type { Engine } from "../../extension/core/runtime/engine";
 import { HostError } from "../../extension/core/runtime/engine";
 import type { HostErrorCode } from "../../extension/core/runtime/protocol";
-import { GROUPS_KEY, readItemLines } from "../../extension/core/tasks/group-tabs";
+import { readItemLines } from "../../extension/core/tasks/group-tabs";
 import { TAG } from "../../extension/core/tasks/tags";
-import { readBatchTexts, TRANSLATIONS_KEY } from "../../extension/core/tasks/translate";
 import { CACHE, cacheKey, FAIL_NEXT_LOAD } from "./fake-engine-keys";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -80,15 +79,15 @@ export function createEngine(): Engine {
       const task = request.jsonSchema
         ? (JSON.parse(request.jsonSchema) as { required: string[] }).required[0]
         : undefined;
-      if (task === TRANSLATIONS_KEY) {
-        const texts = readBatchTexts(text);
+      if (task === "translations") {
+        const texts = Object.values(JSON.parse(text) as Record<string, string>);
         if (/\bslow\b/i.test(text)) await sleep(1000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(
           /\bbadbatch\b/i.test(text)
             ? '{"translations":['
             : JSON.stringify({
-                [TRANSLATIONS_KEY]: Object.fromEntries(
+                translations: Object.fromEntries(
                   texts.map((t, i) => [
                     String(i + 1),
                     /\becho\b/i.test(t) ? t : (/\bdrift\b/i.test(t) ? "猫" : "") + upper(t),
@@ -98,7 +97,7 @@ export function createEngine(): Engine {
         );
         return { finishReason: "stop" };
       }
-      if (task === GROUPS_KEY) {
+      if (task === "groups") {
         if (/\bslow\b/i.test(text)) await sleep(2000);
         if (signal.aborted) return { finishReason: "abort" };
         onDelta(fakeGrouping(text, request.temperature));
@@ -130,5 +129,5 @@ function fakeGrouping(prompt: string, temperature: number): string {
     const name = word[0]?.toUpperCase() + word.slice(1).toLowerCase();
     groups.set(name, [...(groups.get(name) ?? []), n]);
   }
-  return JSON.stringify({ [GROUPS_KEY]: [...groups].map(([name, tabs]) => ({ name, tabs })) });
+  return JSON.stringify({ groups: [...groups].map(([name, tabs]) => ({ name, tabs })) });
 }

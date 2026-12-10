@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS } from "./budget";
+import { fitsContext, MAX_OUTPUT_TOKENS, promptTokens } from "./budget";
 import {
   groupingPrompt,
   groupingSchema,
@@ -66,7 +66,7 @@ test("long lines in a script that takes a token a character make a request take 
   expect(fit).toBeGreaterThan(10);
   expect(fit).toBeLessThan(MAX_ITEMS);
   const prompt = groupingPrompt(long.slice(0, fit), []);
-  const tokens = prompt.reduce((sum, message) => sum + estimateTokens(message.content), 0);
+  const tokens = promptTokens(prompt);
   expect(fitsContext(tokens, maxTokensForGrouping(fit))).toBe(true);
 });
 

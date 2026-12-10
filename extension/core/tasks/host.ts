@@ -1,11 +1,10 @@
-// What every task shares: one connection to the model host per context, the
-// model chosen in settings, one way to stream a reply, and host failures
-// turned into reasons a feature can act on. Features see only the tasks and
-// TaskError, never the host or its protocol.
+// What every task shares: one connection to the model host per context, one
+// way to stream a reply, and host failures turned into reasons a feature can
+// act on. Features see only the tasks and TaskError, never the host or its
+// protocol.
 import type { PendingRequest } from "../runtime/client";
 import { HostClient, HostRequestError } from "../runtime/client";
 import type { GenerateRequest, HostErrorCode } from "../runtime/protocol";
-import { getSettings } from "../settings";
 
 let client: HostClient | undefined;
 
@@ -66,60 +65,40 @@ export interface ReplyHandlers {
 }
 
 /**
- * Streams one reply from `request.family`, or when it is left out, from the
- * model chosen in settings. Rejects only with TaskError: a host failure, or
- * a cancel (reason "cancelled").
+ * Streams one reply. Rejects only with TaskError: a host failure, or a
+ * cancel (reason "cancelled"). A failure names the model it asked for.
  */
-export function generate(
-  request: Omit<GenerateRequest, "family"> & { family?: string },
-  handlers: ReplyHandlers = {},
-): PendingRequest<Reply> {
-  let cancelled = false;
-  let pending: PendingRequest<unknown> | undefined;
-  let family: string | undefined;
+export function generate(request: GenerateRequest, handlers: ReplyHandlers = {}): PendingRequest<Reply> {
   let reply = "";
   let stopped = false;
-  const result = (async (): Promise<Reply> => {
-    family = request.family ?? (await getSettings()).model;
-    if (cancelled) throw new TaskError("Cancelled", "cancelled", { family });
-    const sent = hostClient().request(
-      { type: "generate", request: { ...request, family } },
-      {
-        onProgress: (_text, fraction) => handlers.onLoading?.(fraction),
-        onRestart: () => {
-          reply = "";
-          handlers.onReply?.("");
-        },
-        onDelta: (delta) => {
-          if (stopped) return;
-          reply += delta;
-          const at = handlers.stopAt?.(reply) ?? -1;
-          if (at >= 0) {
-            reply = reply.slice(0, at);
-            stopped = true;
-            sent.cancel();
-          }
-          handlers.onReply?.(reply);
-        },
+  const sent = hostClient().request(
+    { type: "generate", request },
+    {
+      onProgress: (_text, fraction) => handlers.onLoading?.(fraction),
+      onRestart: () => {
+        reply = "";
+        handlers.onReply?.("");
       },
-    );
-    pending = sent;
-    try {
-      const { finishReason } = await sent.result;
-      return { text: reply, finishReason: finishReason === "length" ? "length" : "stop" };
-    } catch (error) {
+      onDelta: (delta) => {
+        if (stopped) return;
+        reply += delta;
+        const at = handlers.stopAt?.(reply) ?? -1;
+        if (at >= 0) {
+          reply = reply.slice(0, at);
+          stopped = true;
+          sent.cancel();
+        }
+        handlers.onReply?.(reply);
+      },
+    },
+  );
+  const result = sent.result.then(
+    ({ finishReason }): Reply => ({ text: reply, finishReason: finishReason === "length" ? "length" : "stop" }),
+    (error: unknown): Reply => {
       // stopAt cancelled the reply itself; what came before is the answer.
       if (stopped) return { text: reply, finishReason: "stopped" };
-      throw error;
-    }
-  })().catch((error: unknown) => {
-    throw toTaskError(error, family);
-  });
-  return {
-    result,
-    cancel: () => {
-      cancelled = true;
-      pending?.cancel();
+      throw toTaskError(error, request.family);
     },
-  };
+  );
+  return { result, cancel: sent.cancel };
 }

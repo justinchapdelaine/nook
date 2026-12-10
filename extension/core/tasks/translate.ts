@@ -53,8 +53,8 @@ export function translatePrompt(text: string, from: string | undefined, to: stri
 }
 
 export interface TranslateOptions {
-  /** The model family; left out, the one chosen in settings. A page translation keeps the one it started with. */
-  family?: string;
+  /** The model family, from settings; a feature reads it once, so a whole selection or page uses one model. */
+  family: string;
   priority: Priority;
   /** Source language, when known. */
   from?: string;
@@ -85,19 +85,14 @@ export const cleanerFor = (source: string) =>
  * reply kept up to the loop. `onReply` gets the reply so far each time it
  * changes. Host failures reject with TaskError.
  */
-function guardedRequest(
-  request: Omit<GenerateRequest, "family" | "temperature"> & { family?: string },
+const guardedRequest = (
+  request: Omit<GenerateRequest, "temperature">,
   source: string,
   options: { onReply?(reply: string): void; onLoading?(fraction: number): void },
-): PendingRequest<{ reply: string; cut?: Translation["cut"] }> {
-  const pending = generate(
-    { ...request, temperature: 0 },
-    { ...options, stopAt: (reply) => findRepetition(reply, source) },
-  );
-  const cuts = { stop: undefined, length: "length", stopped: "repetition" } as const;
-  const result = pending.result.then(({ text, finishReason }) => ({ reply: text, cut: cuts[finishReason] }));
-  return { result, cancel: pending.cancel };
-}
+) => generate({ ...request, temperature: 0 }, { ...options, stopAt: (reply) => findRepetition(reply, source) });
+
+/** Why a reply was cut short, as Translation tells it. */
+const CUTS = { stop: undefined, length: "length", stopped: "repetition" } as const;
 
 /** The request for one text, as translate() sends it (Nook Bench sends the same). */
 export const translateRequest = (text: string, from: string | undefined, to: string) => ({
@@ -115,7 +110,7 @@ export function translate(text: string, options: TranslateOptions): PendingReque
       onReply: (reply) => options.onText?.(clean(reply)),
     },
   );
-  const result = request.result.then(({ reply, cut }) => ({ text: clean(reply), cut }));
+  const result = request.result.then(({ text, finishReason }) => ({ text: clean(text), cut: CUTS[finishReason] }));
   return { result, cancel: request.cancel };
 }
 
@@ -130,9 +125,6 @@ export function fitsBatch(texts: readonly string[], next: string): boolean {
   if (texts.length >= BATCH_SIZE) return false;
   return texts.reduce((sum, text) => sum + text.length, next.length) <= MAX_BATCH_CHARS;
 }
-
-/** The key a batch reply puts its translations under; also how the end-to-end tests' fake engine tells a batch request. */
-export const TRANSLATIONS_KEY = "translations";
 
 /** The numbers a batch's texts go by, "1" to the batch's size. */
 const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1));
@@ -151,15 +143,12 @@ export function batchPrompt(texts: readonly string[], from: string | undefined, 
       role: "system",
       content:
         `Translate${source} to ${languageName(to)}. The user sends a JSON object of ${texts.length} separate texts from one web page, numbered 1 to ${texts.length}. ` +
-        `Reply with JSON only, in this shape: {"${TRANSLATIONS_KEY}":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
+        `Reply with JSON only, in this shape: {"translations":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
         `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.${tagRule(texts)}`,
     },
     { role: "user", content: JSON.stringify(numbered) },
   ];
 }
-
-/** A batch prompt's texts, in order, read back from its user message. For the end-to-end tests' fake engine. */
-export const readBatchTexts = (content: string) => Object.values(JSON.parse(content) as Record<string, string>);
 
 /** The reply's JSON schema: a translation under each text's number and no other, so a reply can't drop, merge or add texts. */
 export function batchSchema(count: number): string {
@@ -167,14 +156,14 @@ export function batchSchema(count: number): string {
   return JSON.stringify({
     type: "object",
     properties: {
-      [TRANSLATIONS_KEY]: {
+      translations: {
         type: "object",
         properties: Object.fromEntries(numbers.map((key) => [key, { type: "string" }])),
         required: numbers,
         additionalProperties: false,
       },
     },
-    required: [TRANSLATIONS_KEY],
+    required: ["translations"],
     additionalProperties: false,
   });
 }
@@ -259,7 +248,7 @@ export function parseBatch(reply: string, texts: readonly string[], to: string):
   } catch {
     return undefined;
   }
-  const translations = (parsed as Record<string, Record<string, unknown> | undefined> | null)?.[TRANSLATIONS_KEY];
+  const translations = (parsed as { translations?: Record<string, unknown> } | null)?.translations;
   if (typeof translations !== "object" || translations === null) return undefined;
   const result = keys(texts.length).map((key, i) => {
     const t = translations[key];
@@ -411,8 +400,8 @@ export function translateBatch(
         { onLoading: options.onLoading },
       );
       current = request;
-      const { reply, cut } = await request.result;
-      return { text: reply, cut: cut !== undefined };
+      const { text, finishReason } = await request.result;
+      return { text, cut: finishReason !== "stop" };
     },
     single: async (text) => {
       if (cancelled) throw new TaskError("Cancelled", "cancelled");
