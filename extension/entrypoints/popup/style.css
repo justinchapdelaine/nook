@@ -24,7 +24,7 @@ header {
   }
 }
 
-nav {
+.actions {
   display: grid;
 }
 
@@ -36,7 +36,7 @@ hr {
 }
 
 /* Menu rows rather than the base sheet's buttons: full width, no edge, the shortcut at the end. */
-nav button {
+.actions button {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
