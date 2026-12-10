@@ -11,7 +11,7 @@ const STYLE = `
   max-block-size: 50vh;
   overflow: auto;
   padding: var(--nook-space-2) var(--nook-space-3) var(--nook-space-3);
-  /* A note in the margin: an amber rule. The translation is in the system font, like the rest of Nook's text; the serif is for headings. */
+  /* A note in the margin: an amber rule. */
   border-inline-start: 3px solid var(--nook-lamp);
   font: 15px/1.5 var(--nook-font-body);
 }
