@@ -18,22 +18,27 @@ export interface HostState {
 }
 
 export function createHost(engine: Engine, onStateChange: (state: HostState) => void) {
-  const state: HostState = { busy: false, loaded: false };
-  const update = (change: Partial<HostState>) => {
-    const next = { ...state, ...change };
-    if (next.busy === state.busy && next.loaded === state.loaded) return;
-    Object.assign(state, next);
-    onStateChange({ ...state });
-  };
-  const scheduler = new Scheduler((busy) => update({ busy }));
-  /** Open tickets by port, then request id, so a closed port's work can be cancelled. */
-  const open = new Map<number, Map<number, Ticket<unknown>>>();
+  let busy = false;
   /** The build loaded in the engine, if any. */
   let loaded: ModelBuild | undefined;
+  let sent: HostState = { busy, loaded: false };
+  /** Tells the document when the state it last heard of changes. */
+  const notify = () => {
+    const state = { busy, loaded: loaded !== undefined };
+    if (state.busy === sent.busy && state.loaded === sent.loaded) return;
+    sent = state;
+    onStateChange(state);
+  };
   const setLoaded = (build: ModelBuild | undefined) => {
     loaded = build;
-    update({ loaded: build !== undefined });
+    notify();
   };
+  const scheduler = new Scheduler((now) => {
+    busy = now;
+    notify();
+  });
+  /** Open tickets by port, then request id, so a closed port's work can be cancelled. */
+  const open = new Map<number, Map<number, Ticket<unknown>>>();
   let f16: Promise<boolean> | undefined;
   /** Downloads by family, each with the clients following its progress. */
   type Progress = (text: string, fraction: number) => void;

@@ -4,7 +4,7 @@
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
 import { MAX_OUTPUT_TOKENS } from "./budget";
-import { generate, TaskError } from "./host";
+import { generate, type ReplyHandlers, TaskError } from "./host";
 import { findRepetition } from "./repetition";
 import { inWrongScript } from "./scripts";
 import { hasTags, keepTags, stripTags } from "./tags";
@@ -79,16 +79,11 @@ export interface Translation {
 export const cleanerFor = (source: string) =>
   source.includes("*") ? (reply: string) => reply.trim() : (reply: string) => reply.replaceAll("*", "").trim();
 
-/**
- * Runs one translation request with the repetition guard watching its
- * stream: when the reply starts looping, the request is stopped and the
- * reply kept up to the loop. `onReply` gets the reply so far each time it
- * changes. Host failures reject with TaskError.
- */
+/** One translation request, stopped and kept up to the loop when the reply starts repeating itself. */
 const guardedRequest = (
   request: Omit<GenerateRequest, "temperature">,
   source: string,
-  options: { onReply?(reply: string): void; onLoading?(fraction: number): void },
+  options: Pick<ReplyHandlers, "onReply" | "onLoading">,
 ) => generate({ ...request, temperature: 0 }, { ...options, stopAt: (reply) => findRepetition(reply, source) });
 
 /** Why a reply was cut short, as Translation tells it. */

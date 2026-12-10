@@ -39,9 +39,7 @@ export function createThinkFilter(): ThinkFilter {
     },
     flush() {
       // A reply such as "<" stopped while it could still have been a think block's start.
-      if (passing || held.trimStart().startsWith(OPEN)) return "";
-      passing = true;
-      return held;
+      return passing || held.trimStart().startsWith(OPEN) ? "" : held;
     },
   };
 }

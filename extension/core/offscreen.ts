@@ -1,19 +1,15 @@
 // Service worker side of the offscreen document that hosts the model.
 // Opening and closing run one after another, so a request that arrives while
 // an idle document is closing waits for the close and then opens a new one.
+
+import { oneAtATime } from "./one-at-a-time";
 import type { OffscreenMessage } from "./runtime/protocol";
 import { getSettings } from "./settings";
 
 const OFFSCREEN_PATH = "/offscreen.html";
 const READY_TIMEOUT_MS = 15_000;
 
-let last: Promise<unknown> = Promise.resolve();
-
-function inTurn<T>(step: () => Promise<T>): Promise<T> {
-  const next = last.then(step, step);
-  last = next.catch(() => {});
-  return next;
-}
+const inTurn = oneAtATime();
 
 /** Opens the offscreen document if it isn't open, and resolves once it listens for ports. */
 export function ensureOffscreen(): Promise<void> {

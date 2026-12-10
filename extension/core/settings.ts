@@ -1,6 +1,7 @@
 // Typed settings, kept in chrome.storage.local under one key. Readers get
 // the defaults for anything not set yet.
 import { DEFAULT_FAMILY, findFamily } from "./models";
+import { oneAtATime } from "./one-at-a-time";
 
 export interface Settings {
   /** Language to translate into, as a primary language subtag such as "en". */
@@ -38,7 +39,7 @@ export async function getSettings(): Promise<Settings> {
   return settings;
 }
 
-let updating: Promise<unknown> = Promise.resolve();
+const inTurn = oneAtATime();
 
 /**
  * Saves a change to some settings and returns them all. Updates from one
@@ -51,9 +52,7 @@ export function updateSettings(change: Partial<Settings>): Promise<Settings> {
     await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
     return settings;
   };
-  const next = updating.then(update, update);
-  updating = next.catch(() => {});
-  return next;
+  return inTurn(update);
 }
 
 /**
