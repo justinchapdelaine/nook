@@ -22,6 +22,7 @@ const BASE_STYLE = `
   transition: opacity var(--nook-duration) var(--nook-ease);
   @starting-style { opacity: 0; }
 }
+/* With reduced motion the panel still fades in, which doesn't move; it only slides up without it. */
 @media (prefers-reduced-motion: no-preference) {
   .panel {
     transition-property: opacity, translate;
