@@ -1,12 +1,19 @@
 // Offscreen document: the home of the engine worker. It relays client ports
 // to the worker and closes itself, through the service worker, once nothing
 // has needed the model for the idle time (from its URL, ?idleMinutes=10, or
-// as changed since on the settings page), which frees GPU memory. It reopens on the next request and reloads from cache.
+// as changed since on the settings page), which frees GPU memory. With no
+// model loaded (after Group tabs found none downloaded, or a settings page
+// that only checked the models) it closes after half a minute instead, as
+// it holds nothing worth keeping. It reopens on the next request and
+// reloads from cache.
 
 import type { OffscreenMessage } from "../../core/runtime/protocol";
 import { HOST_PORT } from "../../core/runtime/protocol";
 import type { WorkerIn, WorkerOut } from "../../core/runtime/worker";
 import { DEFAULT_IDLE_MINUTES } from "../../core/settings";
+
+/** How long the document stays open with no model loaded. */
+const EMPTY_IDLE_MS = 30_000;
 
 let idleMs = Number(new URLSearchParams(location.search).get("idleMinutes") ?? DEFAULT_IDLE_MINUTES) * 60_000;
 
@@ -14,6 +21,7 @@ const worker = new Worker(new URL("../../core/runtime/worker.ts", import.meta.ur
 const ports = new Map<number, chrome.runtime.Port>();
 let nextPortId = 1;
 let busy = false;
+let loaded = false;
 let closing = false;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -21,6 +29,7 @@ let idleTimer: ReturnType<typeof setTimeout> | undefined;
 function checkIdle(): void {
   clearTimeout(idleTimer);
   if (busy || ports.size > 0) return;
+  const delay = loaded ? idleMs : Math.min(idleMs, EMPTY_IDLE_MS);
   idleTimer = setTimeout(() => {
     closing = true;
     // The service worker answers only when it couldn't close this document. Then, or when the
@@ -30,13 +39,13 @@ function checkIdle(): void {
       checkIdle();
     };
     chrome.runtime.sendMessage({ type: "offscreen:idle" } satisfies OffscreenMessage).then(reopen, reopen);
-  }, idleMs);
+  }, delay);
 }
 
 worker.addEventListener("message", (event: MessageEvent<WorkerOut>) => {
   const data = event.data;
-  if ("busy" in data) {
-    busy = data.busy;
+  if ("state" in data) {
+    ({ busy, loaded } = data.state);
     checkIdle();
   } else {
     ports.get(data.portId)?.postMessage(data.message);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
+import type { HostState } from "./host";
 import { createHost } from "./host";
 import type { GenerateRequest, HostMessage } from "./protocol";
 
@@ -209,5 +210,14 @@ describe("host", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("tells whether a model is loaded, for the document's idle time", async () => {
+    const states: HostState[] = [];
+    const host = createHost(fakeEngine(), (state) => states.push(state));
+    await call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } }).done;
+    expect(states.at(-1)).toEqual({ busy: false, loaded: true });
+    await call(host, 1, 2, { id: 2, request: { type: "delete", family: "Qwen3.5-2B" } }).done;
+    expect(states.at(-1)).toEqual({ busy: false, loaded: false });
   });
 });
