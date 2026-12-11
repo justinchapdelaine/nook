@@ -143,9 +143,13 @@ async function download(modelId: string): Promise<void> {
     await offscreen.request({ type: "load", modelId }, (text) => {
       status.textContent = text;
     });
-    await offscreen.request({ type: "unload" });
+    // The weights are stored once the load finishes; a failed unload doesn't undo the download.
+    const unloadError = await offscreen.request({ type: "unload" }).then(
+      () => "",
+      (error: unknown) => ` Unloading it afterwards failed (${error}), so it may still hold GPU memory.`,
+    );
     const seconds = (performance.now() - start) / 1000;
-    status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.`;
+    status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.${unloadError}`;
     const downloads = ((await loadResults()).downloads as Record<string, unknown>) ?? {};
     await saveSection("downloads", { ...downloads, [modelId]: { seconds, at: new Date().toISOString() } });
   } catch (error) {
@@ -160,8 +164,12 @@ async function download(modelId: string): Promise<void> {
 async function deleteModel(modelId: string): Promise<void> {
   if (busy) return;
   setBusy(true);
+  const status = $("#download-status");
   try {
     await offscreen.request({ type: "deleteModel", modelId });
+    status.textContent = `Deleted ${modelId}.`;
+  } catch (error) {
+    status.textContent = `Delete failed: ${error}`;
   } finally {
     setBusy(false);
     await refreshModels();
@@ -264,12 +272,20 @@ async function run(card: HTMLElement): Promise<void> {
 
 // ---- Manual answers (E7) ----
 
-async function setupManual(): Promise<void> {
-  const saved = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
-  const save = async (name: string, value: string) => {
-    const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
-    await saveSection("e7Manual", { ...current, [name]: value });
-    await renderResults();
+/** E7 answers being saved, one after another; Clear results waits for them, so none is written back after it. */
+let manualSaves = Promise.resolve();
+
+/** Builds the E7 answer controls and saves each change; fillManual shows the saved answers. */
+function setupManual(): void {
+  const save = (name: string, value: string) => {
+    manualSaves = manualSaves
+      .then(async () => {
+        const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
+        await saveSection("e7Manual", { ...current, [name]: value });
+        await renderResults();
+      })
+      // Caught here so one failed save doesn't stop the saves and clears after it.
+      .catch((error: unknown) => console.error("Saving an E7 answer failed:", error));
   };
   for (const span of document.querySelectorAll<HTMLElement>(".answer[data-manual]")) {
     const name = span.dataset.manual ?? "";
@@ -280,19 +296,25 @@ async function setupManual(): Promise<void> {
       input.type = "radio";
       input.name = name;
       input.value = value;
-      input.checked = saved[name] === value;
       input.addEventListener("change", () => save(name, value));
       label.append(input, value === "yes" ? "Yes, both items" : "No");
       span.append(label);
     }
   }
-  for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-    ":is(input, textarea)[data-manual]",
-  )) {
-    const name = field.dataset.manual ?? "";
-    field.value = saved[name] ?? "";
-    field.addEventListener("change", () => save(name, field.value));
+  for (const field of manualFields()) {
+    field.addEventListener("change", () => save(field.dataset.manual ?? "", field.value));
   }
+}
+
+const manualFields = () =>
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(":is(input, textarea)[data-manual]");
+
+/** Shows the saved E7 answers, or none. */
+function fillManual(saved: Record<string, string>): void {
+  for (const radio of document.querySelectorAll<HTMLInputElement>(".answer[data-manual] input")) {
+    radio.checked = saved[radio.name] === radio.value;
+  }
+  for (const field of manualFields()) field.value = saved[field.dataset.manual ?? ""] ?? "";
 }
 
 // ---- Copy ----
@@ -332,8 +354,12 @@ for (const card of document.querySelectorAll<HTMLElement>(".exp")) {
   $("[data-run]", card).addEventListener("click", () => run(card));
 }
 $("#clear").addEventListener("click", async () => {
+  // Clicking blurs a field just typed in, which saves it: wait for that first.
+  await manualSaves;
   await clearResults();
   await chrome.storage.local.remove([KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe]);
+  // The E7 answers went with the results, so the page shouldn't still show them.
+  fillManual({});
   await renderResults();
   await renderEvents();
 });
@@ -351,7 +377,8 @@ $("#env-summary").textContent = found.available
     `Browser: ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] ?? "unknown"}.`
   : `No WebGPU adapter: ${found.error}`;
 await refreshModels();
-await setupManual();
+setupManual();
+fillManual(((await loadResults()).e7Manual as Record<string, string>) ?? {});
 await renderEvents();
 await renderResults();
 document.body.dataset.ready = "true";

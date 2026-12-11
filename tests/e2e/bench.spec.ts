@@ -1,10 +1,13 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { expect, benchTest as test } from "./fixtures";
 
 async function openBench(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/bench.html`);
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
 }
+
+/** E7's test tabs that are open. */
+const fixtureTabs = (context: BrowserContext) => context.pages().filter((p) => p.url().endsWith("/fixture.html"));
 
 async function results(page: Page) {
   return JSON.parse(await page.locator("#results").inputValue());
@@ -41,7 +44,7 @@ test("E0: both hosts see WebGPU and compile every packaged model library", async
   }
 });
 
-test("E7: menus register and the automatic tab checks pass", async ({ page, extensionId }) => {
+test("E7: menus register and the automatic tab checks pass", async ({ context, page, extensionId }) => {
   await openBench(page, extensionId);
   const card = page.locator('[data-exp="e7"]');
   await card.getByRole("button", { name: "Run automatic checks" }).click();
@@ -55,6 +58,56 @@ test("E7: menus register and the automatic tab checks pass", async ({ page, exte
   expect(e7.publicSuffix["news.bbc.co.uk"]).toBe("bbc.co.uk");
   expect(e7.detectLanguage.fra.top[0]).toMatch(/^fr /);
   expect(e7.restore, JSON.stringify(e7.restore)).toMatchObject({ found: true, restored: true });
+  // Every test tab is closed again, the restored one included.
+  await expect.poll(() => fixtureTabs(context).length).toBe(0);
+});
+
+test("E7: a step that fails still closes the test tabs", async ({ context, page, extensionId }) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e7"]');
+  await card.getByRole("button", { name: "Run automatic checks" }).click();
+  // Close a test tab while the run waits for an answer, so the later steps on it fail.
+  const dialog = page.locator("#step-dialog");
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => fixtureTabs(context).length).toBe(3);
+  await fixtureTabs(context)[0]?.close();
+  await expect.poll(() => fixtureTabs(context).length).toBe(2);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished|error/, { timeout: 60_000 });
+  await expect.poll(() => fixtureTabs(context).length).toBe(0);
+});
+
+test("Enter in the GPU memory dialog records the reading", async ({ page, extensionId }) => {
+  await openBench(page, extensionId);
+  const dialog = page.locator("#vram-dialog");
+  // The page opens it only after a model loads, which needs a GPU; open it as askVram does.
+  await page.evaluate(() => {
+    const element = document.querySelector<HTMLDialogElement>("#vram-dialog");
+    if (element) element.returnValue = "";
+    element?.showModal();
+  });
+  await dialog.locator("input[name=gb]").fill("3.4");
+  await page.keyboard.press("Enter");
+  await expect(dialog).not.toBeVisible();
+  expect(await dialog.evaluate((element: HTMLDialogElement) => element.returnValue)).toBe("ok");
+  // Skip works even when the field holds a value its checks would refuse.
+  await page.evaluate(() => document.querySelector<HTMLDialogElement>("#vram-dialog")?.showModal());
+  await dialog.locator("input[name=gb]").fill("3.456");
+  await dialog.getByRole("button", { name: "Skip" }).click();
+  await expect(dialog).not.toBeVisible();
+});
+
+test("Clear results also clears the E7 answers on the page", async ({ page, extensionId }) => {
+  await openBench(page, extensionId);
+  await page.getByRole("radio", { name: "No" }).check();
+  const notes = page.getByRole("textbox", { name: "Notes" });
+  await expect.poll(async () => (await results(page)).e7Manual).toEqual({ tabMenuVisible: "no" });
+  // Clear straight after typing: the click saves the field first, and Clear must still win.
+  await notes.fill("Menus took a while");
+  await page.getByRole("button", { name: "Clear results" }).click();
+  await expect.poll(async () => (await results(page)).e7Manual).toBeUndefined();
+  await expect(page.getByRole("radio", { name: "No" })).not.toBeChecked();
+  await expect(notes).toHaveValue("");
 });
 
 test("model experiments skip models that are not downloaded, and results survive a reload", async ({

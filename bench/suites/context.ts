@@ -80,6 +80,9 @@ export async function withModel<T>(
   try {
     return { loadMs: ms, vramGB, result: await body() };
   } finally {
-    await client.request({ type: "unload" });
+    // A failed unload must not replace the results (or the error) of the run; the next load unloads anyway.
+    await client
+      .request({ type: "unload" })
+      .catch((error: unknown) => ctx.log(`Unloading ${model.label} failed: ${error}`));
   }
 }

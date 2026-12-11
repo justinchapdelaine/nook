@@ -47,8 +47,10 @@ export function createHost(host: HostName) {
       }
       case "load": {
         const start = performance.now();
-        if (loaded) await getEngine().unload();
+        // Cleared first, so an unload that fails here doesn't make every later load fail on it too.
+        const previous = loaded;
         loaded = null;
+        if (previous) await getEngine().unload();
         const contextWindowSize = request.contextWindowSize ?? findModel(request.modelId).overrides.context_window_size;
         onProgress = progress;
         try {
@@ -61,8 +63,8 @@ export function createHost(host: HostName) {
       }
       case "unload": {
         const start = performance.now();
-        if (engine) await engine.unload();
         loaded = null;
+        if (engine) await engine.unload();
         return { ms: performance.now() - start };
       }
       case "deleteModel":
