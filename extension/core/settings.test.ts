@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isExcluded, parseSites, SETTINGS_KEY, updateSettings } from "./settings";
+import { isExcluded, parseSites, SETTINGS_KEY, updateSettings, writeNow } from "./settings";
 
 describe("parseSites", () => {
   it("takes one site per line, from a bare name or a pasted address, without repeats", () => {
@@ -41,6 +41,19 @@ describe("updateSettings", () => {
     });
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("writing at once keeps a change still waiting, and isn't undone by it", async () => {
+    stored[SETTINGS_KEY] = { targetLanguage: "en", idleMinutes: 10, model: "Qwen3.5-2B", excludedSites: [] };
+    const known = { targetLanguage: "en", idleMinutes: 10, model: "Qwen3.5-2B", excludedSites: [] };
+    const language = updateSettings({ targetLanguage: "fr" });
+    await writeNow(known, { excludedSites: ["example.com"] });
+    // A page closing now has written both.
+    expect(stored[SETTINGS_KEY]).toMatchObject({ targetLanguage: "fr", excludedSites: ["example.com"] });
+    // A page that lives on ends with both too, though the language update read the settings first.
+    await language;
+    await updateSettings({});
+    expect(stored[SETTINGS_KEY]).toMatchObject({ targetLanguage: "fr", excludedSites: ["example.com"] });
+  });
 
   it("keeps both of two changes made at once", async () => {
     await Promise.all([updateSettings({ targetLanguage: "fr" }), updateSettings({ idleMinutes: 30 })]);

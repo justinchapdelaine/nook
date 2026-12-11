@@ -41,27 +41,39 @@ export async function getSettings(): Promise<Settings> {
 
 const inTurn = oneAtATime();
 
+/** Changes this page asked for that aren't written yet, so writeNow can carry them. */
+let unwritten: Partial<Settings> = {};
+
 /**
  * Saves a change to some settings and returns them all. Updates from one
  * page run one after another, so two made at once can't each write back a
  * copy that lacks the other's change.
  */
 export function updateSettings(change: Partial<Settings>): Promise<Settings> {
+  unwritten = { ...unwritten, ...change };
   const update = async () => {
     const settings = { ...(await getSettings()), ...change };
     await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+    // Done, unless a later change to the same setting is still waiting.
+    for (const key of Object.keys(change) as (keyof Settings)[])
+      if (unwritten[key] === change[key]) delete unwritten[key];
     return settings;
   };
   return inTurn(update);
 }
 
 /**
- * Writes a change at once, for a page that is closing: there is no time to
- * read the settings first, as updateSettings does, so the change goes over
- * `known`, all the settings as the page last saw them.
+ * Writes a change at once, for a page that may be closing: there is no time
+ * to read the settings first, as updateSettings does, so the change goes
+ * over `known`, all the settings as the page last saw them, with this
+ * page's changes still waiting to be written. If the page lives on, the
+ * change is saved in turn too, so an update that read the settings before
+ * this write can't undo it.
  */
 export function writeNow(known: Settings, change: Partial<Settings>): Promise<void> {
-  return chrome.storage.local.set({ [SETTINGS_KEY]: { ...known, ...change } });
+  const write = chrome.storage.local.set({ [SETTINGS_KEY]: { ...known, ...unwritten, ...change } });
+  void updateSettings(change).catch(() => {});
+  return write;
 }
 
 /**
