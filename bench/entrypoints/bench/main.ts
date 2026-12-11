@@ -338,6 +338,13 @@ for (const card of document.querySelectorAll<HTMLElement>(".exp")) {
 $("#clear").addEventListener("click", async () => {
   await clearResults();
   await chrome.storage.local.remove([KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe]);
+  // The E7 answers went with the results, so the page shouldn't still show them.
+  for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    "[data-manual] input, [data-manual]:is(input, textarea)",
+  )) {
+    if (field instanceof HTMLInputElement && field.type === "radio") field.checked = false;
+    else field.value = "";
+  }
   await renderResults();
   await renderEvents();
 });
