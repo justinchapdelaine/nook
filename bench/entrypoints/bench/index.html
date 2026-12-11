@@ -208,7 +208,8 @@
           Wait a few seconds for it to settle.
         </p>
         <label>In use (GB) <input type="number" name="gb" step="0.01" min="0" autofocus /></label>
-        <p class="buttons"><button type="submit" value="skip">Skip</button> <button type="submit" value="ok">Record</button></p>
+        <!-- Record comes first: Enter in the field submits with the first button. -->
+        <p class="buttons"><button type="submit" value="ok">Record</button> <button type="submit" value="skip">Skip</button></p>
       </form>
     </dialog>
 
