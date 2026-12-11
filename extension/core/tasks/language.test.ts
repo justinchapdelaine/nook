@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseLanguage, sameLanguage } from "./detect-language";
+import { chooseLanguage, sameLanguage, translated } from "./language";
 
 const reliable = (language: string) => ({ isReliable: true, languages: [{ language, percentage: 99 }] });
 
@@ -32,5 +32,21 @@ describe("sameLanguage", () => {
   it("treats tl and fil as the same", () => {
     expect(sameLanguage("tl", "fil")).toBe(true);
     expect(sameLanguage("fr", "en")).toBe(false);
+  });
+});
+
+describe("translated", () => {
+  const detected = (lang: string | undefined) => async () => lang;
+
+  it("passes a reply whose words mostly differ from the source's", async () => {
+    expect(await translated("Le chat dort", "The cat sleeps", "en", "fr", detected("en"))).toBe(true);
+  });
+
+  it("turns down a reply handed back in the source language", async () => {
+    expect(await translated("The cat sleeps today", "The cat sleeps", "en", "fr", detected("en"))).toBe(false);
+  });
+
+  it("passes names, which aren't reliably in any language", async () => {
+    expect(await translated("Marie Curie", "Marie Curie", "en", "fr", detected(undefined))).toBe(true);
   });
 });

@@ -48,7 +48,7 @@ export interface FormattingItem {
   reference: string;
 }
 
-/** The page's own check that a translation isn't still in the source language (see translateBatch's `accept`). */
+/** The page's own check that a translation isn't still in the source language (see batchTranslations' `accept`). */
 export type Accept = (translation: string, text: string) => Promise<boolean>;
 
 /**
