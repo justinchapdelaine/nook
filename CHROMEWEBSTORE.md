@@ -57,7 +57,7 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 
 | Permission | Type | Justification |
 | --- | --- | --- |
-| `contextMenus` | permissions | Adds Nook's commands to right-click menus: Group tabs, Close duplicates, Undo last change and Settings on its toolbar icon and the browser's tabs, Translate selection on web pages when text is selected, and Translate page on web pages and the toolbar icon. These menus are the main way to use Nook. |
+| `contextMenus` | permissions | Adds Nook's commands to right-click menus: Group tabs, Close duplicates and Undo last change on its toolbar icon and the browser's tabs, Translate selection on web pages when text is selected, and Translate page on web pages and the toolbar icon. These menus are the main way to use Nook. |
 | `storage` | permissions | Keeps Nook's settings (the language to translate into, the model, sites where translation is off) and a record of the last tab change (which tabs were grouped or closed, and where they were) for the current browser session, so Undo last change can put them back. Nothing stored leaves the device, and the undo record is cleared when the browser closes. |
 | `tabGroups` | permissions | Group tabs creates tab groups named after each topic (or each site, without the model), adds tabs to an existing group, and removes them again on undo. |
 | `sessions` | permissions | Undo last change reopens tabs that Close duplicates closed from the browser's recently closed list, so they come back with their back and forward history. |
