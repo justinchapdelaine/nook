@@ -41,7 +41,7 @@ test("E0: both hosts see WebGPU and compile every packaged model library", async
   }
 });
 
-test("E7: menus register and the automatic tab checks pass", async ({ page, extensionId }) => {
+test("E7: menus register and the automatic tab checks pass", async ({ context, page, extensionId }) => {
   await openBench(page, extensionId);
   const card = page.locator('[data-exp="e7"]');
   await card.getByRole("button", { name: "Run automatic checks" }).click();
@@ -55,6 +55,52 @@ test("E7: menus register and the automatic tab checks pass", async ({ page, exte
   expect(e7.publicSuffix["news.bbc.co.uk"]).toBe("bbc.co.uk");
   expect(e7.detectLanguage.fra.top[0]).toMatch(/^fr /);
   expect(e7.restore, JSON.stringify(e7.restore)).toMatchObject({ found: true, restored: true });
+  // Every test tab is closed again, the restored one included.
+  await expect.poll(() => context.pages().filter((p) => p.url().endsWith("/fixture.html")).length).toBe(0);
+});
+
+test("E7: a step that fails still closes the test tabs", async ({ context, page, extensionId }) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e7"]');
+  await card.getByRole("button", { name: "Run automatic checks" }).click();
+  // Close a test tab while the run waits for an answer, so the later steps on it fail.
+  const dialog = page.locator("#step-dialog");
+  await expect(dialog).toBeVisible();
+  const tab = context.pages().find((p) => p.url().endsWith("/fixture.html"));
+  await tab?.close();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished|error/, { timeout: 60_000 });
+  await expect.poll(() => context.pages().filter((p) => p.url().endsWith("/fixture.html")).length).toBe(0);
+});
+
+test("Enter in the GPU memory dialog records the reading", async ({ page, extensionId }) => {
+  await openBench(page, extensionId);
+  const dialog = page.locator("#vram-dialog");
+  // The page opens it only after a model loads, which needs a GPU; open it as askVram does.
+  await page.evaluate(() => {
+    const element = document.querySelector<HTMLDialogElement>("#vram-dialog");
+    if (element) element.returnValue = "";
+    element?.showModal();
+  });
+  await dialog.locator("input[name=gb]").fill("3.4");
+  await page.keyboard.press("Enter");
+  await expect(dialog).not.toBeVisible();
+  expect(await dialog.evaluate((element: HTMLDialogElement) => element.returnValue)).toBe("ok");
+});
+
+test("Clear results also clears the E7 answers on the page", async ({ page, extensionId }) => {
+  await openBench(page, extensionId);
+  await page.getByRole("radio", { name: "No" }).check();
+  const notes = page.getByRole("textbox", { name: "Notes" });
+  await notes.fill("Menus took a while");
+  await notes.blur();
+  await expect
+    .poll(async () => (await results(page)).e7Manual)
+    .toEqual({ tabMenuVisible: "no", notes: "Menus took a while" });
+  await page.getByRole("button", { name: "Clear results" }).click();
+  await expect.poll(async () => (await results(page)).e7Manual).toBeUndefined();
+  await expect(page.getByRole("radio", { name: "No" })).not.toBeChecked();
+  await expect(notes).toHaveValue("");
 });
 
 test("model experiments skip models that are not downloaded, and results survive a reload", async ({
