@@ -22,7 +22,6 @@ const TAB_MENUS: { id: TabAction; title: string }[] = [
   { id: "close-duplicates", title: "Close duplicates" },
   { id: "undo", title: "Undo last change" },
 ];
-const SETTINGS_MENU = "settings";
 const TRANSLATE_SELECTION = "translate-selection";
 const TRANSLATE_PAGE = "translate-page";
 
@@ -181,7 +180,7 @@ export default defineBackground({
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
       await chrome.contextMenus.removeAll();
       for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["action", "tab"] });
-      chrome.contextMenus.create({ id: SETTINGS_MENU, title: "Settings", contexts: ["action"] });
+      // No Settings item: the browser already lists Options in the icon's menu.
       chrome.contextMenus.create({ id: TRANSLATE_SELECTION, title: "Translate selection", contexts: ["selection"] });
       // The page's own menu, and the toolbar icon's. Picked again on a translated page, it shows the original.
       chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page", "action"] });
@@ -192,11 +191,6 @@ export default defineBackground({
       else if (info.menuItemId === TRANSLATE_SELECTION)
         void translateSelection(tab, info.frameId, info.selectionText, info.frameUrl);
       else if (info.menuItemId === TRANSLATE_PAGE) void translatePage(tab);
-      else if (info.menuItemId === SETTINGS_MENU) {
-        chrome.runtime
-          .openOptionsPage()
-          .catch((error: unknown) => console.error("Nook: opening settings failed", error));
-      }
     });
 
     chrome.commands.onCommand.addListener((command, tab) => {
