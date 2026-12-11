@@ -43,8 +43,8 @@ describe("updateSettings", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("writing at once keeps a change still waiting, and isn't undone by it", async () => {
-    stored[SETTINGS_KEY] = { targetLanguage: "en", idleMinutes: 10, model: "Qwen3.5-2B", excludedSites: [] };
     const known = { targetLanguage: "en", idleMinutes: 10, model: "Qwen3.5-2B", excludedSites: [] };
+    stored[SETTINGS_KEY] = { ...known };
     const language = updateSettings({ targetLanguage: "fr" });
     await writeNow(known, { excludedSites: ["example.com"] });
     // A page closing now has written both.

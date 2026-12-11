@@ -47,27 +47,27 @@ async function showTranslation(): Promise<void> {
   // The list as last saved, so an edit that leaves the same sites writes nothing.
   let stored = sites.value;
   let pending: ReturnType<typeof setTimeout> | undefined;
-  /** Saves the sites typed, if they changed. Resolves to the tidied list, or undefined when saving failed. */
+  /** Saves the sites typed, if they changed, and says so. Resolves to the tidied list, or undefined when saving failed. */
   const save = async (): Promise<string | undefined> => {
     clearTimeout(pending);
     const excludedSites = parseSites(sites.value);
     const list = excludedSites.join("\n");
-    if (list === stored) return list;
-    try {
-      await updateSettings({ excludedSites });
-    } catch (error) {
-      saved.textContent = failed("Saving the sites", error);
-      return undefined;
+    if (list !== stored) {
+      try {
+        await updateSettings({ excludedSites });
+      } catch (error) {
+        saved.textContent = failed("Saving the sites", error);
+        return undefined;
+      }
+      stored = list;
     }
-    stored = list;
+    saved.textContent = "Saved.";
     return list;
   };
   sites.addEventListener("input", () => {
     saved.textContent = "";
     clearTimeout(pending);
-    pending = setTimeout(async () => {
-      if ((await save()) !== undefined) saved.textContent = "Saved.";
-    }, SAVE_DELAY_MS);
+    pending = setTimeout(() => void save(), SAVE_DELAY_MS);
   });
   sites.addEventListener("change", async () => {
     const typed = sites.value;
@@ -75,7 +75,6 @@ async function showTranslation(): Promise<void> {
     if (list === undefined) return;
     // Leave alone text typed while the save ran; it saves in turn.
     if (sites.value === typed) sites.value = list;
-    saved.textContent = "Saved.";
   });
   // Sites typed just before the page is hidden or closed are written at once, since a closing
   // page has no time to read the settings first; hidden is the last moment a page can count

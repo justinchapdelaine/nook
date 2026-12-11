@@ -71,9 +71,9 @@ export function updateSettings(change: Partial<Settings>): Promise<Settings> {
  * this write can't undo it.
  */
 export function writeNow(known: Settings, change: Partial<Settings>): Promise<void> {
-  const write = chrome.storage.local.set({ [SETTINGS_KEY]: { ...known, ...unwritten, ...change } });
+  // Queued first, so the change is among those still waiting.
   void updateSettings(change).catch(() => {});
-  return write;
+  return chrome.storage.local.set({ [SETTINGS_KEY]: { ...known, ...unwritten } });
 }
 
 /**
