@@ -63,7 +63,9 @@ async function askForTopics(prepared: PreparedTopics, onAsking: () => void): Pro
 /**
  * Makes the planned groups. The window is read again first, since asking the
  * model takes a while: tabs closed, pinned or grouped since then are left
- * out, and a group to add to that has gone is made again.
+ * out, and a group to add to that has gone is made again. Each group is its
+ * own step, so one that fails (say, a tab closed a moment ago) doesn't stop
+ * the others. Returns how many tabs moved.
  */
 async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number> {
   const { tabs, groups } = await readWindow(windowId);
@@ -75,23 +77,30 @@ async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number
     return bigEnough(tabIds, groupId) ? [{ ...group, tabIds, groupId }] : [];
   });
   const moving = new Set(steps.flatMap((group) => group.tabIds));
-  if (moving.size === 0) return 0;
   const order = tabs.map((t) => t.id);
-  let saved = false;
+  let moved = 0;
   for (const group of steps) {
     const tabIds = group.tabIds as [number, ...number[]];
-    const groupId = await chrome.tabs.group(
-      group.groupId !== undefined ? { groupId: group.groupId, tabIds } : { tabIds, createProperties: { windowId } },
-    );
+    let groupId: number;
+    try {
+      groupId = await chrome.tabs.group(
+        group.groupId !== undefined ? { groupId: group.groupId, tabIds } : { tabIds, createProperties: { windowId } },
+      );
+    } catch (error) {
+      console.warn(`Nook: couldn't make the ${group.title} group, so its tabs stay where they are`, error);
+      continue;
+    }
     // Saved once the first tabs have moved: a grouping that fails at once
     // keeps the previous undo, and one that stops halfway can still be undone.
-    if (!saved) {
-      await saveUndo({ kind: "group", windowId, order, tabs: order.filter((id) => moving.has(id)) });
-      saved = true;
+    if (moved === 0) await saveUndo({ kind: "group", windowId, order, tabs: order.filter((id) => moving.has(id)) });
+    moved += tabIds.length;
+    if (group.groupId === undefined) {
+      await chrome.tabGroups
+        .update(groupId, { title: group.title, color: group.color })
+        .catch((error: unknown) => console.warn(`Nook: couldn't name the ${group.title} group`, error));
     }
-    if (group.groupId === undefined) await chrome.tabGroups.update(groupId, { title: group.title, color: group.color });
   }
-  return moving.size;
+  return moved;
 }
 
 /** Closes tabs that show the same page as another tab in the window. Returns how many closed. */

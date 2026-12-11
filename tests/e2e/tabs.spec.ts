@@ -142,6 +142,35 @@ test("group by site groups by registrable domain, and undo puts every tab back",
   expect((await windowTabs(page)).filter((t) => t.group === "example.com")).toHaveLength(2);
 });
 
+test("a group that can't be made doesn't stop the others", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, [
+    "http://a.example.com/",
+    "http://b.example.org/",
+    "http://c.example.com/",
+    "http://d.example.org/",
+  ]);
+  // Make grouping the example.org tabs fail, as it does when one closes at that moment.
+  const [worker] = context.serviceWorkers();
+  await worker?.evaluate(() => {
+    const group = chrome.tabs.group.bind(chrome.tabs);
+    chrome.tabs.group = (async (options: chrome.tabs.GroupOptions) => {
+      const ids = [options.tabIds].flat();
+      const tabs = await Promise.all(ids.map((id) => chrome.tabs.get(id)));
+      if (tabs.some((tab) => tab.url?.includes("example.org"))) throw new Error("No tab with id");
+      return group(options);
+    }) as typeof chrome.tabs.group;
+  });
+
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
+  const tabs = await windowTabs(page);
+  expect(tabs.filter((t) => t.group === "example.com").map((t) => t.url)).toEqual([
+    "http://a.example.com/",
+    "http://c.example.com/",
+  ]);
+  expect(tabs.filter((t) => t.url?.includes("example.org")).every((t) => t.group === undefined)).toBe(true);
+});
+
 /** Closes the tab at `url`, as the user would. */
 async function closeTab(page: Page, url: string) {
   await page.evaluate(async (url) => {
