@@ -143,7 +143,8 @@ async function download(modelId: string): Promise<void> {
     await offscreen.request({ type: "load", modelId }, (text) => {
       status.textContent = text;
     });
-    await offscreen.request({ type: "unload" });
+    // The weights are stored once the load finishes; a failed unload doesn't undo the download.
+    await offscreen.request({ type: "unload" }).catch(() => {});
     const seconds = (performance.now() - start) / 1000;
     status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.`;
     const downloads = ((await loadResults()).downloads as Record<string, unknown>) ?? {};
