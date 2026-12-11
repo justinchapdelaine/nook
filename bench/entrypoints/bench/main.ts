@@ -144,9 +144,12 @@ async function download(modelId: string): Promise<void> {
       status.textContent = text;
     });
     // The weights are stored once the load finishes; a failed unload doesn't undo the download.
-    await offscreen.request({ type: "unload" }).catch(() => {});
+    const unloadError = await offscreen.request({ type: "unload" }).then(
+      () => "",
+      (error: unknown) => ` Unloading it afterwards failed (${error}), so it may still hold GPU memory.`,
+    );
     const seconds = (performance.now() - start) / 1000;
-    status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.`;
+    status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.${unloadError}`;
     const downloads = ((await loadResults()).downloads as Record<string, unknown>) ?? {};
     await saveSection("downloads", { ...downloads, [modelId]: { seconds, at: new Date().toISOString() } });
   } catch (error) {
