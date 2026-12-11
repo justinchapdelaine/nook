@@ -81,6 +81,36 @@ test("text already in the target language isn't translated", async ({ page, exte
   await expect.poll(async () => (await bubble(page))?.status).toBe("This is already in English.");
 });
 
+test("a short selection is translated even when the page says it is in the target language", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  // Too short to detect, on a page whose lang attribute says English: only the text could say it needs no translating.
+  await translateOn(page, serviceWorker, "/french", "Le chat dort.");
+  await expect.poll(() => bubble(page)).toEqual({ status: "Translated", text: "LE CHAT DORT." });
+});
+
+test("a reply that drifts into another script is asked for once more", async ({ page, extensionId, serviceWorker }) => {
+  await download(page, extensionId);
+  const sentence = "Le chat stray dort sur le canapé depuis ce matin, et personne ne veut le réveiller.";
+  await translateOn(page, serviceWorker, "/french", sentence);
+  await expect.poll(() => bubble(page)).toEqual({ status: "Translated from French", text: sentence.toUpperCase() });
+});
+
+test("a reply that drifts again is shown with a note", async ({ page, extensionId, serviceWorker }) => {
+  await download(page, extensionId);
+  const sentence = "Le chat lost dort sur le canapé depuis ce matin, et personne ne veut le réveiller.";
+  await translateOn(page, serviceWorker, "/french", sentence);
+  await expect
+    .poll(() => bubble(page))
+    .toEqual({
+      status: "Translated from French (it may not be fully translated)",
+      text: `猫${sentence.toUpperCase()}`,
+    });
+});
+
 test("a reply that repeats itself is stopped", async ({ page, extensionId, serviceWorker }) => {
   await download(page, extensionId);
   await settings(serviceWorker, { targetLanguage: "fr" });
