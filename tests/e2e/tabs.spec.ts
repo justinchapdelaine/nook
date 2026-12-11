@@ -157,7 +157,8 @@ test("a group that can't be made doesn't stop the others", async ({ context }) =
     chrome.tabs.group = (async (options: chrome.tabs.GroupOptions) => {
       const ids = [options.tabIds].flat();
       const tabs = await Promise.all(ids.map((id) => chrome.tabs.get(id)));
-      if (tabs.some((tab) => tab.url?.includes("example.org"))) throw new Error("No tab with id");
+      if (tabs.some((tab) => tab.url && new URL(tab.url).hostname.endsWith(".example.org")))
+        throw new Error("No tab with id");
       return group(options);
     }) as typeof chrome.tabs.group;
   });
@@ -168,7 +169,11 @@ test("a group that can't be made doesn't stop the others", async ({ context }) =
     "http://a.example.com/",
     "http://c.example.com/",
   ]);
-  expect(tabs.filter((t) => t.url?.includes("example.org")).every((t) => t.group === undefined)).toBe(true);
+  expect(tabs.filter((t) => t.group === undefined).map((t) => t.url)).toEqual([
+    page.url(),
+    "http://b.example.org/",
+    "http://d.example.org/",
+  ]);
 });
 
 test("a grouping where no group can be made reports the failure", async ({ context }) => {
