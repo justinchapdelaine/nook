@@ -142,6 +142,72 @@ test("group by site groups by registrable domain, and undo puts every tab back",
   expect((await windowTabs(page)).filter((t) => t.group === "example.com")).toHaveLength(2);
 });
 
+/** Closes the tab at `url`, as the user would. */
+async function closeTab(page: Page, url: string) {
+  await page.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+  }, url);
+}
+
+test("undo puts grouped tabs back beside the same tabs, after a tab to their left closed", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, ["http://gone.test/", "http://b.example.com/", "http://c.test/", "http://d.example.com/"]);
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
+  await closeTab(page, "http://gone.test/");
+
+  expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
+  expect((await windowTabs(page)).map((t) => t.url)).toEqual([
+    page.url(),
+    "http://b.example.com/",
+    "http://c.test/",
+    "http://d.example.com/",
+  ]);
+});
+
+for (const from of ["the recently closed list", "their addresses"]) {
+  test(`undo reopens closed duplicates beside the same tabs, after a tab to their left closed (from ${from})`, async ({
+    context,
+  }) => {
+    const page = context.pages()[0] as Page;
+    await openTabs(page, [
+      "http://gone.test/",
+      "http://a.test/",
+      "http://g1.test/",
+      "http://a.test/#2",
+      "http://g2.test/",
+      "http://a.test/#3",
+    ]);
+    // The last four in a group, so the reopened tabs must land inside it.
+    await page.evaluate(async () => {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const groupId = await chrome.tabs.group({ tabIds: tabs.slice(-4).map((t) => t.id) as [number, ...number[]] });
+      await chrome.tabGroups.update(groupId, { title: "Mine" });
+    });
+    expect(await run(page, "close-duplicates")).toEqual({ action: "close-duplicates", count: 2 });
+    await closeTab(page, "http://gone.test/");
+    if (from === "their addresses") {
+      for (let i = 0; i < 25; i++) {
+        await openTabs(page, [`http://filler.test/${i}`]);
+        await closeLastTab(page);
+      }
+    }
+
+    expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
+    // A tab reopened by URL reports an empty URL until its navigation commits.
+    await expect
+      .poll(() => windowTabs(page))
+      .toEqual([
+        { url: page.url() },
+        { url: "http://a.test/" },
+        { url: "http://g1.test/", group: "Mine" },
+        { url: "http://a.test/#2", group: "Mine" },
+        { url: "http://g2.test/", group: "Mine" },
+        { url: "http://a.test/#3", group: "Mine" },
+      ]);
+  });
+}
+
 test("undo still works after the service worker restarts", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await openTabs(page, ["http://a.example.com/", "http://b.example.org/", "http://c.example.com/"]);

@@ -13,8 +13,8 @@ import type { PlannedGroup } from "./group-by-site";
 import { bigEnough, isMovable, NO_GROUP, planSiteGroups } from "./group-by-site";
 import type { PreparedTopics } from "./group-by-topic";
 import { planTopicGroups, prepareTopics, worthAsking } from "./group-by-topic";
-import type { ClosedTab, MovedTab, RecentTab, UndoRecord } from "./undo";
-import { findOwnEntries, saveUndo, takeUndo } from "./undo";
+import type { ClosedTab, RecentTab, UndoRecord } from "./undo";
+import { findOwnEntries, indexAfterLeftNeighbour, saveUndo, takeUndo } from "./undo";
 
 /** The registrable domain for display, or the hostname when there is none (localhost, intranet names, IPs). */
 function siteOf(hostname: string): string {
@@ -76,9 +76,7 @@ async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number
   });
   const moving = new Set(steps.flatMap((group) => group.tabIds));
   if (moving.size === 0) return 0;
-  const moved: MovedTab[] = tabs.flatMap((t) =>
-    moving.has(t.id) ? [{ id: t.id, windowId: t.windowId, index: t.index }] : [],
-  );
+  const order = tabs.map((t) => t.id);
   let saved = false;
   for (const group of steps) {
     const tabIds = group.tabIds as [number, ...number[]];
@@ -88,7 +86,7 @@ async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number
     // Saved once the first tabs have moved: a grouping that fails at once
     // keeps the previous undo, and one that stops halfway can still be undone.
     if (!saved) {
-      await saveUndo({ kind: "group", tabs: moved });
+      await saveUndo({ kind: "group", windowId, order, tabs: order.filter((id) => moving.has(id)) });
       saved = true;
     }
     if (group.groupId === undefined) await chrome.tabGroups.update(groupId, { title: group.title, color: group.color });
@@ -112,10 +110,8 @@ export async function closeDuplicates(windowId: number): Promise<number> {
       {
         id: t.id,
         tab: {
+          id: t.id,
           url: t.url,
-          windowId: t.windowId,
-          index: t.index,
-          pinned: t.pinned,
           groupId: t.groupId,
           ...(group && { group: { title: group.title, color: group.color } }),
         },
@@ -137,7 +133,12 @@ export async function closeDuplicates(windowId: number): Promise<number> {
   // not a tab the user closes later at the same address.
   const before = new Set(recent.map((r) => r.sessionId));
   const own = findOwnEntries(closed, before, await recentlyClosedTabs());
-  await saveUndo({ kind: "close", tabs: closed.map((tab, i) => ({ ...tab, sessionId: own[i] })) });
+  await saveUndo({
+    kind: "close",
+    windowId,
+    order: tabs.flatMap((t) => (t.id === undefined ? [] : [t.id])),
+    tabs: closed.map((tab, i) => ({ ...tab, sessionId: own[i] })),
+  });
   return closed.length;
 }
 
@@ -155,26 +156,27 @@ export async function undoLast(): Promise<number> {
   return record.kind === "group" ? ungroup(record) : reopen(record);
 }
 
-async function ungroup(record: Extract<UndoRecord, { kind: "group" }>): Promise<number> {
+async function ungroup({ windowId, order, tabs }: Extract<UndoRecord, { kind: "group" }>): Promise<number> {
   const open = new Set((await chrome.tabs.query({})).map((t) => t.id));
-  const live = record.tabs.filter((t) => open.has(t.id));
-  const [first] = live;
-  if (!first) return 0;
-  const ids = live.map((t) => t.id) as [number, ...number[]];
+  const live = tabs.filter((id) => open.has(id));
   // One at a time, so a tab closed since doesn't stop the others.
-  await Promise.all(ids.map((id) => chrome.tabs.ungroup(id).catch(() => {})));
-  // Park the moved tabs at the end of their window (a grouping only ever
-  // moves tabs within one), then put each back in order of its old index.
-  // Every tab before the one being placed is then already where it was, so
-  // each old index is right again. These moves must run one at a time.
-  await chrome.tabs.move(ids, { windowId: first.windowId, index: -1 }).catch(() => {});
-  for (const tab of [...live].sort((a, b) => a.index - b.index)) {
-    await chrome.tabs.move(tab.id, { windowId: tab.windowId, index: tab.index }).catch(() => {});
-  }
+  await Promise.all(live.map((id) => chrome.tabs.ungroup(id).catch(() => {})));
+  // Left to right, so each tab's left neighbour is already back in place.
+  for (const id of live) await putBack(id, windowId, order);
   return live.length;
 }
 
-async function reopen(record: Extract<UndoRecord, { kind: "close" }>): Promise<number> {
+/** Moves a tab back beside the tab that was on its left in `order`, in its old window. */
+async function putBack(id: number, windowId: number, order: readonly number[]): Promise<void> {
+  try {
+    const current = (await chrome.tabs.query({ windowId })).flatMap((t) => (t.id === undefined ? [] : [t.id]));
+    await chrome.tabs.move(id, { windowId, index: indexAfterLeftNeighbour(order, id, current) });
+  } catch {
+    // The window or the tab has closed since; leave it where it is.
+  }
+}
+
+async function reopen({ windowId, order, tabs }: Extract<UndoRecord, { kind: "close" }>): Promise<number> {
   const [[active], recentTabs] = await Promise.all([
     chrome.tabs.query({ active: true, lastFocusedWindow: true }),
     recentlyClosedTabs(),
@@ -182,21 +184,25 @@ async function reopen(record: Extract<UndoRecord, { kind: "close" }>): Promise<n
   const recent = new Set(recentTabs.map((r) => r.sessionId));
   // Groups made again during this undo, by the id the closed tabs' group had.
   const regrouped = new Map<number, number>();
-  let count = 0;
-  for (const tab of [...record.tabs].sort((a, b) => a.index - b.index)) {
+  // Each reopened tab's new id, by its old one, so the next tab's left neighbour can be one of them.
+  const reopenedAs = new Map<number, number>();
+  for (const tab of tabs) {
     // Restoring Nook's own entry brings back the tab's history. Once other
     // closes push it past the list's 25 entries, reopening by URL is the fallback.
     const restored =
       tab.sessionId && recent.has(tab.sessionId)
         ? (await chrome.sessions.restore(tab.sessionId).catch(() => undefined))?.tab
         : undefined;
-    const reopened = restored ?? (await reopenByUrl(tab));
+    const reopened = restored ?? (await reopenByUrl(tab.url, windowId));
     if (reopened?.id === undefined) continue;
-    count++;
-    // The browser saves a tab's index as it was when that tab closed, which
-    // for the later tabs of a bulk close is after the earlier ones went.
-    // Placing each tab in order of its old index puts them all back.
-    if (reopened.windowId === tab.windowId) await chrome.tabs.move(reopened.id, { index: tab.index }).catch(() => {});
+    reopenedAs.set(tab.id, reopened.id);
+    if (reopened.windowId === windowId) {
+      await putBack(
+        reopened.id,
+        windowId,
+        order.map((id) => reopenedAs.get(id) ?? id),
+      );
+    }
     if (tab.groupId === NO_GROUP) continue;
     // A restored tab may come back in a group the browser made again; later
     // tabs from the same old group then join that one instead of a copy.
@@ -209,7 +215,7 @@ async function reopen(record: Extract<UndoRecord, { kind: "close" }>): Promise<n
     await chrome.tabs.update(active.id, { active: true }).catch(() => {});
     await chrome.windows.update(active.windowId, { focused: true }).catch(() => {});
   }
-  return count;
+  return reopenedAs.size;
 }
 
 /**
@@ -232,19 +238,13 @@ async function regroup(
   await chrome.tabGroups.update(created, tab.group).catch(() => {});
 }
 
-async function reopenByUrl(tab: ClosedTab): Promise<chrome.tabs.Tab | undefined> {
+/** Opens a closed tab again by its address, at the end of its old window, or of the current one if that has closed. */
+async function reopenByUrl(url: string, windowId: number): Promise<chrome.tabs.Tab | undefined> {
   try {
-    return await chrome.tabs.create({
-      url: tab.url,
-      windowId: tab.windowId,
-      index: tab.index,
-      pinned: tab.pinned,
-      active: false,
-    });
+    return await chrome.tabs.create({ url, windowId, active: false });
   } catch {
-    // The window may have closed since; open the tab in the current one.
     try {
-      return await chrome.tabs.create({ url: tab.url, pinned: tab.pinned, active: false });
+      return await chrome.tabs.create({ url, active: false });
     } catch {
       return undefined;
     }
