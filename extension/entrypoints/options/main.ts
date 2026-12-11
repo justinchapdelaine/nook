@@ -52,13 +52,16 @@ async function showTranslation(): Promise<void> {
     const excludedSites = parseSites(sites.value);
     const list = excludedSites.join("\n");
     if (list !== stored) {
+      // Counted as saved from the start, so text put back to the old list while this runs saves too.
+      const before = stored;
+      stored = list;
       try {
         await updateSettings({ excludedSites });
       } catch (error) {
+        if (stored === list) stored = before;
         saved.textContent = failed("Saving the sites", error);
         return undefined;
       }
-      stored = list;
     }
     // Text typed while the save ran isn't saved yet; its own save says so.
     if (parseSites(sites.value).join("\n") === list) saved.textContent = "Saved.";
