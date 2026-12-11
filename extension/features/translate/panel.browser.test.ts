@@ -110,19 +110,28 @@ test("the bubble stays clear of the page's scrollbar", async () => {
 
 test("Escape closes the bubble, unless the page used it first", async () => {
   let closed = false;
-  const page = (event: KeyboardEvent) => event.preventDefault();
-  document.addEventListener("keydown", page);
+  // Nook looks once the page has had its turn, a task later.
+  const press = async () => {
+    await userEvent.keyboard("{Escape}");
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  const usesEscape = (event: KeyboardEvent) => event.preventDefault();
+  // A page that stops every key press it sees, without using it.
+  const stopsKeys = (event: KeyboardEvent) => event.stopPropagation();
+  document.addEventListener("keydown", usesEscape);
   const { view } = openTestBubble(new DOMRect(16, 16, 0, 0), () => {
     closed = true;
   });
   try {
-    await userEvent.keyboard("{Escape}");
+    await press();
     expect(closed).toBe(false);
-    document.removeEventListener("keydown", page);
-    await userEvent.keyboard("{Escape}");
+    document.removeEventListener("keydown", usesEscape);
+    document.addEventListener("keydown", stopsKeys, true);
+    await press();
     expect(closed).toBe(true);
   } finally {
-    document.removeEventListener("keydown", page);
+    document.removeEventListener("keydown", usesEscape);
+    document.removeEventListener("keydown", stopsKeys, true);
     view.close();
   }
 });

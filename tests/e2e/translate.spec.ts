@@ -63,6 +63,21 @@ test("asking again before the model is downloaded goes back to the open settings
   await translateOn(page, serviceWorker, "/french");
   await expect.poll(() => setup.url()).toMatch(/\/options\.html#model$/);
   expect(settingsTabs()).toHaveLength(1);
+  // Two requests at once, before the page they open has loaded, still share one tab.
+  await setup.close();
+  const sender = await context.newPage();
+  await sender.goto(`chrome-extension://${extensionId}/popup.html`);
+  await sender.evaluate(() =>
+    Promise.all([
+      chrome.runtime.sendMessage({ type: "setup:open" }),
+      chrome.runtime.sendMessage({ type: "setup:open" }),
+    ]),
+  );
+  await expect
+    .poll(() => settingsTabs().map((p) => p.url()))
+    .toEqual([`chrome-extension://${extensionId}/options.html#model`]);
+  await page.waitForTimeout(500);
+  expect(settingsTabs()).toHaveLength(1);
 });
 
 test("a selection's translation streams into a bubble under it", async ({ page, extensionId, serviceWorker }) => {

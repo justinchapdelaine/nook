@@ -63,7 +63,7 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   let resize: ResizeObserver | undefined;
   const view = openPanel("bubble", "Nook translation", STYLE, () => {
     resize?.disconnect();
-    removeEventListener("keydown", onKey);
+    removeEventListener("keydown", onKey, true);
     document.removeEventListener("pointerdown", onPointer, true);
     onClose();
   });
@@ -72,24 +72,31 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   text.className = "text";
   bubble.append(text);
 
-  // Escape closes the bubble only when the page hasn't used it, say to close its own menu,
-  // as the browser's own popups decide; so it listens after the page, not before.
+  // Escape closes the bubble unless the page used it, say to close its own menu, as the
+  // browser's own popups decide. It listens first, so a page that stops the event doesn't
+  // keep it from Nook, and looks once the page has had its turn.
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape" && !event.defaultPrevented) view.close();
+    if (event.key === "Escape") setTimeout(() => event.defaultPrevented || view.close());
   };
   const onPointer = (event: PointerEvent) => {
     if (!view.isInside(event)) view.close();
   };
-  addEventListener("keydown", onKey);
+  addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onPointer, true);
 
   // Top-layer elements with position: absolute are placed against the
   // document, so the bubble scrolls with the text it belongs to. Fix the
   // anchor in document coordinates now, so placing it again after the page
   // scrolled still puts it next to the text. The page's area leaves out its
-  // scrollbars, so the bubble never sits under one.
-  const page = document.scrollingElement ?? document.documentElement;
-  const opened = { scrollX, scrollY, width: page.clientWidth, height: page.clientHeight };
+  // scrollbars, so the bubble never sits under one; only a standards-mode
+  // page's root measures that area, so an old quirks-mode page uses the window.
+  const root = document.compatMode === "CSS1Compat" ? document.documentElement : undefined;
+  const opened = {
+    scrollX,
+    scrollY,
+    width: root?.clientWidth ?? innerWidth,
+    height: root?.clientHeight ?? innerHeight,
+  };
   const place = () => {
     const { width, height } = bubble.getBoundingClientRect();
     const below = anchor.bottom + GAP;
