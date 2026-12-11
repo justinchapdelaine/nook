@@ -8,7 +8,8 @@ const STYLE = `
 .indicator {
   position: fixed;
   inset: auto 16px 16px auto;
-  max-inline-size: min(22rem, calc(100vw - 32px));
+  /* em, not rem: rem follows the web page's root font size. 100% is the page's width without its scrollbar. */
+  max-inline-size: min(27em, calc(100% - 32px));
   padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   font: 13px/1.4 var(--nook-font-body);
 }

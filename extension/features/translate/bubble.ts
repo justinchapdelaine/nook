@@ -7,7 +7,8 @@ const STYLE = `
 .bubble {
   position: absolute;
   inset: auto;
-  max-inline-size: min(28rem, calc(100vw - 16px));
+  /* em, not rem: rem follows the web page's root font size. 100% is the page's width without its scrollbar. */
+  max-inline-size: min(30em, calc(100% - 16px));
   max-block-size: 50vh;
   overflow: auto;
   padding: var(--nook-space-2) var(--nook-space-3) var(--nook-space-3);
@@ -62,7 +63,7 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   let resize: ResizeObserver | undefined;
   const view = openPanel("bubble", "Nook translation", STYLE, () => {
     resize?.disconnect();
-    document.removeEventListener("keydown", onKey, true);
+    removeEventListener("keydown", onKey);
     document.removeEventListener("pointerdown", onPointer, true);
     onClose();
   });
@@ -71,26 +72,30 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   text.className = "text";
   bubble.append(text);
 
+  // Escape closes the bubble only when the page hasn't used it, say to close its own menu,
+  // as the browser's own popups decide; so it listens after the page, not before.
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") view.close();
+    if (event.key === "Escape" && !event.defaultPrevented) view.close();
   };
   const onPointer = (event: PointerEvent) => {
     if (!view.isInside(event)) view.close();
   };
-  document.addEventListener("keydown", onKey, true);
+  addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", onPointer, true);
 
   // Top-layer elements with position: absolute are placed against the
   // document, so the bubble scrolls with the text it belongs to. Fix the
   // anchor in document coordinates now, so placing it again after the page
-  // scrolled still puts it next to the text.
-  const opened = { scrollX, scrollY, innerWidth, innerHeight };
+  // scrolled still puts it next to the text. The page's area leaves out its
+  // scrollbars, so the bubble never sits under one.
+  const page = document.scrollingElement ?? document.documentElement;
+  const opened = { scrollX, scrollY, width: page.clientWidth, height: page.clientHeight };
   const place = () => {
     const { width, height } = bubble.getBoundingClientRect();
     const below = anchor.bottom + GAP;
-    const fitsBelow = below + height <= opened.innerHeight - GAP || anchor.top - GAP - height < GAP;
+    const fitsBelow = below + height <= opened.height - GAP || anchor.top - GAP - height < GAP;
     const top = fitsBelow ? below : anchor.top - GAP - height;
-    const left = Math.max(GAP, Math.min(anchor.left, opened.innerWidth - width - GAP));
+    const left = Math.max(GAP, Math.min(anchor.left, opened.width - width - GAP));
     bubble.style.top = `${top + opened.scrollY}px`;
     bubble.style.left = `${left + opened.scrollX}px`;
   };

@@ -17,7 +17,13 @@ export default defineConfig({
         test: {
           name: "browser",
           include: ["extension/**/*.browser.test.ts"],
-          browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: "chromium" }] },
+          browser: {
+            enabled: true,
+            headless: true,
+            // Headless Chromium hides scrollbars by default; keep them, as a desktop browser has them.
+            provider: playwright({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } }),
+            instances: [{ browser: "chromium" }],
+          },
         },
       },
     ],
