@@ -268,8 +268,8 @@ async function run(card: HTMLElement): Promise<void> {
 
 // ---- Manual answers (E7) ----
 
-async function setupManual(): Promise<void> {
-  const saved = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
+/** Builds the E7 answer controls and saves each change; fillManual shows the saved answers. */
+function setupManual(): void {
   const save = async (name: string, value: string) => {
     const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
     await saveSection("e7Manual", { ...current, [name]: value });
@@ -284,19 +284,25 @@ async function setupManual(): Promise<void> {
       input.type = "radio";
       input.name = name;
       input.value = value;
-      input.checked = saved[name] === value;
       input.addEventListener("change", () => save(name, value));
       label.append(input, value === "yes" ? "Yes, both items" : "No");
       span.append(label);
     }
   }
-  for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-    ":is(input, textarea)[data-manual]",
-  )) {
-    const name = field.dataset.manual ?? "";
-    field.value = saved[name] ?? "";
-    field.addEventListener("change", () => save(name, field.value));
+  for (const field of manualFields()) {
+    field.addEventListener("change", () => save(field.dataset.manual ?? "", field.value));
   }
+}
+
+const manualFields = () =>
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(":is(input, textarea)[data-manual]");
+
+/** Shows the saved E7 answers, or none. */
+function fillManual(saved: Record<string, string>): void {
+  for (const radio of document.querySelectorAll<HTMLInputElement>(".answer[data-manual] input")) {
+    radio.checked = saved[radio.name] === radio.value;
+  }
+  for (const field of manualFields()) field.value = saved[field.dataset.manual ?? ""] ?? "";
 }
 
 // ---- Copy ----
@@ -339,12 +345,7 @@ $("#clear").addEventListener("click", async () => {
   await clearResults();
   await chrome.storage.local.remove([KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe]);
   // The E7 answers went with the results, so the page shouldn't still show them.
-  for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-    "[data-manual] input, [data-manual]:is(input, textarea)",
-  )) {
-    if (field instanceof HTMLInputElement && field.type === "radio") field.checked = false;
-    else field.value = "";
-  }
+  fillManual({});
   await renderResults();
   await renderEvents();
 });
@@ -362,7 +363,8 @@ $("#env-summary").textContent = found.available
     `Browser: ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] ?? "unknown"}.`
   : `No WebGPU adapter: ${found.error}`;
 await refreshModels();
-await setupManual();
+setupManual();
+fillManual(((await loadResults()).e7Manual as Record<string, string>) ?? {});
 await renderEvents();
 await renderResults();
 document.body.dataset.ready = "true";

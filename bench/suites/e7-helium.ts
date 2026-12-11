@@ -65,8 +65,8 @@ export async function runHeliumChecks(ctx: RunContext) {
     Promise.all([1, 2, 3].map(() => chrome.tabs.create({ url, active: false }))),
   );
   const ids = tabs.flatMap((t) => (t.id === undefined ? [] : [t.id]));
-  // The test tabs still open; closed at the end whatever happens, so a step that fails leaves none behind.
-  const open = new Set(ids);
+  // Closed at the end whatever happens, so a step that fails leaves no test tab behind.
+  const toClose = [...ids];
   const [first, ...others] = ids;
   try {
     if (first === undefined) throw new Error("Could not open test tabs");
@@ -96,7 +96,6 @@ export async function runHeliumChecks(ctx: RunContext) {
       const recent = () => within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
       const before = new Set((await recent()).map((s) => s.tab?.sessionId));
       await within(20, "Closing the tab", chrome.tabs.remove(first));
-      open.delete(first);
       const closed = await recent();
       // Where the address shows, it must be the test tab's, so a tab the user
       // closes meanwhile isn't taken for it.
@@ -105,12 +104,12 @@ export async function runHeliumChecks(ctx: RunContext) {
       );
       if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
       const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
-      if (restored.tab?.id !== undefined) open.add(restored.tab.id);
+      if (restored.tab?.id !== undefined) toClose.push(restored.tab.id);
       return { found: true, restored: Boolean(restored.tab), urlVisible: Boolean(entry.tab.url) };
     });
   } finally {
-    // One at a time: a tab the user already closed would make a single call fail for all of them.
-    await Promise.all([...open].map((id) => chrome.tabs.remove(id).catch(() => {})));
+    // One at a time: a tab already closed (the user's doing, or the restore step's) would fail one call for all.
+    await Promise.all(toClose.map((id) => chrome.tabs.remove(id).catch(() => {})));
   }
   return result;
 }
