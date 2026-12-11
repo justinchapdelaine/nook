@@ -130,7 +130,12 @@ async function sendTranslator(
       await flashBadge("off", `translation is off on ${hostname}`, "info");
       return;
     }
-    await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, files: ["/translate.js"] });
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [frameId] },
+      files: ["/translate.js"],
+    });
+    // The translator declines a document that isn't a web page, such as an SVG file.
+    if (injected?.result === false) throw new Error("Not an HTML document");
     await chrome.tabs.sendMessage(tab.id, message, { frameId });
   } catch (error) {
     // Browser pages, the web store and some frames can't be scripted.
