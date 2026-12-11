@@ -278,11 +278,14 @@ let manualSaves = Promise.resolve();
 /** Builds the E7 answer controls and saves each change; fillManual shows the saved answers. */
 function setupManual(): void {
   const save = (name: string, value: string) => {
-    manualSaves = manualSaves.then(async () => {
-      const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
-      await saveSection("e7Manual", { ...current, [name]: value });
-      await renderResults();
-    });
+    manualSaves = manualSaves
+      .then(async () => {
+        const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
+        await saveSection("e7Manual", { ...current, [name]: value });
+        await renderResults();
+      })
+      // Caught here so one failed save doesn't stop the saves and clears after it.
+      .catch((error: unknown) => console.error("Saving an E7 answer failed:", error));
   };
   for (const span of document.querySelectorAll<HTMLElement>(".answer[data-manual]")) {
     const name = span.dataset.manual ?? "";
