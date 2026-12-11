@@ -145,7 +145,23 @@ const translateSelection = (tab: chrome.tabs.Tab | undefined, frameId = 0, selec
 /** The whole page is the top frame; frames inside it are left as they are. */
 const translatePage = (tab: chrome.tabs.Tab | undefined) => sendTranslator(tab, { type: "translate:page" });
 
-const openSetup = () => chrome.tabs.create({ url: chrome.runtime.getURL("/options.html#model") });
+/**
+ * Shows the settings page at the model step: in the settings tab already
+ * open, if there is one, so asking again doesn't pile up tabs. Listing the
+ * extension's own pages needs no tabs permission.
+ */
+async function openSetup(): Promise<void> {
+  const url = chrome.runtime.getURL("/options.html#model");
+  const settingsPage = chrome.runtime.getURL("/options.html");
+  const pages = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] });
+  const open = pages.find((page) => page.documentUrl?.split("#")[0] === settingsPage);
+  if (!open) {
+    await chrome.tabs.create({ url });
+    return;
+  }
+  await chrome.tabs.update(open.tabId, { url, active: true });
+  await chrome.windows.update(open.windowId, { focused: true });
+}
 
 export default defineBackground({
   type: "module",

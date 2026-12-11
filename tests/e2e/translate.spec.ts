@@ -44,6 +44,25 @@ test("translating before the model is downloaded opens the download step", async
   await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download its language model");
 });
 
+test("asking again before the model is downloaded goes back to the open settings tab rather than opening another", async ({
+  context,
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  const settingsTabs = () =>
+    context.pages().filter((p) => p.url().startsWith(`chrome-extension://${extensionId}/options.html`));
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  await translateOn(page, serviceWorker, "/french");
+  const setup = await opened;
+  // The user scrolls elsewhere on the settings page, or reloads it without the model step's address.
+  await setup.goto(`chrome-extension://${extensionId}/options.html`);
+  await page.bringToFront();
+  await translateOn(page, serviceWorker, "/french");
+  await expect.poll(() => setup.url()).toMatch(/\/options\.html#model$/);
+  expect(settingsTabs()).toHaveLength(1);
+});
+
 test("a selection's translation streams into a bubble under it", async ({ page, extensionId, serviceWorker }) => {
   await download(page, extensionId);
   await translateOn(page, serviceWorker, "/french");
