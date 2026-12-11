@@ -15,7 +15,7 @@ async function attempt<T>(body: () => Promise<T>): Promise<T | { error: string }
 /** Resolves once the tab has finished loading; fails after `seconds`, and stops checking then. */
 async function loaded(tabId: number, seconds: number): Promise<void> {
   const end = Date.now() + seconds * 1000;
-  while ((await chrome.tabs.get(tabId)).status !== "complete") {
+  while ((await within(seconds, "Reading the test tab", chrome.tabs.get(tabId))).status !== "complete") {
     if (Date.now() > end) throw new Error(`Loading the test tab did not finish within ${seconds} s`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -59,16 +59,15 @@ export async function runHeliumChecks(ctx: RunContext) {
 
   ctx.log("Opening three test tabs and grouping them…");
   const url = chrome.runtime.getURL("/fixture.html");
-  const tabs = await within(
-    20,
-    "Opening tabs",
-    Promise.all([1, 2, 3].map(() => chrome.tabs.create({ url, active: false }))),
-  );
-  const ids = tabs.flatMap((t) => (t.id === undefined ? [] : [t.id]));
-  // Closed at the end whatever happens, so a step that fails leaves no test tab behind.
-  const toClose = [...ids];
-  const [first, ...others] = ids;
+  // Every test tab, closed at the end whatever happens, so a step that fails leaves none behind.
+  const toClose: number[] = [];
   try {
+    const open = async () => {
+      const tab = await chrome.tabs.create({ url, active: false });
+      if (tab.id !== undefined) toClose.push(tab.id);
+    };
+    await within(20, "Opening tabs", Promise.all([open(), open(), open()]));
+    const [first, ...others] = toClose;
     if (first === undefined) throw new Error("Could not open test tabs");
     result.tabGroup = await attempt(async () => {
       const groupId = await within(20, "Grouping tabs", chrome.tabs.group({ tabIds: [first, ...others] }));
@@ -85,9 +84,11 @@ export async function runHeliumChecks(ctx: RunContext) {
 
     // Page language needs the page loaded, and a tab that never loaded may not
     // reach the recently closed list.
-    await loaded(first, 20);
     ctx.log("Detecting the test tab's language…");
-    result.pageLanguage = await attempt(() => within(20, "Detecting page language", chrome.tabs.detectLanguage(first)));
+    result.pageLanguage = await attempt(async () => {
+      await loaded(first, 20);
+      return within(20, "Detecting page language", chrome.tabs.detectLanguage(first));
+    });
 
     ctx.log("Closing a tab and restoring it…");
     result.restore = await attempt(async () => {
@@ -108,7 +109,7 @@ export async function runHeliumChecks(ctx: RunContext) {
       return { found: true, restored: Boolean(restored.tab), urlVisible: Boolean(entry.tab.url) };
     });
   } finally {
-    // One at a time: a tab already closed (the user's doing, or the restore step's) would fail one call for all.
+    // One call per tab: a tab already closed (the user's doing, or the restore step's) would fail one call for all.
     await Promise.all(toClose.map((id) => chrome.tabs.remove(id).catch(() => {})));
   }
   return result;
