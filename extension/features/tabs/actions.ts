@@ -232,16 +232,11 @@ async function reopen({ windowId, order, tabs }: Extract<UndoRecord, { kind: "cl
  * the browser removed it, so the first tab back makes it again with the same
  * title and colour, and the others join it.
  */
-async function regroup(
-  tabIds: number,
-  windowId: number,
-  tab: ClosedTab,
-  regrouped: Map<number, number>,
-): Promise<void> {
+async function regroup(tabId: number, windowId: number, tab: ClosedTab, regrouped: Map<number, number>): Promise<void> {
   const groupId = regrouped.get(tab.groupId) ?? tab.groupId;
-  const joined = await chrome.tabs.group({ groupId, tabIds }).catch(() => undefined);
+  const joined = await chrome.tabs.group({ groupId, tabIds: tabId }).catch(() => undefined);
   if (joined !== undefined || !tab.group) return;
-  const created = await chrome.tabs.group({ tabIds, createProperties: { windowId } }).catch(() => {});
+  const created = await chrome.tabs.group({ tabIds: tabId, createProperties: { windowId } }).catch(() => {});
   if (created === undefined) return;
   regrouped.set(tab.groupId, created);
   await chrome.tabGroups.update(created, tab.group).catch(() => {});
