@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD } from "./fake-engine-keys";
+import { CACHE, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
@@ -105,18 +105,14 @@ export async function pressIndicatorAction(page: Page) {
   if (!found) throw new Error("No indicator");
 }
 
-// SETTINGS_KEY in extension/core/settings.ts. Importing it would pull the model
-// list's JSON into the test runner, which can't load it.
-const SETTINGS_KEY = "settings";
-
+// Each setting has its own key in chrome.storage.local, as in extension/core/settings.ts.
 export async function settings(serviceWorker: Worker, change: Partial<Settings>) {
-  await serviceWorker.evaluate(
-    async ([key, change]) => {
-      const stored = (await chrome.storage.local.get(key))[key] ?? {};
-      await chrome.storage.local.set({ [key]: { ...stored, ...change } });
-    },
-    [SETTINGS_KEY, change] as const,
-  );
+  await serviceWorker.evaluate((change) => chrome.storage.local.set(change), change);
+}
+
+/** The settings as stored, without the defaults filled in. */
+export async function storedSettings(serviceWorker: Worker): Promise<Partial<Settings>> {
+  return serviceWorker.evaluate(() => chrome.storage.local.get(null));
 }
 
 export async function openSettings(page: Page, extensionId: string) {
@@ -172,4 +168,19 @@ export async function failNextLoad(page: Page, failure: string): Promise<void> {
     key: FAIL_NEXT_LOAD,
     failure,
   });
+}
+
+/**
+ * Makes the fake engine's next check of whether a model is downloaded slow,
+ * from an extension page. Returns a wait for that check to start.
+ */
+export async function slowNextCheck(page: Page): Promise<() => Promise<void>> {
+  const args = { cache: CACHE, key: SLOW_NEXT_CHECK };
+  await page.evaluate(async ({ cache, key }) => (await caches.open(cache)).put(key, new Response("")), args);
+  return () =>
+    expect
+      .poll(() =>
+        page.evaluate(async ({ cache, key }) => (await caches.match(key, { cacheName: cache })) === undefined, args),
+      )
+      .toBe(true);
 }

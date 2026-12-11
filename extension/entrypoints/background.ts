@@ -22,7 +22,6 @@ const TAB_MENUS: { id: TabAction; title: string }[] = [
   { id: "close-duplicates", title: "Close duplicates" },
   { id: "undo", title: "Undo last change" },
 ];
-const SETTINGS_MENU = "settings";
 const TRANSLATE_SELECTION = "translate-selection";
 const TRANSLATE_PAGE = "translate-page";
 
@@ -130,7 +129,12 @@ async function sendTranslator(
       await flashBadge("off", `translation is off on ${hostname}`, "info");
       return;
     }
-    await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, files: ["/translate.js"] });
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [frameId] },
+      files: ["/translate.js"],
+    });
+    // The translator declines a document that isn't a web page, such as an SVG file.
+    if (injected?.result === false) throw new Error("Not an HTML document");
     await chrome.tabs.sendMessage(tab.id, message, { frameId });
   } catch (error) {
     // Browser pages, the web store and some frames can't be scripted.
@@ -145,7 +149,52 @@ const translateSelection = (tab: chrome.tabs.Tab | undefined, frameId = 0, selec
 /** The whole page is the top frame; frames inside it are left as they are. */
 const translatePage = (tab: chrome.tabs.Tab | undefined) => sendTranslator(tab, { type: "translate:page" });
 
-const openSetup = () => chrome.tabs.create({ url: chrome.runtime.getURL("/options.html#model") });
+/**
+ * The settings tab openSetup opened last. The extension's own pages are
+ * listed only once they have loaded, so a second request just after the
+ * first would miss it. Kept in memory only, and used only while it loads.
+ */
+let setupTab: number | undefined;
+
+/** The tab showing the settings page, or the one just opened on it and still loading. */
+async function settingsTab(settingsPage: string): Promise<number | undefined> {
+  const pages = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] });
+  const open = pages.find((page) => page.documentUrl?.split("#")[0] === settingsPage);
+  if (open) return open.tabId;
+  if (setupTab === undefined) return undefined;
+  const loading = await chrome.tabs.get(setupTab).catch(() => undefined);
+  return loading?.status === "loading" ? setupTab : undefined;
+}
+
+/**
+ * Shows the settings page at the model step: in the settings tab already
+ * open, if there is one, so asking again doesn't pile up tabs. Listing the
+ * extension's own pages needs no tabs permission.
+ */
+async function showSetup(): Promise<void> {
+  const settingsPage = chrome.runtime.getURL("/options.html");
+  const url = `${settingsPage}#model`;
+  const tabId = await settingsTab(settingsPage);
+  if (tabId !== undefined) {
+    try {
+      const tab = await chrome.tabs.update(tabId, { url, active: true });
+      if (tab) await chrome.windows.update(tab.windowId, { focused: true });
+      return;
+    } catch {
+      // The tab closed meanwhile; open another.
+    }
+  }
+  setupTab = (await chrome.tabs.create({ url })).id;
+}
+
+/** Requests made while one is under way share it, so they open one tab between them. */
+let showing: Promise<void> | undefined;
+const openSetup = () => {
+  showing ??= showSetup().finally(() => {
+    showing = undefined;
+  });
+  return showing;
+};
 
 export default defineBackground({
   type: "module",
@@ -159,11 +208,12 @@ export default defineBackground({
       if (reason === chrome.runtime.OnInstalledReason.INSTALL)
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
       await chrome.contextMenus.removeAll();
-      for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["action", "tab"] });
-      chrome.contextMenus.create({ id: SETTINGS_MENU, title: "Settings", contexts: ["action"] });
+      // Nothing on the toolbar icon's right-click menu: a left click opens Nook's own menu with
+      // every action, and the browser lists Options there itself.
+      for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["tab"] });
       chrome.contextMenus.create({ id: TRANSLATE_SELECTION, title: "Translate selection", contexts: ["selection"] });
-      // The page's own menu, and the toolbar icon's. Picked again on a translated page, it shows the original.
-      chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page", "action"] });
+      // Picked again on a translated page, it shows the original.
+      chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page"] });
     });
 
     chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -171,11 +221,6 @@ export default defineBackground({
       else if (info.menuItemId === TRANSLATE_SELECTION)
         void translateSelection(tab, info.frameId, info.selectionText, info.frameUrl);
       else if (info.menuItemId === TRANSLATE_PAGE) void translatePage(tab);
-      else if (info.menuItemId === SETTINGS_MENU) {
-        chrome.runtime
-          .openOptionsPage()
-          .catch((error: unknown) => console.error("Nook: opening settings failed", error));
-      }
     });
 
     chrome.commands.onCommand.addListener((command, tab) => {

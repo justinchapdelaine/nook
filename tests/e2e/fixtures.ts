@@ -44,6 +44,8 @@ const PAGES: Record<string, string> = {
     <p id="far">Le chat se réveille enfin quand le soleil se couche sur la ville.</p>`,
   "/english": `<!doctype html><html lang="en"><title>Article</title>
     <p id="text">The cat has been asleep on the sofa since this morning, and nobody wants to wake it.</p>`,
+  // An image with text, opened in a tab of its own: a document, but not a web page.
+  "/drawing.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50"><text x="10" y="30">Le chat dort</text></svg>`,
 };
 
 /**
@@ -60,8 +62,8 @@ function extensionTest(outputDir: string, { network = false, opensSetup = false 
       async ({}, use) => {
         // The pages are fixed and never echo the request, so nothing a test sends can end up as markup.
         const server = createServer((request, response) => {
-          response.setHeader("content-type", "text/html; charset=utf-8");
           const path = URL.parse(request.url ?? "/", "http://localhost")?.pathname ?? "/";
+          response.setHeader("content-type", path.endsWith(".svg") ? "image/svg+xml" : "text/html; charset=utf-8");
           response.end(PAGES[path] ?? "<!doctype html><title>Test page</title><p>Test page");
         });
         await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

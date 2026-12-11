@@ -11,6 +11,8 @@ import {
   panelColors,
   pickTranslateSelection,
   settings,
+  slowNextCheck,
+  storedSettings,
   translateOn,
 } from "./translate-helpers";
 
@@ -42,6 +44,40 @@ test("translating before the model is downloaded opens the download step", async
   await translateOn(page, serviceWorker, "/french");
   await opened;
   await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download its language model");
+});
+
+test("asking again before the model is downloaded goes back to the open settings tab rather than opening another", async ({
+  context,
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  const settingsTabs = () =>
+    context.pages().filter((p) => p.url().startsWith(`chrome-extension://${extensionId}/options.html`));
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  await translateOn(page, serviceWorker, "/french");
+  const setup = await opened;
+  // The user scrolls elsewhere on the settings page, or reloads it without the model step's address.
+  await openSettings(setup, extensionId);
+  await page.bringToFront();
+  await translateOn(page, serviceWorker, "/french");
+  await expect.poll(() => setup.url()).toMatch(/\/options\.html#model$/);
+  expect(settingsTabs()).toHaveLength(1);
+  // Two requests at once, before the page they open has loaded, still share one tab.
+  await setup.close();
+  const sender = await context.newPage();
+  await sender.goto(`chrome-extension://${extensionId}/popup.html`);
+  await sender.evaluate(() =>
+    Promise.all([
+      chrome.runtime.sendMessage({ type: "setup:open" }),
+      chrome.runtime.sendMessage({ type: "setup:open" }),
+    ]),
+  );
+  await expect
+    .poll(() => settingsTabs().map((p) => p.url()))
+    .toEqual([`chrome-extension://${extensionId}/options.html#model`]);
+  await page.waitForTimeout(500);
+  expect(settingsTabs()).toHaveLength(1);
 });
 
 test("a selection's translation streams into a bubble under it", async ({ page, extensionId, serviceWorker }) => {
@@ -169,6 +205,65 @@ test("the model host closes after its idle time and opens again on demand", asyn
   await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
 });
 
+test("the sites where translation is off save as they are typed, and are tidied on leaving the box", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  const stored = async () => (await storedSettings(serviceWorker)).excludedSites;
+  await openSettings(page, extensionId);
+  const box = page.getByRole("textbox", { name: /One site per line/ });
+  await box.fill("https://News.example.org/story\nexample.com\nexample.com");
+  // Saved, and said so, without leaving the box or pressing anything.
+  await expect.poll(stored).toEqual(["news.example.org", "example.com"]);
+  await expect(page.locator("#sites-saved")).toHaveText("Saved.");
+  await expect(box).toBeFocused();
+  await box.blur();
+  await expect(box).toHaveValue("news.example.org\nexample.com");
+  await expect(page.locator("#sites-saved")).toHaveText("Saved.");
+  // Typing again takes the note away until the new list is saved.
+  // Read in the same task as the typing, so a slow run can't miss the moment before the save.
+  const note = await box.evaluate((box: HTMLTextAreaElement) => {
+    box.value += "\nwiki.test";
+    box.dispatchEvent(new Event("input"));
+    return document.querySelector("#sites-saved")?.textContent;
+  });
+  expect(note).toBe("");
+  await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test"]);
+  await expect(page.locator("#sites-saved")).toHaveText("Saved.");
+  // Sites typed just before the page closes are kept.
+  await box.pressSequentially("\nlast.test");
+  await page.close();
+  await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test", "last.test"]);
+});
+
+test("a check of the model that a download overtook doesn't change what the page shows", async ({
+  page,
+  extensionId,
+}) => {
+  await openSettings(page, extensionId);
+  // The check started by picking another model is slow, so the download starts before it answers.
+  const checking = await slowNextCheck(page);
+  await page.getByRole("radio", { name: /Qwen3\.5 0\.8B/ }).check();
+  await checking();
+  // Keep every status the page shows from here on.
+  await page.evaluate(() => {
+    const status = document.querySelector("#model-status") as HTMLElement;
+    const shown: string[] = [];
+    Object.assign(globalThis, { shown });
+    new MutationObserver(() => shown.push(status.textContent ?? "")).observe(status, { childList: true });
+  });
+  await page.getByRole("button", { name: /^Download/ }).click();
+  // The slow check answers mid-download (the 0.8B one takes 3 s here) and is dropped.
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 0.8B is downloaded and ready.", {
+    timeout: 10_000,
+  });
+  const shown = await page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
+  expect(shown.filter((status) => !status.startsWith("Downloading"))).toEqual([
+    "Qwen3.5 0.8B is downloaded and ready.",
+  ]);
+});
+
 test("sites where translation is off show it on the badge instead", async ({ page, serviceWorker }) => {
   await settings(serviceWorker, { excludedSites: ["example.com"] });
   await translateOn(page, serviceWorker, "/french");
@@ -213,8 +308,7 @@ test("an open settings page doesn't keep the model loaded, and a new idle time a
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   // Set it the way the select does, with a time short enough for a test.
   await options.evaluate(async () => {
-    const stored = (await chrome.storage.local.get("settings")).settings ?? {};
-    await chrome.storage.local.set({ settings: { ...stored, idleMinutes: 0.02 } });
+    await chrome.storage.local.set({ idleMinutes: 0.02 });
     await chrome.runtime.sendMessage({ type: "offscreen:idle-minutes", minutes: 0.02 }).catch(() => {});
   });
   await expect

@@ -494,3 +494,18 @@ test("Translate page in the toolbar menu translates the active tab", async ({ pa
   await expect.poll(() => finished(page)).toBe("Translated from French.");
   expect(await text(page, "#title")).toBe("LE CHAT ET LE CANAPÉ");
 });
+
+test("an SVG file open in a tab says on the badge that it can't be translated", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/drawing.svg");
+  for (const pick of [pickTranslatePage, pickTranslateSelection]) {
+    await serviceWorker.evaluate(() => chrome.action.setBadgeText({ text: "" }));
+    await pick(serviceWorker, page.url());
+    await expect.poll(() => serviceWorker.evaluate(() => chrome.action.getBadgeText({}))).toBe("!");
+    expect(await serviceWorker.evaluate(() => chrome.action.getTitle({}))).toContain("can't translate on this page");
+  }
+});

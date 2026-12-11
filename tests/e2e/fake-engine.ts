@@ -13,7 +13,8 @@
 // A test can make the next load fail, as a real one can, by putting a
 // HostError's code and message, as "code|message", in the fake cache under
 // FAIL_NEXT_LOAD. A "gpu-memory" failure comes after the files are cached, as
-// WebLLM's does.
+// WebLLM's does. With SLOW_NEXT_CHECK in the fake cache, the next check of
+// whether a model is downloaded takes 1.5 s.
 //
 // Tags marking inline formatting (<a1>…</a1>) stay as they are, as a good
 // reply keeps them, unless the text contains "droptags", whose reply leaves them out,
@@ -37,7 +38,7 @@ import { HostError } from "../../extension/core/runtime/engine";
 import type { HostErrorCode } from "../../extension/core/runtime/protocol";
 import { readItemLines } from "../../extension/core/tasks/group-tabs";
 import { TAG } from "../../extension/core/tasks/tags";
-import { CACHE, cacheKey, FAIL_NEXT_LOAD } from "./fake-engine-keys";
+import { CACHE, cacheKey, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -51,7 +52,11 @@ const upper = (text: string) => {
 export function createEngine(): Engine {
   return {
     hasF16: async () => false,
-    isCached: async (build) => (await (await caches.open(CACHE)).match(cacheKey(build.id))) !== undefined,
+    async isCached(build) {
+      const cache = await caches.open(CACHE);
+      if (await cache.delete(SLOW_NEXT_CHECK)) await sleep(1500);
+      return (await cache.match(cacheKey(build.id))) !== undefined;
+    },
     async load(build, onProgress) {
       const cache = await caches.open(CACHE);
       const failure = await cache.match(FAIL_NEXT_LOAD);

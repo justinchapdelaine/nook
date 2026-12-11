@@ -19,7 +19,7 @@ Nook is a Chromium extension (Helium first) that adds AI features running only o
 ## Product principles
 
 - **Local only.** Inference runs on the device. Downloading model files is the only network use, and the UI makes that difference clear.
-- **Unobtrusive.** Features live in the page context menu, the toolbar icon (a small menu on left click, and its context menu), and keyboard shortcuts, with minimal in-page feedback (a selection bubble, a progress indicator). The toolbar menu lists actions, with at most a heading and a one-line hint; other popups and panels are a last resort.
+- **Unobtrusive.** Features live in the page context menu, the toolbar icon (a small menu on left click; its right-click menu is left to the browser), the tab context menu, and keyboard shortcuts, with minimal in-page feedback (a selection bubble, a progress indicator). The toolbar menu lists actions, with at most a heading and a one-line hint; other popups and panels are a last resort.
 - **AI is optional.** Deterministic code handles everything it can. Duplicate detection and rule-based grouping work with no model loaded.
 - **Reversible.** Tab moves, tab closes and page translations can always be undone or restored.
 - **User work first.** When work competes for the GPU, what the user is waiting on goes first.

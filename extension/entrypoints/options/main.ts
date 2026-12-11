@@ -7,16 +7,22 @@ import { downloadOf, FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
-import { getSettings, updateSettings } from "../../core/settings";
+import { getSettings, parseSites, updateSettings } from "../../core/settings";
 import { languageLabel, TARGET_LANGUAGES } from "../../features/translate/languages";
 
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
+/** "`what` failed: why", for a status line. */
+const failed = (what: string, error: unknown) =>
+  `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
 
 const client = new HostClient();
 const sizeOf = (family: ModelFamily) => gigabytes(downloadOf(family));
 
 // Translation
+
+/** Wait after the last key press before saving the sites typed. */
+const SAVE_DELAY_MS = 500;
 
 async function showTranslation(): Promise<void> {
   const settings = await getSettings();
@@ -31,19 +37,52 @@ async function showTranslation(): Promise<void> {
     updateSettings({ targetLanguage: select.value }).catch(logError("saving the language"));
   });
 
+  // The sites save as they are typed, like every other setting here, and say so
+  // after each pause. Leaving the box tidies them to site names; doing that
+  // while typing would rewrite the text under the cursor.
   const sites = $<HTMLTextAreaElement>("#excluded-sites");
+  const saved = $<HTMLElement>("#sites-saved");
   sites.value = settings.excludedSites.join("\n");
-  $<HTMLFormElement>("#sites-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const excludedSites = sites.value
-      .split("\n")
-      .map((line) => line.trim().toLowerCase())
-      .filter(Boolean)
-      // Accept a pasted address, with or without its scheme, as well as a bare site.
-      .map((line) => URL.parse(line.includes("://") ? line : `https://${line}`)?.hostname || line);
-    await updateSettings({ excludedSites });
-    sites.value = excludedSites.join("\n");
-    $("#sites-saved").textContent = "Saved.";
+  // The list as last saved, so an edit that leaves the same sites writes nothing.
+  let stored = sites.value;
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  /** Saves the sites typed, if they changed, and says so. Resolves to the tidied list, or undefined when saving failed. */
+  const save = async (): Promise<string | undefined> => {
+    clearTimeout(pending);
+    const excludedSites = parseSites(sites.value);
+    const list = excludedSites.join("\n");
+    if (list !== stored) {
+      // Counted as saved from the start, so text put back to the old list while this runs saves too.
+      const before = stored;
+      stored = list;
+      try {
+        await updateSettings({ excludedSites });
+      } catch (error) {
+        if (stored === list) stored = before;
+        saved.textContent = failed("Saving the sites", error);
+        return undefined;
+      }
+    }
+    // Text typed while the save ran isn't saved yet; its own save says so.
+    if (parseSites(sites.value).join("\n") === list) saved.textContent = "Saved.";
+    return list;
+  };
+  sites.addEventListener("input", () => {
+    saved.textContent = "";
+    clearTimeout(pending);
+    pending = setTimeout(() => void save(), SAVE_DELAY_MS);
+  });
+  sites.addEventListener("change", async () => {
+    const typed = sites.value;
+    const list = await save();
+    if (list === undefined) return;
+    // Leave alone text typed while the save ran; it saves in turn.
+    if (sites.value === typed) sites.value = list;
+  });
+  // Sites typed just before the page is hidden or closed are saved then, without waiting for
+  // the pause: hidden is the last moment a page can count on.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void save();
   });
 }
 
@@ -54,7 +93,15 @@ const progress = $<HTMLProgressElement>("#download-progress");
 const downloadButton = $<HTMLButtonElement>("#download");
 const deleteButton = $<HTMLButtonElement>("#delete");
 const modelChoice = $<HTMLFieldSetElement>("#models");
+const idleField = $<HTMLDivElement>("#idle");
+const idleMinutes = $<HTMLSelectElement>("#idle-minutes");
+/** Set while a download or delete runs; the model can't change meanwhile. */
 let busy = false;
+/**
+ * Counts the checks of the model's state, and the downloads and deletes,
+ * so a check overtaken by a newer one, or by a download, is dropped.
+ */
+let checks = 0;
 
 async function showModels(): Promise<void> {
   const settings = await getSettings();
@@ -67,7 +114,16 @@ async function showModels(): Promise<void> {
     radio.value = family.id;
     radio.checked = family.id === settings.model;
     radio.addEventListener("change", async () => {
-      await updateSettings({ model: family.id });
+      try {
+        await updateSettings({ model: family.id });
+      } catch (error) {
+        // Show the model still chosen, so the buttons and the radios agree.
+        const chosen = await chosenFamily();
+        for (const each of modelChoice.querySelectorAll<HTMLInputElement>("input[type=radio]"))
+          each.checked = each.value === chosen.id;
+        modelStatus.textContent = failed("Saving the model choice", error);
+        return;
+      }
       await refreshModel();
     });
     const text = document.createElement("span");
@@ -80,14 +136,12 @@ async function showModels(): Promise<void> {
     label.append(radio, text);
     modelChoice.append(label);
   }
-  $<HTMLSelectElement>("#idle-minutes").value = String(settings.idleMinutes);
-  $<HTMLSelectElement>("#idle-minutes").addEventListener("change", (event) => {
-    const idleMinutes = Number((event.target as HTMLSelectElement).value);
-    updateSettings({ idleMinutes }).catch(logError("saving the idle time"));
+  idleMinutes.value = String(settings.idleMinutes);
+  idleMinutes.addEventListener("change", () => {
+    const minutes = Number(idleMinutes.value);
+    updateSettings({ idleMinutes: minutes }).catch(logError("saving the idle time"));
     // An open model host learns the new time now; a closed one reads it when it opens.
-    chrome.runtime
-      .sendMessage({ type: "offscreen:idle-minutes", minutes: idleMinutes } satisfies OffscreenMessage)
-      .catch(() => {});
+    chrome.runtime.sendMessage({ type: "offscreen:idle-minutes", minutes } satisfies OffscreenMessage).catch(() => {});
   });
   await refreshModel();
 }
@@ -98,20 +152,27 @@ async function showModels(): Promise<void> {
  */
 async function refreshModel(failure?: string): Promise<void> {
   if (busy) return;
+  const check = ++checks;
+  const overtaken = () => check !== checks;
   const family = await chosenFamily();
   let statuses: ModelStatus[];
   try {
     statuses = await client.request({ type: "models" }).result;
   } catch (error) {
+    if (overtaken()) return;
     downloadButton.hidden = deleteButton.hidden = true;
     const noWebGPU = error instanceof HostRequestError && error.code === "no-webgpu";
-    // Without WebGPU no model can run, so there is nothing to pick or download.
-    modelChoice.hidden = noWebGPU;
+    // Without WebGPU no model can run, so there is nothing to pick, download or free.
+    modelChoice.hidden = idleField.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
       ? `${loadAdvice("no-webgpu")} Group tabs still groups by site, and the other tab tools work as usual.`
       : (failure ?? explain("Checking the model", error, family));
     return;
   }
+  // A check started before the user picked another model, or pressed Download, is out of date.
+  if (overtaken()) return;
+  // WebGPU answered this time, so what an earlier failed check hid comes back.
+  modelChoice.hidden = idleField.hidden = false;
   for (const status of statuses) {
     const detail = document.querySelector(`.detail[data-family="${CSS.escape(status.family)}"]`);
     if (detail) detail.textContent = status.downloaded ? " Downloaded." : "";
@@ -140,7 +201,7 @@ function explain(what: string, error: unknown, family: ModelFamily): string {
   const message = error instanceof Error ? error.message : String(error);
   return (
     loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id, "above") ??
-    `${what} failed: ${message}`
+    failed(what, error)
   );
 }
 
@@ -149,6 +210,7 @@ const chosenFamily = async () => findFamily((await getSettings()).model) as Mode
 
 async function run(what: string, work: () => Promise<unknown>, family: ModelFamily): Promise<void> {
   busy = true;
+  checks++;
   // The model can't change while its download or delete runs, so the advice fits the model shown after.
   downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = true;
   let failure: string | undefined;
@@ -241,18 +303,19 @@ accessButton.addEventListener("click", () => {
 const COMMAND_ORDER = ["translate-selection", "translate-page", ...TAB_ACTIONS];
 
 async function showShortcuts(): Promise<void> {
-  const list = $<HTMLDListElement>("#shortcuts");
   const commands = (await chrome.commands.getAll()).filter(
     (c) => c.name !== undefined && COMMAND_ORDER.includes(c.name),
   );
   commands.sort((a, b) => COMMAND_ORDER.indexOf(a.name ?? "") - COMMAND_ORDER.indexOf(b.name ?? ""));
-  for (const command of commands) {
-    const key = document.createElement("dt");
-    key.textContent = command.shortcut || "Not set";
-    const what = document.createElement("dd");
-    what.textContent = command.description ?? "";
-    list.append(key, what);
-  }
+  $<HTMLDListElement>("#shortcuts").replaceChildren(
+    ...commands.flatMap((command) => {
+      const key = document.createElement("dt");
+      key.textContent = command.shortcut || "Not set";
+      const what = document.createElement("dd");
+      what.textContent = command.description ?? "";
+      return [key, what];
+    }),
+  );
 }
 
 $("#change-shortcuts").addEventListener("click", () => {
@@ -264,6 +327,12 @@ const refreshAccess = () => showAccess().catch(logError("reading tab access"));
 chrome.permissions.onAdded.addListener(refreshAccess);
 chrome.permissions.onRemoved.addListener(refreshAccess);
 refreshAccess();
-showShortcuts().catch(logError("listing shortcuts"));
+const refreshShortcuts = () => showShortcuts().catch(logError("listing shortcuts"));
+// Shortcuts are changed on the browser's own page, which Change shortcuts opens
+// in another tab, so list them again whenever this page comes back into view.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") refreshShortcuts();
+});
+refreshShortcuts();
 showTranslation().catch(logError("showing translation settings"));
 showModels().catch(logError("showing the model"));

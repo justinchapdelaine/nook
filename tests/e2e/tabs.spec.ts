@@ -27,6 +27,15 @@ test("the settings page lists the shortcuts and shows tab access", async ({ cont
     "Alt+Shift+D",
     "Alt+Shift+U",
   ]);
+  // Back from changing a shortcut on the browser's page, the list shows the new keys. That page can't be
+  // driven here, so the browser's answer is changed in the page instead.
+  await page.evaluate(() => {
+    const getAll = chrome.commands.getAll;
+    chrome.commands.getAll = async () =>
+      (await getAll()).map((c) => (c.name === "translate-page" ? { ...c, shortcut: "Alt+Shift+P" } : c));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("#shortcuts dt").nth(1)).toHaveText("Alt+Shift+P");
 });
 
 test("close duplicates keeps one tab per page, and undo brings the others back", async ({ context }) => {
@@ -284,6 +293,21 @@ test("the toolbar menu runs a tab action and shows each action's shortcut", asyn
   const menu = await context.newPage();
   await menu.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(menu.locator("button kbd")).toHaveText(["", "Alt+Shift+G", "Alt+Shift+D", "Alt+Shift+U"]);
+
+  // A menu to screen readers, which arrow keys move through, skipping the rules between groups.
+  const cdp = await context.newCDPSession(menu);
+  const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as { nodes: { role?: { value: string } }[] };
+  const roles = nodes.map((node) => node.role?.value);
+  expect(roles.filter((role) => role === "menu")).toHaveLength(1);
+  expect(roles.filter((role) => role === "menuitem")).toHaveLength(5);
+  await menu.keyboard.press("Tab");
+  await expect(menu.getByRole("button", { name: /Translate page/ })).toBeFocused();
+  await menu.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("button", { name: /Group tabs/ })).toBeFocused();
+  await menu.keyboard.press("End");
+  await expect(menu.getByRole("button", { name: "Settings" })).toBeFocused();
+  await menu.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("button", { name: /Undo last change/ })).toBeFocused();
 
   await menu.getByRole("button", { name: /Close duplicates/ }).click();
   await expect.poll(() => badge(page)).toBe("1");
