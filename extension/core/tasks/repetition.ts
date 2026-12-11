@@ -9,6 +9,25 @@ const MIN_CHARS = 40;
 /** Longest repeated piece looked for: about one sentence. */
 const MAX_UNIT = 120;
 
+/** The shortest piece that `piece` is copies of: "." for "....", "ab" for "abab". */
+function root(piece: string): string {
+  for (let size = 1; size < piece.length; size++) {
+    if (piece.length % size === 0 && piece.slice(0, size).repeat(piece.length / size) === piece)
+      return piece.slice(0, size);
+  }
+  return piece;
+}
+
+/**
+ * Whether the source has a run of the same piece long enough to be a loop,
+ * whatever its exact length: a model may well write a few more dots than
+ * the source had.
+ */
+function inSource(piece: string, source: string): boolean {
+  const unit = root(piece);
+  return source.includes(unit.repeat(Math.max(MIN_REPEATS, Math.ceil(MIN_CHARS / unit.length))));
+}
+
 /**
  * Where a repeating tail starts, keeping one copy of the repeated piece, or
  * -1 if the text doesn't end in a loop. A run the source text has too (dot
@@ -21,7 +40,7 @@ export function findRepetition(text: string, source = ""): number {
     // startsWith treats a negative position as 0, so stop at the start of the text.
     while (unit * (repeats + 1) <= text.length && text.startsWith(piece, text.length - unit * (repeats + 1))) repeats++;
     if (repeats < MIN_REPEATS || repeats * unit < MIN_CHARS) continue;
-    if (source.includes(piece.repeat(MIN_REPEATS))) continue;
+    if (inSource(piece, source)) continue;
     return text.length - (repeats - 1) * unit;
   }
   return -1;
