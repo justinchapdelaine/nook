@@ -9,17 +9,20 @@
   <body>
     <header>
       <img src="../../assets/icon.svg" alt="" />
-      <h1>Nook</h1>
+      <h1 id="title">Nook</h1>
     </header>
-    <div class="actions">
+    <!-- A menu: one Tab stop, arrow keys between the actions. The browser's focus group gives
+         the keys and the menu roles; the rules are hidden so they don't count as items. -->
+    <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: the focus group makes this div a menu, which Biome doesn't know. -->
+    <div class="actions" focusgroup="menu nomemory" aria-labelledby="title">
       <button type="button" data-run="translate-page">Translate page <kbd></kbd></button>
-      <hr />
+      <hr aria-hidden="true" />
       <button type="button" data-run="group-tabs">Group tabs <kbd></kbd></button>
       <button type="button" data-run="close-duplicates">
         Close duplicates <kbd></kbd>
       </button>
       <button type="button" data-run="undo">Undo last change <kbd></kbd></button>
-      <hr />
+      <hr aria-hidden="true" />
       <button type="button" data-run="settings">Settings</button>
     </div>
     <p class="note">To translate a few words, select them and right-click.</p>

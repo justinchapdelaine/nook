@@ -285,6 +285,21 @@ test("the toolbar menu runs a tab action and shows each action's shortcut", asyn
   await menu.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(menu.locator("button kbd")).toHaveText(["", "Alt+Shift+G", "Alt+Shift+D", "Alt+Shift+U"]);
 
+  // A menu to screen readers, which arrow keys move through, skipping the rules between groups.
+  const cdp = await context.newCDPSession(menu);
+  const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as { nodes: { role?: { value: string } }[] };
+  const roles = nodes.map((node) => node.role?.value);
+  expect(roles.filter((role) => role === "menu")).toHaveLength(1);
+  expect(roles.filter((role) => role === "menuitem")).toHaveLength(5);
+  await menu.keyboard.press("Tab");
+  await expect(menu.getByRole("button", { name: /Translate page/ })).toBeFocused();
+  await menu.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("button", { name: /Group tabs/ })).toBeFocused();
+  await menu.keyboard.press("End");
+  await expect(menu.getByRole("button", { name: "Settings" })).toBeFocused();
+  await menu.keyboard.press("ArrowUp");
+  await expect(menu.getByRole("button", { name: /Undo last change/ })).toBeFocused();
+
   await menu.getByRole("button", { name: /Close duplicates/ }).click();
   await expect.poll(() => badge(page)).toBe("1");
   expect((await windowTabs(page)).map((t) => t.url)).not.toContain("http://a.example.com/x#part");
