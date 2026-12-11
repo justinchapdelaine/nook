@@ -222,9 +222,13 @@ test("the sites where translation is off save as they are typed, and are tidied 
   await expect(box).toHaveValue("news.example.org\nexample.com");
   await expect(page.locator("#sites-saved")).toHaveText("Saved.");
   // Typing again takes the note away until the new list is saved.
-  await box.press("End");
-  await box.pressSequentially("\nwiki.test");
-  await expect(page.locator("#sites-saved")).toBeEmpty();
+  // Read in the same task as the typing, so a slow run can't miss the moment before the save.
+  const note = await box.evaluate((box: HTMLTextAreaElement) => {
+    box.value += "\nwiki.test";
+    box.dispatchEvent(new Event("input"));
+    return document.querySelector("#sites-saved")?.textContent;
+  });
+  expect(note).toBe("");
   await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test"]);
   await expect(page.locator("#sites-saved")).toHaveText("Saved.");
   // Sites typed just before the page closes are kept.
@@ -304,8 +308,7 @@ test("an open settings page doesn't keep the model loaded, and a new idle time a
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   // Set it the way the select does, with a time short enough for a test.
   await options.evaluate(async () => {
-    const stored = (await chrome.storage.local.get("settings")).settings ?? {};
-    await chrome.storage.local.set({ settings: { ...stored, idleMinutes: 0.02 } });
+    await chrome.storage.local.set({ idleMinutes: 0.02 });
     await chrome.runtime.sendMessage({ type: "offscreen:idle-minutes", minutes: 0.02 }).catch(() => {});
   });
   await expect
