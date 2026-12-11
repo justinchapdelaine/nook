@@ -27,7 +27,11 @@ button.action {
 `;
 
 export interface IndicatorView {
-  /** The status line. Screen readers announce each change, so set it when translating starts or ends, not on every block. */
+  /**
+   * The status line. Screen readers announce each change, so set it when
+   * translating starts or ends, not on every block. Set the action first:
+   * the announcement says when there is one.
+   */
   setStatus(text: string): void;
   /** Blocks done out of `total`; hides the bar when `total` is undefined. */
   setProgress(done: number, total?: number): void;
@@ -52,7 +56,7 @@ export function openIndicator(onClose: () => void): IndicatorView {
   let run: (() => void) | undefined;
   action.addEventListener("click", () => run?.());
   return {
-    setStatus: view.setStatus,
+    setStatus: (text) => view.setStatus(text, action.hidden ? true : `${text} Actions available.`),
     setProgress(done, total) {
       bar.hidden = total === undefined;
       if (total !== undefined) {

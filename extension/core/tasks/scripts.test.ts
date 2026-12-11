@@ -45,3 +45,12 @@ test("Chinese where Japanese or Korean was asked for is caught, but a short name
   expect(inWrongScript("東京都", "Tokyo", "ja")).toBe(false);
   expect(inWrongScript("国際連合安全保障理事会", "United Nations Security Council", "ja")).toBe(false);
 });
+
+test("a Japanese list of names in kanji alone isn't taken for Chinese", () => {
+  const cities = "東京、京都、大阪、名古屋、札幌、福岡、神戸、仙台、広島、横浜";
+  expect(
+    inWrongScript(cities, "Tokyo, Kyoto, Osaka, Nagoya, Sapporo, Fukuoka, Kobe, Sendai, Hiroshima, Yokohama", "ja"),
+  ).toBe(false);
+  // Chinese prose is still caught, whatever its punctuation.
+  expect(inWrongScript("猫从今天早上开始一直在沙发上睡觉,没有人想把它叫醒.", "The cat sleeps.", "ja")).toBe(true);
+});

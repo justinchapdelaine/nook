@@ -9,11 +9,12 @@
 // ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
 import { getSettings } from "../../core/settings";
+import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
 import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
 import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
-import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
-import { detectLanguage, detectReliably, SAMPLE_CHARS, sameLanguage, translated } from "./detect-language";
+import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
+import { detectLanguage, sourceFor } from "./detect-language";
 import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
@@ -28,8 +29,17 @@ const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
 const cache = new Map<string, string>();
+/** Most entries kept per text in a map, so a feed left translated for hours doesn't grow without end. */
+const MAX_CACHED = 5000;
 const cacheKey = (family: string, from: string | undefined, to: string, text: string) =>
   `${family}\n${from ?? ""}\n${to}\n${text}`;
+/** Puts `value` in `map` as its newest entry, letting the oldest go past MAX_CACHED. */
+function remember<V>(map: Map<string, V>, key: string, value: V): V {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_CACHED) map.delete(map.keys().next().value as string);
+  return value;
+}
 
 interface Piece {
   text: string;
@@ -54,7 +64,7 @@ interface Entry {
   /** The block's language when detection on it is reliable, else undefined; started when the block nears the front. */
   from?: Promise<string | undefined>;
   state: "pending" | "translated" | "failed" | "skipped";
-  /** Pixels from the viewport when the queue was last sorted: 0 on screen, Infinity when not shown. */
+  /** Pixels from the viewport when the queue was last sorted: 0 on screen, Infinity when not shown or not yet measured. */
   distance: number;
 }
 
@@ -96,6 +106,11 @@ class PageSession {
   private linksDone = 0;
   /** The page's changes made while the first blocks are collected, held until those blocks are known; undefined after. */
   private held: MutationRecord[] | undefined = [];
+  /** Where the page added or changed text, waiting to be collected (see collectChanges). */
+  private roots = new Set<Node>();
+  private collecting = false;
+  /** Each text's language when detection on it is reliable, so repeated text (a menu item) is detected once. */
+  private languages = new Map<string, Promise<string | undefined>>();
   private observer = new MutationObserver((records) => {
     if (this.held) this.held.push(...records);
     else this.mutated(records);
@@ -103,6 +118,7 @@ class PageSession {
   private indicator: IndicatorView | undefined;
   private stopped = false;
   private pumping = false;
+  private pumpAgain = false;
   private to = "";
   private family = "";
   private pageLanguage: string | undefined;
@@ -146,17 +162,13 @@ class PageSession {
       if (sample.length >= SAMPLE_CHARS) break;
       sample += `${block.text}\n`;
     }
-    const [settings, pageLanguage, reliable] = await Promise.all([
-      getSettings(),
-      detectLanguage(sample, body),
-      detectReliably(sample),
-    ]);
+    const [settings, language] = await Promise.all([getSettings(), detectLanguage(sample, body)]);
     if (this.stopped) return;
     this.to = settings.targetLanguage;
     this.family = settings.model;
-    this.pageLanguage = pageLanguage;
-    // Only the text itself says a page needs no translating: many sites set lang="en" whatever they say.
-    if (reliable && sameLanguage(reliable, this.to)) {
+    const { already, from } = sourceFor(language, this.to);
+    this.pageLanguage = from;
+    if (already) {
       this.end(`This page is already in ${languageLabel(this.to)}.`);
       return;
     }
@@ -215,10 +227,10 @@ class PageSession {
   /** The indicator once work is over: `status`, with Show original when anything is translated. */
   private showDone(status: string): void {
     this.indicator?.setProgress(0);
-    this.indicator?.setStatus(status);
     this.indicator?.setAction(
       this.translated.size > 0 ? { label: "Show original", run: () => this.showOriginal() } : undefined,
     );
+    this.indicator?.setStatus(status);
   }
 
   /**
@@ -242,7 +254,8 @@ class PageSession {
     const pieces = piecesOf(sourceOf(block), this.pageLanguage, block.format !== undefined).map(
       (text): Piece => ({ text, state: "waiting" }),
     );
-    const entry: Entry = { block, pieces, state: "pending", distance: 0 };
+    // Measured when the queue is next sorted; until then it doesn't count as on screen.
+    const entry: Entry = { block, pieces, state: "pending", distance: Number.POSITIVE_INFINITY };
     this.queue.push(entry);
     this.total++;
     this.stale = true;
@@ -259,6 +272,13 @@ class PageSession {
     this.unpulse(entry);
   }
 
+  /** Lets go of a finished entry the page rewrote, so its block's new text is counted afresh. */
+  private unsettle(entry: Entry): void {
+    if (entry.state === "failed") this.failed--;
+    this.translated.delete(entry);
+    entry.state = "skipped";
+  }
+
   /** How far a block is from the viewport, in pixels: 0 when on screen, Infinity when not shown at all. */
   private static distance({ block }: Entry): number {
     if (!block.element.isConnected || !block.element.checkVisibility()) return Number.POSITIVE_INFINITY;
@@ -269,10 +289,15 @@ class PageSession {
 
   /** Sends requests until MAX_IN_FLIGHT are out or nothing waits, then brings the indicator up to date. */
   private async pump(): Promise<void> {
+    // Asked again while sending, as when new blocks arrive just as the queue ran dry: go round once more.
+    this.pumpAgain = true;
     if (this.pumping) return;
     this.pumping = true;
     try {
-      while (!this.stopped && this.requests.size < MAX_IN_FLIGHT && (await this.sendNext()));
+      while (this.pumpAgain) {
+        this.pumpAgain = false;
+        while (!this.stopped && this.requests.size < MAX_IN_FLIGHT && (await this.sendNext()));
+      }
     } finally {
       this.pumping = false;
     }
@@ -296,7 +321,7 @@ class PageSession {
     // often doesn't give; blocks are detected DETECT_AHEAD at a time, from the one being looked at.
     const detectFrom = (start: number) => {
       for (const entry of this.queue.slice(start, start + DETECT_AHEAD))
-        entry.from ??= detectReliably(entry.block.text);
+        entry.from ??= this.languageOf(entry.block.text);
     };
     detectFrom(0);
 
@@ -349,7 +374,6 @@ class PageSession {
       priority: visible ? "user" : "background",
       from,
       to,
-      accept: from ? (translation, text) => translated(translation, text, from, to) : undefined,
       onLoading: (fraction) => {
         if (fraction >= 1) {
           this.update();
@@ -364,13 +388,13 @@ class PageSession {
       (translations) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        translations.forEach((translation, i) => {
-          const { piece } = batch[i] as { piece: Piece };
+        for (const [i, { entry, piece }] of batch.entries()) {
+          const translation = translations[i];
           piece.state = "done";
           piece.translation = translation;
-          if (translation !== undefined) cache.set(cacheKey(this.family, from, to, piece.text), translation);
-          this.queueLinks(batch[i]?.entry as Entry, piece, from);
-        });
+          if (translation !== undefined) remember(cache, cacheKey(this.family, from, to, piece.text), translation);
+          this.queueLinks(entry, piece, from);
+        }
         for (const entry of entries) this.finishIfDone(entry);
         void this.pump();
       },
@@ -412,7 +436,7 @@ class PageSession {
         if (this.stopped) return;
         texts.forEach((text, i) => {
           const translation = translations[i];
-          if (translation !== undefined) cache.set(this.wordKey(text), translation);
+          if (translation !== undefined) remember(cache, this.wordKey(text), translation);
         });
         void this.pump();
       },
@@ -425,6 +449,11 @@ class PageSession {
       },
     );
     return true;
+  }
+
+  /** A text's language when detection on it is reliable, detected once per text. */
+  private languageOf(text: string): Promise<string | undefined> {
+    return this.languages.get(text) ?? remember(this.languages, text, detectReliably(text));
   }
 
   /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
@@ -463,7 +492,7 @@ class PageSession {
       const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
       if (placed === undefined) continue;
       piece.translation = placed;
-      cache.set(cacheKey(this.family, from, this.to, piece.text), placed);
+      remember(cache, cacheKey(this.family, from, this.to, piece.text), placed);
       if (entry.state === "translated") changed.add(entry);
     }
     for (const entry of changed) this.writeTranslation(entry);
@@ -482,9 +511,10 @@ class PageSession {
 
   /** Puts a block's translation in once every piece is answered. */
   private finishIfDone(entry: Entry): void {
+    if (entry.state !== "pending" || entry.pieces.some((p) => p.state !== "done")) return;
     // The page's queued changes come first: one may have let go of this very block.
     this.flush();
-    if (entry.state !== "pending" || entry.pieces.some((p) => p.state !== "done")) return;
+    if (entry.state !== "pending") return;
     if (entry.pieces.every((p) => p.translation === undefined)) {
       this.settle(entry, "failed");
       return;
@@ -534,20 +564,23 @@ class PageSession {
       // The formatting bar counts from when the text is in, not links put back from the cache meanwhile.
       this.linksDone = 0;
       this.indicator?.setProgress(this.done, this.total);
-      // setStatus leaves an unchanged status alone, so the live region isn't announced again.
-      this.indicator?.setStatus(`Translating${fromLabel}…`);
+      // setStatus leaves an unchanged status alone, so it isn't announced again.
       this.indicator?.setAction({ label: "Cancel", run: () => this.end(`Stopped.${this.failedNote()}`) });
+      this.indicator?.setStatus(`Translating${fromLabel}…`);
       return;
     }
     // Links put back after the text is in (see sendLinks) show as work still going, as the panel's × stops them.
     const linksLeft = this.linkWork.length;
     if (linksLeft > 0) {
       this.indicator?.setProgress(this.linksDone, this.linksDone + linksLeft);
-      this.indicator?.setStatus("Formatting…");
       this.indicator?.setAction({ label: "Show original", run: () => this.showOriginal() });
+      this.indicator?.setStatus("Formatting…");
       return;
     }
-    this.showDone(`Translated${fromLabel}.${this.failedNote()}`);
+    // Blocks the page added may still be on their way (see collectChanges), which ends with an update.
+    if (this.collecting) return;
+    if (this.translated.size === 0 && this.failed === 0) this.showDone("Nothing on this page needed translating.");
+    else this.showDone(`Translated${fromLabel}.${this.failedNote()}`);
   }
 
   private failedNote(): string {
@@ -557,51 +590,103 @@ class PageSession {
 
   /** Picks up text the page adds or changes while it is translated. */
   private mutated(records: MutationRecord[]): void {
-    // A set, so a block whose nodes the page rewrites together is collected again once.
-    const roots = new Set<Node>();
     // The page may rewrite several nodes of one block at once; all of them are known before the block is let go of.
     const changed = new Map<Entry, Set<Text>>();
+    const rewritten = (node: Text) => {
+      const entry = this.owner.get(node);
+      if (entry) changed.set(entry, (changed.get(entry) ?? new Set()).add(node));
+      return entry;
+    };
     for (const record of records) {
       if (record.type === "characterData") {
         const node = record.target as Text;
-        const entry = this.owner.get(node);
-        if (entry) changed.set(entry, (changed.get(entry) ?? new Set()).add(node));
+        const entry = rewritten(node);
         const count = (this.rewrites.get(node) ?? 0) + 1;
         this.rewrites.set(node, count);
         // The whole block is collected again, with the page's new text, so it isn't left half translated.
-        if (count <= MAX_REWRITES) roots.add(entry?.block.element ?? node);
-      } else if (record.removedNodes.length > 0 && [...record.addedNodes].some((n) => n instanceof Text)) {
+        if (count <= MAX_REWRITES) this.roots.add(entry?.block.element ?? node);
+        continue;
+      }
+      let collect = true;
+      if (record.removedNodes.length > 0 && [...record.addedNodes].some((n) => n instanceof Text)) {
         // The page replaced an element's text (textContent = ...), as a clock or "5 seconds ago" does
         // each tick; past MAX_REWRITES the element is left as the page writes it.
         const target = record.target as Element;
         const count = (this.refills.get(target) ?? 0) + 1;
         this.refills.set(target, count);
-        if (count <= MAX_REWRITES) for (const node of record.addedNodes) roots.add(node);
-      } else {
-        for (const node of record.addedNodes) roots.add(node);
+        collect = count <= MAX_REWRITES;
       }
+      // Text taken out of a block lets go of the block, as rewriting it does. A node moved
+      // elsewhere in the page isn't the page's new text: it still holds Nook's, which goes back.
+      for (const node of record.removedNodes) {
+        const entry = node instanceof Text ? this.owner.get(node) : undefined;
+        if (!entry) continue;
+        if (node.isConnected) changed.set(entry, changed.get(entry) ?? new Set());
+        else rewritten(node as Text);
+        if (collect) this.roots.add(entry.block.element);
+      }
+      if (collect) for (const node of record.addedNodes) this.roots.add(node);
     }
     // The page rewrote the text: Nook lets go of the block, as there is no longer an original to put back.
     for (const [entry, nodes] of changed) this.release(entry, nodes);
     // Once stopped, Nook only lets go of what the page rewrites; it translates nothing new.
-    if (this.stopped) return;
-    const before = this.total;
-    for (const root of roots) {
-      if (!root.isConnected) continue;
-      for (const block of collectBlocks(root, (node) => !this.owner.has(node))) this.add(block);
+    if (this.stopped) this.roots.clear();
+    else void this.collectChanges();
+  }
+
+  /**
+   * Collects the blocks where the page added or changed text, with the walk
+   * giving way to the page as it goes, so a page that swaps a whole view at
+   * once doesn't stall. A root inside another is walked with it.
+   */
+  private async collectChanges(): Promise<void> {
+    if (this.collecting) return;
+    this.collecting = true;
+    try {
+      while (!this.stopped && this.roots.size > 0) {
+        const roots = [...this.roots].filter((root) => root.isConnected);
+        this.roots.clear();
+        const all = new Set(roots);
+        const inAnother = (root: Node) => {
+          for (let node = root.parentNode; node; node = node.parentNode) if (all.has(node)) return true;
+          return false;
+        };
+        for (const root of roots.filter((root) => !inAnother(root))) {
+          const blocks = await collectBlocksPaced(root, (node) => !this.owner.has(node));
+          if (this.stopped) return;
+          let added = false;
+          for (const block of blocks) {
+            // Text the page changed while the walk gave way isn't Nook's yet, so nothing let go of it:
+            // its block goes round again as it is now, rather than going out with the old text.
+            if (block.nodes.some((node, i) => !node.isConnected || node.data !== block.originals[i]))
+              this.roots.add(block.element);
+            else {
+              this.add(block);
+              added = true;
+            }
+          }
+          if (added) void this.pump();
+        }
+      }
+    } finally {
+      this.collecting = false;
     }
-    if (this.total > before) void this.pump();
+    // A status put off while collecting (see update) is brought up to date.
+    this.update();
   }
 
   private release(entry: Entry, changed: ReadonlySet<Text>): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
-    if (entry.state !== "translated") {
-      this.settle(entry, "skipped");
-      return;
-    }
+    this.settle(entry, "skipped");
+    if (entry.state === "translated") this.restore(entry, changed);
+    this.unsettle(entry);
+  }
+
+  /** Puts back what Nook wrote into a translated block the page rewrote, keeping what the page wrote. */
+  private restore(entry: Entry, changed: ReadonlySet<Text>): void {
     const { added, formatted } = entry.block;
     for (const node of added) this.owner.delete(node);
-    if (!formatted && added.some((node) => changed.has(node))) {
+    if (!formatted && added.some((node) => changed.has(node) && node.isConnected)) {
       // The page wrote into the node Nook added to hold the whole translation, so the block's
       // text is now the page's, and the emptied nodes stay as the page sees them.
       entry.block.added = [];
@@ -610,7 +695,5 @@ class PageSession {
       // A node Nook added that the page wrote into stays, as the page's.
       this.write(() => restoreOriginal(entry.block, changed));
     }
-    this.translated.delete(entry);
-    entry.state = "skipped";
   }
 }

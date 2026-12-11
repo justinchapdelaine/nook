@@ -32,6 +32,9 @@ const OWN: Record<string, RegExp> = {
 };
 /** Chinese characters enough to be running prose, not a name, heading or compound term (which Japanese can write in kanji alone). */
 const MIN_HAN = 20;
+/** A list of names in kanji: items set apart by the list comma 、, a middle dot or line breaks, with no sentence punctuation. */
+const LIST = /[、・\n]/u;
+const SENTENCE = /[。，！？；,.!?;]/u;
 
 const CHECKED = [...new Set(Object.values(SCRIPTS).flat())];
 const PATTERNS = new Map(CHECKED.map((script) => [script, new RegExp(`\\p{Script=${script}}`, "u")]));
@@ -56,5 +59,10 @@ export function inWrongScript(reply: string, source: string, to: string): boolea
   const allowed = new Set(["Latin", ...expected, ...scriptsIn(source)]);
   if (scriptsIn(reply).some((script) => !allowed.has(script))) return true;
   const own = OWN[target];
-  return own !== undefined && !own.test(reply) && (reply.match(/\p{Script=Han}/gu)?.length ?? 0) >= MIN_HAN;
+  return (
+    own !== undefined &&
+    !own.test(reply) &&
+    !(LIST.test(reply) && !SENTENCE.test(reply)) &&
+    (reply.match(/\p{Script=Han}/gu)?.length ?? 0) >= MIN_HAN
+  );
 }

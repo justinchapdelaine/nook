@@ -7,6 +7,8 @@
 //   "slow"  streams slowly, to test cancelling a reply part-way
 //   "markdown"  wraps the reply in Markdown emphasis, as small models do
 //   "merge"     puts the reply's paragraphs on one line, as small models do
+//   "stray"     the first try (temperature 0) drifts into Chinese, as Qwen does; the retry is fine
+//   "lost"      every try drifts into Chinese
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
 // A test can make the next load fail, as a real one can, by putting a
 // HostError's code and message, as "code|message", in the fake cache under
@@ -106,7 +108,9 @@ export function createEngine(): Engine {
       if (task !== undefined) throw new Error(`The fake engine knows no task with a "${task}" reply`);
       const looping = /\bloop\b/i.test(text);
       const delay = /\bslow\b/i.test(text) ? 300 : 10;
-      const translated = /\bmerge\b/i.test(text) ? upper(text).replace(/\s+/g, " ") : upper(text);
+      const merged = /\bmerge\b/i.test(text) ? upper(text).replace(/\s+/g, " ") : upper(text);
+      const drifts = /\blost\b/i.test(text) || (/\bstray\b/i.test(text) && request.temperature === 0);
+      const translated = (drifts ? "猫" : "") + merged;
       const reply = /\bmarkdown\b/i.test(text) ? `*${translated}*` : translated;
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };

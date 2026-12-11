@@ -130,12 +130,12 @@ export function collectBlocks(root: Node, include: (node: Text) => boolean = () 
   return step.value;
 }
 
-/** Nodes the walk visits between breaks, so a long page doesn't hold the main thread in one task. */
-const NODES_PER_STEP = 500;
+/** Longest the walk works before giving way, so a long page doesn't hold the main thread in one long task. */
+const STEP_MS = 50;
 
-/** collectBlocks for a whole page: the same blocks, with the walk giving way to the page's own work as it goes. */
-export async function collectBlocksPaced(root: Node): Promise<Block[]> {
-  const steps = walk(root, () => true);
+/** collectBlocks for a whole page, or a large part a page adds: the same blocks, with the walk giving way to the page's own work as it goes. */
+export async function collectBlocksPaced(root: Node, include: (node: Text) => boolean = () => true): Promise<Block[]> {
+  const steps = walk(root, include);
   let step = steps.next();
   while (!step.done) {
     await scheduler.yield();
@@ -144,7 +144,7 @@ export async function collectBlocksPaced(root: Node): Promise<Block[]> {
   return step.value;
 }
 
-/** The walk behind collectBlocks, pausing (a bare yield) every NODES_PER_STEP nodes. */
+/** The walk behind collectBlocks, pausing (a bare yield) after about STEP_MS of work. */
 function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Block[]> {
   const blockOf = new Map<Element, Element>();
   /** Elements that start a line of their own: a block inside a block, not an inline-block within a line. */
@@ -164,6 +164,8 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   interface Run {
     element: Element;
     nodes: Text[];
+    /** Each node's text when the walk took it. */
+    originals: string[];
     /** The text of the nodes, with a space where whitespace or a line break came between them. */
     parts: string[];
     /** The nodes, and the whitespace nodes and line breaks between them, in order. */
@@ -183,11 +185,12 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
       return;
     }
     if (!run) {
-      run = { element, nodes: [], parts: [], tokens: [] };
+      run = { element, nodes: [], originals: [], parts: [], tokens: [] };
       runs.push(run);
       open.set(element, run);
     }
     run.nodes.push(node);
+    run.originals.push(node.data);
     run.parts.push(node.data);
     run.tokens.push(node);
   };
@@ -223,19 +226,24 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     // spread out after: a page that changes its DOM during a break can't send the walk astray.
     const nodes: Node[] = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
-    for (const [i, node] of nodes.entries()) {
-      if (i > 0 && i % NODES_PER_STEP === 0) yield;
+    let deadline = performance.now() + STEP_MS;
+    for (const node of nodes) {
+      if (performance.now() >= deadline) {
+        yield;
+        deadline = performance.now() + STEP_MS;
+      }
       if (node instanceof Text) take(node);
       else if (node instanceof Element) reach(node);
     }
   }
 
   const blocks: Block[] = [];
-  for (const { element, nodes, parts, tokens } of runs) {
+  for (const { element, nodes, originals, parts, tokens } of runs) {
     const text = parts.join("").replace(/\s+/g, " ").trim();
     if (!hasLetters(text)) continue;
     const format = formattingOf(element, tokens);
-    blocks.push({ element, nodes, originals: nodes.map((n) => n.data), text, ...(format && { format }), added: [] });
+    // The text as read: a page that changed it during a break shows as a node whose data differs (see collectChanges).
+    blocks.push({ element, nodes, originals, text, ...(format && { format }), added: [] });
   }
   return blocks;
 }

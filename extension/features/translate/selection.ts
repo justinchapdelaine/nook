@@ -5,10 +5,13 @@ import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
 import type { BubbleView } from "./bubble";
 import { openBubble } from "./bubble";
-import { detectLanguage, sameLanguage } from "./detect-language";
+import { detectLanguage, sourceFor } from "./detect-language";
 import { reportFailure } from "./failure";
 import { languageLabel } from "./languages";
-import { paragraphs } from "./segments";
+import { joinPieces, paragraphs, piecesOf } from "./segments";
+
+/** Most text the bubble takes, about a page: longer text reads better translated in place with Translate page. */
+const MAX_SELECTION_CHARS = 4000;
 
 let current: BubbleView | undefined;
 
@@ -40,18 +43,19 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
   current = bubble;
 
   if (!text) return bubble.setStatus("Select some text to translate first.");
-  if (text.length > MAX_INPUT_CHARS) {
+  if (text.length > MAX_SELECTION_CHARS) {
     return bubble.setStatus("That's more text than Nook translates at once. Select up to about a page.");
   }
 
   bubble.setStatus("Translating…", true);
   const container = range?.commonAncestorContainer;
   const near = container instanceof Element ? container : (container?.parentElement ?? null);
-  const [settings, from] = await Promise.all([getSettings(), detectLanguage(text, near)]);
+  const [settings, language] = await Promise.all([getSettings(), detectLanguage(text, near)]);
   const to = settings.targetLanguage;
   // Closed while the settings or the language were read: there is nothing to translate for.
   if (closed) return;
-  if (from && sameLanguage(from, to)) return bubble.setStatus(`This is already in ${languageLabel(to)}.`);
+  const { already, from } = sourceFor(language, to);
+  if (already) return bubble.setStatus(`This is already in ${languageLabel(to)}.`);
 
   const fromLabel = from ? ` from ${languageLabel(from)}` : "";
   const working = `Translating${fromLabel}…`;
@@ -60,6 +64,7 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
     // One paragraph a request, streamed in order: sent whole, small models (0.8B often) merge paragraphs.
     let shown = "";
     let cut: Translation["cut"];
+    let unsure = false;
     // The loading percentage is announced once, not at every step.
     let loading = false;
     for (const part of paragraphs(text)) {
@@ -67,25 +72,34 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
         shown += part;
         continue;
       }
-      const job = translate(part, {
-        family: settings.model,
-        priority: "user",
-        from,
-        to,
-        onLoading: (fraction) => {
-          bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true, !loading);
-          loading = true;
-        },
-        onText: (sofar) => {
-          if (sofar) bubble.setStatus(working, true);
-          bubble.setText(shown + sofar, to);
-        },
-      });
-      cancel = job.cancel;
-      if (closed) job.cancel();
-      const result = await job.result;
-      shown += result.text;
-      cut ??= result.cut;
+      // A paragraph too long for one request goes in pieces at sentence ends, as on a page.
+      const pieces = part.length > MAX_INPUT_CHARS ? piecesOf(part, from) : [part];
+      let paragraph = "";
+      for (const piece of pieces) {
+        const before = shown + (paragraph ? joinPieces([paragraph, ""], to) : "");
+        const job = translate(piece, {
+          family: settings.model,
+          priority: "user",
+          from,
+          to,
+          checked: true,
+          onLoading: (fraction) => {
+            bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true, !loading);
+            loading = true;
+          },
+          onText: (sofar) => {
+            if (sofar) bubble.setStatus(working, true);
+            bubble.setText(before + sofar, to);
+          },
+        });
+        cancel = job.cancel;
+        if (closed) job.cancel();
+        const result = await job.result;
+        paragraph = paragraph ? joinPieces([paragraph, result.text], to) : result.text;
+        cut ??= result.cut;
+        unsure ||= result.unsure === true;
+      }
+      shown += paragraph;
     }
     bubble.setText(shown, to);
     const done = `Translated${fromLabel}`;
@@ -93,7 +107,8 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
       repetition: " (stopped early: the reply began repeating itself)",
       length: " (stopped at the length limit)",
     };
-    bubble.setStatus(cut ? `${done}${note[cut]}` : done);
+    const doubt = unsure ? " (it may not be fully translated)" : "";
+    bubble.setStatus(`${done}${cut ? note[cut] : ""}${doubt}`);
   } catch (error) {
     await reportFailure(error, (status) => bubble.setStatus(status));
   }

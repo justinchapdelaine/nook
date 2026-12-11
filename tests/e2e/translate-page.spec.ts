@@ -253,6 +253,51 @@ test("a translation that loses its tags goes in as plain text, then gets its lin
   expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
 });
 
+test("a page replacing the bold text of a block that went in as plain text gets the whole block again, once", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  // As above: the whole translation goes in the paragraph's first text node, and the bold text's node is left empty.
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" droptags très le vétérinaire"));
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // `textContent = ...` replaces the bold text's node rather than rewriting it.
+  await page.evaluate(() => {
+    (document.querySelector("#formatted b") as HTMLElement).textContent = "un peu";
+  });
+  // The old translation, which has "TRÈS" in it, doesn't stay beside the new text.
+  await expect
+    .poll(() => text(page, "#formatted"))
+    .toBe("LE CHAT EST UN PEU FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. DROPTAGS TRÈS LE VÉTÉRINAIRE");
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe(
+    "Le chat est un peu fatigué, dit le vétérinaire du quartier. droptags très le vétérinaire",
+  );
+});
+
+test("a page taking out the node that holds a plain-text translation gets the block back and translated again", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" droptags très le vétérinaire"));
+  const original = await text(page, "#formatted");
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // The whole translation sits in a node Nook added first in the paragraph; the page takes it out, as normalize() can.
+  await page.evaluate(() => document.querySelector("#formatted")?.firstChild?.remove());
+  await expect.poll(() => text(page, "#formatted")).toBe(original.toUpperCase());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe(original);
+});
+
 test("a block with more links than one request carries gets them all back", async ({
   page,
   extensionId,
@@ -373,6 +418,33 @@ test("a page already in the target language isn't translated", async ({ page, ex
     () => [...document.documentElement.children].filter((e) => e.shadowRoot === null && e.tagName === "DIV").length,
   );
   expect(panels).toBe(1);
+});
+
+test("short text on a page that says it is in the target language is translated, from no named language", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/english");
+  // Each text too short to detect: only the lang attribute, naming the target, says anything.
+  await page.evaluate(() => {
+    document.body.innerHTML = '<p id="one">Le chat dort.</p><p id="two">Le chien mange.</p>';
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated.");
+  expect(await text(page, "#one")).toBe("LE CHAT DORT.");
+  expect(await text(page, "#two")).toBe("LE CHIEN MANGE.");
+});
+
+test("a page with nothing to translate says so", async ({ page, extensionId, serviceWorker }) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/english");
+  await page.evaluate(() => {
+    document.body.innerHTML = '<pre><code>const chat = "endormi";</code></pre>';
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Nothing on this page needed translating.");
 });
 
 test("translating a page before the model is downloaded opens the download step", async ({

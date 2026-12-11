@@ -20,9 +20,13 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 - **Tagged texts are slower**: 1.1 to 3 times as long as the same text plain on 2B, more than the tags explain (E9).
 - **Weaker languages.** Japanese, Chinese and Tagalog are noticeably weaker with 2B. A better model is a config change, tested in the bench first; Qwen3.5-4B needs about 3.9 GB of GPU memory.
 
+## Translation speed
+
+- **Track what is on screen with an `IntersectionObserver`** rather than measuring every waiting block after each scroll. It would also let blocks far off screen wait until they come near. Measure on a long page (a big Wikipedia article) first: the measuring may already cost little next to a request.
+
 ## Model host
 
-- **The browser stutters while the model loads.** The first load after the model host opens copies about 1.1 GB of weights into GPU memory and compiles WebLLM's GPU programs. The model runs in a worker, but the browser draws every tab with the same GPU, so scrolling and drawing can stutter for those few seconds (seen in Helium on Windows). Ideas: start loading a moment earlier, such as when the page menu opens, or load in smaller steps if WebLLM allows it. Measure in the bench on a real GPU first.
+- **The browser freezes while the model loads.** The first translation after the model host opens freezes scrolling and other UI for a few seconds while about 1.1 GB of weights go into GPU memory and WebLLM compiles its GPU programs; later translations don't (seen in Helium on Windows). WebLLM's own demo, chat.webllm.ai, does the same, so it isn't Nook's setup: the model already runs in a worker, but the browser draws every tab with the same GPU. Others report it upstream too ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694), open with no maintainer answer; [#235](https://github.com/mlc-ai/web-llm/issues/235)). Ideas: start loading a moment earlier, such as when the page menu opens, so the freeze lands before the user reads; check whether a newer WebLLM release changes it; or load in smaller steps if WebLLM allows it. Measure on a real GPU first.
 
 ## Tab grouping
 
