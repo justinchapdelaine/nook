@@ -9,19 +9,11 @@ import type { GroupColor } from "./group-by-site";
 /** The chrome.storage.session key that holds the record. */
 export const UNDO_KEY = "tabs.undo";
 
-/** Where a tab was before a grouping moved it. */
-export interface MovedTab {
-  id: number;
-  windowId: number;
-  index: number;
-}
-
 /** A tab that Close duplicates closed. */
 export interface ClosedTab {
+  /** Its id while it was open, as the record's `order` lists it. */
+  id: number;
   url: string;
-  windowId: number;
-  index: number;
-  pinned: boolean;
   groupId: number;
   /** The tab's group's look, so undo can make the group again if the close emptied it. */
   group?: { title?: string; color: GroupColor };
@@ -29,7 +21,16 @@ export interface ClosedTab {
   sessionId?: string;
 }
 
-export type UndoRecord = { kind: "group"; tabs: MovedTab[] } | { kind: "close"; tabs: ClosedTab[] };
+/**
+ * The last change, in one window. `order` is the window's tab ids, left to
+ * right, just before it, so undo can put each tab back beside the same
+ * neighbours even when other tabs have opened or closed since. The tabs are
+ * listed left to right: for a grouping the ids of the tabs it moved, for a
+ * close the tabs it closed.
+ */
+export type UndoRecord =
+  | { kind: "group"; windowId: number; order: number[]; tabs: number[] }
+  | { kind: "close"; windowId: number; order: number[]; tabs: ClosedTab[] };
 
 export async function saveUndo(record: UndoRecord): Promise<void> {
   await chrome.storage.session.set({ [UNDO_KEY]: record });
@@ -70,4 +71,20 @@ export function findOwnEntries(
     used.add(entry.sessionId);
     return entry.sessionId;
   });
+}
+
+/**
+ * Where to move tab `id` so it sits right after the nearest tab that was to
+ * its left in `order` and is in the window now: an index into `current`, the
+ * window's tab ids left to right, as chrome.tabs.move takes it (counted
+ * without the tab itself, which may be in `current` or not). 0 when none of
+ * the tabs to its left is there any more.
+ */
+export function indexAfterLeftNeighbour(order: readonly number[], id: number, current: readonly number[]): number {
+  const others = current.filter((tab) => tab !== id);
+  for (let i = order.indexOf(id) - 1; i >= 0; i--) {
+    const index = others.indexOf(order[i] as number);
+    if (index !== -1) return index + 1;
+  }
+  return 0;
 }

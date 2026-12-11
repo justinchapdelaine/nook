@@ -1,6 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import type { GenerateRequest } from "../runtime/protocol";
 import { fitsContext, MAX_OUTPUT_TOKENS, promptTokens } from "./budget";
 import {
+  groupByTopic,
   groupingPrompt,
   groupingSchema,
   itemsThatFit,
@@ -10,6 +12,28 @@ import {
   parseGrouping,
   readItemLines,
 } from "./group-tabs";
+import { generate, TaskError } from "./host";
+
+vi.mock("./host", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./host")>()),
+  generate: vi.fn(),
+}));
+
+/** Answers each grouping request with `answer(prompt)`, and keeps the prompts asked. */
+function scriptReplies(answer: (prompt: string) => string) {
+  const prompts: string[] = [];
+  vi.mocked(generate).mockReset();
+  vi.mocked(generate).mockImplementation((request: GenerateRequest) => {
+    const prompt = request.messages[1]?.content ?? "";
+    prompts.push(prompt);
+    return { result: Promise.resolve({ text: answer(prompt), finishReason: "stop" as const }), cancel() {} };
+  });
+  return prompts;
+}
+
+/** A reply putting every line of the prompt in one group named `name`. */
+const allIn = (name: string) => (prompt: string) =>
+  JSON.stringify({ groups: [{ name, tabs: readItemLines(prompt).map((line) => line.n) }] });
 
 test("readItemLines reads each tab's number and title back from the prompt", () => {
   const [, user] = groupingPrompt(
@@ -150,4 +174,38 @@ test("two existing groups that look the same once shortened both mean the first"
   const second = `${"x".repeat(45)} tiles`;
   const reply = JSON.stringify({ groups: [{ name: `${"x".repeat(39)}…`, tabs: [1] }] });
   expect(parseGrouping(reply, 1, [first, second])).toEqual([{ name: first, items: [0] }]);
+});
+
+const manyTabs = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Tab ${i}`, address: "a.com" }));
+
+test("tabs past what one request takes go in another, which can add to the groups the first made", async () => {
+  const prompts = scriptReplies(allIn("reading"));
+  const groups = await groupByTopic(manyTabs(MAX_ITEMS + 3), ["Work"], { family: "f" });
+  expect(prompts).toHaveLength(2);
+  expect(prompts[1]).toMatch(/^Existing groups: Work, reading\n/);
+  expect(readItemLines(prompts[1] ?? "")).toHaveLength(3);
+  expect(groups).toEqual([
+    { name: "reading", items: Array.from({ length: MAX_ITEMS }, (_, i) => i) },
+    { name: "reading", items: [MAX_ITEMS, MAX_ITEMS + 1, MAX_ITEMS + 2] },
+  ]);
+});
+
+test("a later request that fails keeps the groups the earlier ones made", async () => {
+  const prompts = scriptReplies((prompt) => (prompt.startsWith("Existing") ? "{ not json" : allIn("Reading")(prompt)));
+  const groups = await groupByTopic(manyTabs(MAX_ITEMS + 3), [], { family: "f" });
+  expect(prompts).toHaveLength(3);
+  expect(groups).toEqual([{ name: "Reading", items: Array.from({ length: MAX_ITEMS }, (_, i) => i) }]);
+});
+
+test("a first request that fails twice throws", async () => {
+  scriptReplies(() => "{ not json");
+  await expect(groupByTopic(manyTabs(3), [], { family: "f" })).rejects.toBeInstanceOf(TaskError);
+});
+
+test("a later request that fails for a reason other than the model or host is not hidden", async () => {
+  scriptReplies((prompt) => {
+    if (prompt.startsWith("Existing")) throw new TypeError("a bug");
+    return allIn("Reading")(prompt);
+  });
+  await expect(groupByTopic(manyTabs(MAX_ITEMS + 3), [], { family: "f" })).rejects.toBeInstanceOf(TypeError);
 });

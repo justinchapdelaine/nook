@@ -25,7 +25,8 @@ const TOKENS_PER_ITEM = 32;
 /**
  * Most items one request takes: the most for which maxTokensForGrouping
  * still leaves room for every item in a group of its own. Fewer go when
- * long lines would not fit the context window (see itemsThatFit).
+ * long lines would not fit the context window (see itemsThatFit); the rest
+ * go in further requests.
  */
 export const MAX_ITEMS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_ITEM);
 const MAX_TITLE_CHARS = 80;
@@ -186,24 +187,52 @@ export function checkReply(
 
 /**
  * Groups `items` by topic. `existing` names the groups already in the
- * window, which the model may add to. Only the first items that fit one
- * request (itemsThatFit) are asked about; like any item the model leaves
- * out, the rest are in no returned group. A reply that doesn't
- * check out is asked for once more, with some randomness so it can differ;
- * a second failure throws TaskError, as does any host failure.
+ * window, which the model may add to. Items go in as many requests as it
+ * takes, each with the first items that fit (itemsThatFit); a later request
+ * also names the groups the earlier ones made, so it can add to them. An
+ * item the model leaves out is in no returned group. A reply that doesn't
+ * check out is asked for once more, with some randomness so it can differ.
+ * When the first request fails anyway, or the host does, this throws
+ * TaskError; a later request that fails that way ends the asking, and the
+ * groups so far are returned.
  */
 export async function groupByTopic(
   items: readonly TabItem[],
   existing: readonly string[],
   options: { family: string },
 ): Promise<TopicGroup[]> {
-  const count = itemsThatFit(items, existing);
-  const messages = groupingPrompt(items.slice(0, count), existing);
+  const groups: TopicGroup[] = [];
+  const names = [...existing];
+  for (let start = 0; start < items.length; ) {
+    const count = itemsThatFit(items.slice(start), names);
+    // Only when the group names alone fill the context window.
+    if (count === 0) break;
+    let batch: TopicGroup[];
+    try {
+      batch = await askForGroups(items.slice(start, start + count), names, options.family);
+    } catch (error) {
+      if (start === 0 || !(error instanceof TaskError)) throw error;
+      console.warn("Nook: tab grouping stopped early, so some tabs stay where they are", error);
+      break;
+    }
+    for (const group of batch) {
+      groups.push({ name: group.name, items: group.items.map((i) => i + start) });
+      if (!names.includes(group.name)) names.push(group.name);
+    }
+    start += count;
+  }
+  return groups;
+}
+
+/** One request: groups for `items`, which all fit it. Throws TaskError when two replies don't check out. */
+async function askForGroups(items: readonly TabItem[], existing: readonly string[], family: string) {
+  const count = items.length;
+  const messages = groupingPrompt(items, existing);
   const jsonSchema = groupingSchema(count);
   let problem = "";
   for (const temperature of [0, 0.7]) {
     const reply = await generate({
-      family: options.family,
+      family,
       priority: "user",
       messages,
       maxTokens: maxTokensForGrouping(count),

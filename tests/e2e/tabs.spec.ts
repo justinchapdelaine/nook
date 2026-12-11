@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { UNDO_KEY } from "../../extension/features/tabs/undo";
 import { expect, nookTest as test } from "./fixtures";
-import { badge, closeLastTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
+import { badge, closeLastTab, closeTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
 
 test.beforeEach(async ({ context, extensionId }) => {
   // Use the first tab for the settings page, so the window holds only it and the tabs a test opens.
@@ -141,6 +141,119 @@ test("group by site groups by registrable domain, and undo puts every tab back",
   expect(await run(page, "undo")).toEqual({ action: "undo", count: 1 });
   expect((await windowTabs(page)).filter((t) => t.group === "example.com")).toHaveLength(2);
 });
+
+test("a group that can't be made doesn't stop the others", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, [
+    "http://a.example.com/",
+    "http://b.example.org/",
+    "http://c.example.com/",
+    "http://d.example.org/",
+  ]);
+  // Make grouping the example.org tabs fail, as it does when one closes at that moment.
+  const [worker] = context.serviceWorkers();
+  await worker?.evaluate(() => {
+    const group = chrome.tabs.group.bind(chrome.tabs);
+    chrome.tabs.group = (async (options: chrome.tabs.GroupOptions) => {
+      const ids = [options.tabIds].flat();
+      const tabs = await Promise.all(ids.map((id) => chrome.tabs.get(id)));
+      if (tabs.some((tab) => tab.url && new URL(tab.url).hostname.endsWith(".example.org")))
+        throw new Error("No tab with id");
+      return group(options);
+    }) as typeof chrome.tabs.group;
+  });
+
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
+  const tabs = await windowTabs(page);
+  expect(tabs.filter((t) => t.group === "example.com").map((t) => t.url)).toEqual([
+    "http://a.example.com/",
+    "http://c.example.com/",
+  ]);
+  expect(tabs.filter((t) => t.group === undefined).map((t) => t.url)).toEqual([
+    page.url(),
+    "http://b.example.org/",
+    "http://d.example.org/",
+  ]);
+});
+
+test("a grouping where no group can be made reports the failure", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, ["http://a.example.com/", "http://c.example.com/"]);
+  const [worker] = context.serviceWorkers();
+  await worker?.evaluate(() => {
+    chrome.tabs.group = (async () => {
+      throw new Error("Grouping is off");
+    }) as typeof chrome.tabs.group;
+  });
+
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 0, error: "Grouping is off" });
+  expect(await badge(page)).toBe("!");
+});
+
+test("undo puts grouped tabs back beside the same tabs, after a tab to their left closed", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, ["http://gone.test/", "http://b.example.com/", "http://c.test/", "http://d.example.com/"]);
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
+  await closeTab(page, "http://gone.test/");
+
+  expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
+  expect((await windowTabs(page)).map((t) => t.url)).toEqual([
+    page.url(),
+    "http://b.example.com/",
+    "http://c.test/",
+    "http://d.example.com/",
+  ]);
+});
+
+for (const from of ["the recently closed list", "their addresses"]) {
+  test(`undo reopens closed duplicates beside the same tabs, after a tab to their left closed (from ${from})`, async ({
+    context,
+  }) => {
+    const page = context.pages()[0] as Page;
+    await openTabs(page, [
+      "http://gone.test/",
+      "http://a.test/",
+      "http://g1.test/",
+      "http://a.test/#2",
+      "http://g2.test/",
+      "http://a.test/#3",
+    ]);
+    // The last four in a group, so the reopened tabs must land inside it.
+    await page.evaluate(async () => {
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const groupId = await chrome.tabs.group({ tabIds: tabs.slice(-4).map((t) => t.id) as [number, ...number[]] });
+      await chrome.tabGroups.update(groupId, { title: "Mine" });
+    });
+    expect(await run(page, "close-duplicates")).toEqual({ action: "close-duplicates", count: 2 });
+    await closeTab(page, "http://gone.test/");
+    if (from === "their addresses") {
+      for (let i = 0; i < 25; i++) {
+        await openTabs(page, [`http://filler.test/${i}`]);
+        await closeLastTab(page);
+      }
+    }
+
+    // The user is on a tab in a group of its own, which a tab opened beside it would join.
+    await page.evaluate(async () => {
+      const tab = await chrome.tabs.getCurrent();
+      const groupId = await chrome.tabs.group({ tabIds: tab?.id as number });
+      await chrome.tabGroups.update(groupId, { title: "Here" });
+    });
+
+    expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
+    // A tab reopened by URL reports an empty URL until its navigation commits.
+    await expect
+      .poll(() => windowTabs(page))
+      .toEqual([
+        { url: page.url(), group: "Here" },
+        { url: "http://a.test/" },
+        { url: "http://g1.test/", group: "Mine" },
+        { url: "http://a.test/#2", group: "Mine" },
+        { url: "http://g2.test/", group: "Mine" },
+        { url: "http://a.test/#3", group: "Mine" },
+      ]);
+  });
+}
 
 test("undo still works after the service worker restarts", async ({ context }) => {
   const page = context.pages()[0] as Page;
