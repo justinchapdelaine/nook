@@ -16,7 +16,7 @@ export async function runGroupingQuality(ctx: RunContext) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
     if (!model) continue;
     const client = ctx.offscreen;
-    // Kept outside withModel, so a failure later (even unloading) keeps the variants already scored.
+    // Kept outside withModel, so a failure partway keeps the variants already scored.
     const variants: Record<string, unknown> = {};
     // One model failing (for example running out of GPU memory) shouldn't lose the others' results.
     try {
