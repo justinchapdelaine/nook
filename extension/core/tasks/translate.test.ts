@@ -1,15 +1,26 @@
 import { expect, test } from "vitest";
+import { fitsContext, promptTokens } from "./budget";
 import type { BatchSender } from "./translate";
 import {
   batchPrompt,
+  batchRequest,
   batchSchema,
   batchTranslations,
   fitsBatch,
   MAX_BATCH_CHARS,
+  MAX_INPUT_CHARS,
   misaligned,
   parseBatch,
   translatePrompt,
+  translateRequest,
 } from "./translate";
+
+test("the longest text one request takes fits the context window with its reply, a token a character", () => {
+  const { messages, maxTokens } = translateRequest("字".repeat(MAX_INPUT_CHARS), "zh", "en");
+  expect(fitsContext(promptTokens(messages), maxTokens)).toBe(true);
+  const batch = batchRequest(["字".repeat(MAX_BATCH_CHARS)], "zh", "en");
+  expect(fitsContext(promptTokens(batch.messages), batch.maxTokens)).toBe(true);
+});
 
 test("the batch prompt sends the texts numbered and names the count", () => {
   const [system, user] = batchPrompt(["Un", "Deux"], "fr", "en");

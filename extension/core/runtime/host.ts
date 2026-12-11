@@ -5,18 +5,40 @@ import type { ModelBuild } from "../models";
 import { FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
-import { explainLoadError } from "./load-errors";
 import type { ClientMessage, HostMessage, HostRequest, HostResults, ModelStatus } from "./protocol";
 import { HEARTBEAT_MS } from "./protocol";
 import { CancelledError, Scheduler, type Ticket } from "./scheduler";
 
 type Send = (message: HostMessage) => void;
 
-export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void) {
-  const scheduler = new Scheduler(onBusyChange);
+/** What the offscreen document needs to know to decide when to close: whether work is queued or running, and whether a model is loaded. */
+export interface HostState {
+  busy: boolean;
+  loaded: boolean;
+}
+
+export function createHost(engine: Engine, onStateChange: (state: HostState) => void) {
+  let busy = false;
+  /** The build loaded in the engine, if any. */
+  let loaded: ModelBuild | undefined;
+  let sent: HostState = { busy, loaded: false };
+  /** Tells the document when the state it last heard of changes. */
+  const notify = () => {
+    const state = { busy, loaded: loaded !== undefined };
+    if (state.busy === sent.busy && state.loaded === sent.loaded) return;
+    sent = state;
+    onStateChange(state);
+  };
+  const setLoaded = (build: ModelBuild | undefined) => {
+    loaded = build;
+    notify();
+  };
+  const scheduler = new Scheduler((now) => {
+    busy = now;
+    notify();
+  });
   /** Open tickets by port, then request id, so a closed port's work can be cancelled. */
   const open = new Map<number, Map<number, Ticket<unknown>>>();
-  let loaded: ModelBuild | undefined;
   let f16: Promise<boolean> | undefined;
   /** Downloads by family, each with the clients following its progress. */
   type Progress = (text: string, fraction: number) => void;
@@ -39,13 +61,9 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
 
   async function load(build: ModelBuild, progress: Progress): Promise<void> {
     if (loaded?.id === build.id) return;
-    loaded = undefined;
-    try {
-      await engine.load(build, progress);
-    } catch (error) {
-      throw explainLoadError(error);
-    }
-    loaded = build;
+    setLoaded(undefined);
+    await engine.load(build, progress);
+    setLoaded(build);
   }
 
   /** Fails with "no-space" before a download that can't fit, rather than near its end. */
@@ -92,13 +110,10 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
     const follow: Progress = (text, fraction) => send({ id, kind: "progress", text, fraction });
     const { followers } = entry;
     followers.add(follow);
-    let stopped!: () => void;
-    const cancelled = new Promise<never>((_, reject) => {
-      stopped = () => reject(new CancelledError());
-    });
+    const cancelled = Promise.withResolvers<never>();
     return {
-      result: Promise.race([entry.result, cancelled]).finally(() => followers.delete(follow)),
-      cancel: stopped,
+      result: Promise.race([entry.result, cancelled.promise]).finally(() => followers.delete(follow)),
+      cancel: () => cancelled.reject(new CancelledError()),
     };
   }
 
@@ -126,9 +141,9 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
           priority: "user",
           run: async () => {
             const family = familyOf(request.family);
-            if (loaded && family.builds.some((b) => b.id === loaded?.id)) {
+            if (family.builds.some((b) => b.id === loaded?.id)) {
               await engine.unload();
-              loaded = undefined;
+              setLoaded(undefined);
             }
             for (const build of family.builds) await engine.remove(build);
             return null;
@@ -154,7 +169,7 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
             } catch (error) {
               // A failed reply (for example a lost GPU device) can leave the engine without
               // its pipeline, so load the model again next time rather than trust it.
-              loaded = undefined;
+              setLoaded(undefined);
               throw error;
             }
           },
@@ -177,8 +192,14 @@ export function createHost(engine: Engine, onBusyChange: (busy: boolean) => void
       tickets.get(id)?.cancel();
       return;
     }
+    let ticket: Ticket<unknown>;
+    try {
+      ticket = job(message.request, send, id);
+    } catch (error) {
+      // A malformed request (from another version, say) gets an error reply like any failure.
+      ticket = { result: Promise.reject(error), cancel() {} };
+    }
     const heartbeat = setInterval(() => send({ id, kind: "alive" }), HEARTBEAT_MS);
-    const ticket = job(message.request, send, id);
     tickets.set(id, ticket);
     ticket.result
       .then(

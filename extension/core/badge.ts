@@ -14,12 +14,15 @@ let clearTimer: ReturnType<typeof setTimeout> | undefined;
  * Shows `text` (up to about 4 characters) on the badge, and `title` as the
  * icon's tooltip for the same time, so the result can also be read in full.
  */
-export async function flashBadge(text: string, tone: keyof typeof COLORS, title: string): Promise<void> {
-  await showBadge(text, title, tone);
+export async function flashBadge(text: string, title: string, tone: keyof typeof COLORS): Promise<void> {
+  const shown = showBadge(text, title, tone);
+  // Set before awaiting, so a showBadge or flashBadge that starts meanwhile
+  // replaces this timer rather than leaving it to clear the newer badge.
   // A timer is enough here: the service worker stays alive well past a few
   // seconds after an event, and if it stops first the badge is cleared on the
   // next start (see clearBadge).
   clearTimer = setTimeout(() => void clearBadge(), SHOW_MS);
+  await shown;
 }
 
 /** Shows `text` until the next flashBadge or clearBadge, for work that takes a few seconds. */

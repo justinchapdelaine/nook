@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD } from "./fake-engine";
+import { CACHE, FAIL_NEXT_LOAD } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
@@ -165,7 +165,7 @@ export const pickTranslateSelection = (serviceWorker: Worker, url: string) =>
 /** Picks Translate page on the tab at `url`. Picked again, it shows the original. */
 export const pickTranslatePage = (serviceWorker: Worker, url: string) => pick(serviceWorker, url, "nookTranslatePage");
 
-/** Makes the fake engine's next load fail with this "name|message", from an extension page. */
+/** Makes the fake engine's next load fail with this HostError "code|message", from an extension page. */
 export async function failNextLoad(page: Page, failure: string): Promise<void> {
   await page.evaluate(async ({ cache, key, failure }) => (await caches.open(cache)).put(key, new Response(failure)), {
     cache: CACHE,

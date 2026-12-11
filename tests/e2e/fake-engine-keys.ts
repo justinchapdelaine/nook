@@ -1,0 +1,7 @@
+// Where the fake engine (fake-engine.ts) keeps its state in Cache Storage,
+// apart from the engine itself so the Playwright tests can import these
+// without loading the extension modules it builds on.
+
+export const CACHE = "nook-fake-models";
+export const cacheKey = (id: string) => `https://fake.invalid/${id}`;
+export const FAIL_NEXT_LOAD = cacheKey("fail-next-load");

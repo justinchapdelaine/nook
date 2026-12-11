@@ -3,7 +3,7 @@ import { createThinkFilter } from "./think";
 
 const run = (chunks: string[]) => {
   const filter = createThinkFilter();
-  return chunks.map(filter).join("");
+  return chunks.map((chunk) => filter.push(chunk)).join("") + filter.flush();
 };
 
 describe("createThinkFilter", () => {
@@ -21,5 +21,14 @@ describe("createThinkFilter", () => {
 
   it("passes a reply that starts like a tag but isn't one", () => {
     expect(run(["<", "b>bold"])).toBe("<b>bold");
+  });
+
+  it("keeps a reply that ends while it could still have been a think block", () => {
+    expect(run(["<"])).toBe("<");
+    expect(run(["<th"])).toBe("<th");
+  });
+
+  it("drops an unfinished think block at the end", () => {
+    expect(run(["<think>still thinking"])).toBe("");
   });
 });

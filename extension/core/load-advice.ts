@@ -10,10 +10,12 @@ import type { HostErrorCode } from "./runtime/protocol";
  */
 export function loadAdvice(
   reason: HostErrorCode | undefined,
-  message: string,
+  message?: string,
   family?: string,
   where = "in Nook's settings",
 ): string | undefined {
+  if (reason === "no-webgpu")
+    return "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer.";
   if (reason === "gpu-memory") {
     const lighter = family === undefined ? undefined : lighterFamily(family);
     return (
@@ -21,7 +23,8 @@ export function loadAdvice(
       (lighter ? `, or switch to ${lighter.label} ${where}.` : ".")
     );
   }
-  if (reason === "no-space") return `There isn't enough free disk space: ${message}. Free some space and try again.`;
+  if (reason === "no-space")
+    return `There isn't enough free disk space${message ? `: ${message}` : ""}. Free some space and try again.`;
   if (reason === "network")
     return "The model's files couldn't be downloaded. Check the network connection and try again; the parts already downloaded are kept.";
   return undefined;

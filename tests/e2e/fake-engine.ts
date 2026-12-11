@@ -8,9 +8,10 @@
 //   "markdown"  wraps the reply in Markdown emphasis, as small models do
 //   "merge"     puts the reply's paragraphs on one line, as small models do
 // The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
-// A test can make the next load fail, as a real one can, by putting an error's
-// name and message, as "name|message", in the fake cache under FAIL_NEXT_LOAD.
-// A "DeviceLostError" fails after the files are cached, as WebLLM's does.
+// A test can make the next load fail, as a real one can, by putting a
+// HostError's code and message, as "code|message", in the fake cache under
+// FAIL_NEXT_LOAD. A "gpu-memory" failure comes after the files are cached, as
+// WebLLM's does.
 //
 // Tags marking inline formatting (<a1>…</a1>) stay as they are, as a good
 // reply keeps them, unless the text contains "droptags", whose reply leaves them out,
@@ -30,11 +31,12 @@
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
 import type { Engine } from "../../extension/core/runtime/engine";
+import { HostError } from "../../extension/core/runtime/engine";
+import type { HostErrorCode } from "../../extension/core/runtime/protocol";
+import { readItemLines } from "../../extension/core/tasks/group-tabs";
 import { TAG } from "../../extension/core/tasks/tags";
+import { CACHE, cacheKey, FAIL_NEXT_LOAD } from "./fake-engine-keys";
 
-export const CACHE = "nook-fake-models";
-const cacheKey = (id: string) => `https://fake.invalid/${id}`;
-export const FAIL_NEXT_LOAD = cacheKey("fail-next-load");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Upper-cases the text around any tags, and drops the tags, or the last tag with its words, when asked to. */
@@ -52,10 +54,10 @@ export function createEngine(): Engine {
       const cache = await caches.open(CACHE);
       const failure = await cache.match(FAIL_NEXT_LOAD);
       await cache.delete(FAIL_NEXT_LOAD);
-      const [name, message] = failure ? (await failure.text()).split("|") : [];
-      const fail = () => Object.assign(new Error(message), { name });
+      const [code, message = ""] = failure ? (await failure.text()).split("|") : [];
+      const fail = () => new HostError(code as HostErrorCode, message);
       // WebLLM loses the GPU only after every file is cached; other failures stop the download.
-      if (name && name !== "DeviceLostError") throw fail();
+      if (code && code !== "gpu-memory") throw fail();
       if (!(await cache.match(cacheKey(build.id)))) {
         const step = build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100;
         for (const fraction of [0, 0.5, 1]) {
@@ -64,7 +66,7 @@ export function createEngine(): Engine {
         }
         await cache.put(cacheKey(build.id), new Response("weights"));
       }
-      if (name) throw fail();
+      if (code) throw fail();
       onProgress(`Loaded ${build.id}`, 1);
     },
     unload: async () => {},
@@ -122,11 +124,10 @@ function fakeGrouping(prompt: string, temperature: number): string {
   if (/badjson/i.test(prompt)) return "{ not json";
   if (/flaky/i.test(prompt) && temperature === 0) return '{"groups":[{"name":"Gar';
   const groups = new Map<string, number[]>();
-  for (const [, n, rest] of prompt.matchAll(/^(\d+)\. (.*)$/gm)) {
-    // "Title (address)": the first word of the title names the group.
-    const word = (rest ?? "").match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
+  for (const { n, title } of readItemLines(prompt)) {
+    const word = title.match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
     const name = word[0]?.toUpperCase() + word.slice(1).toLowerCase();
-    groups.set(name, [...(groups.get(name) ?? []), Number(n)]);
+    groups.set(name, [...(groups.get(name) ?? []), n]);
   }
   return JSON.stringify({ groups: [...groups].map(([name, tabs]) => ({ name, tabs })) });
 }

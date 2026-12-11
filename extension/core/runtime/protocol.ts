@@ -1,7 +1,8 @@
-// Contract between clients (the settings page, the translator in a web page)
-// and the inference host in the offscreen document's worker. Clients connect
-// a runtime port named HOST_PORT; only the offscreen document listens for it,
-// so when the document closes every client's port disconnects.
+// Contract between clients (the settings page, the translator in a web page
+// and the service worker; see client.ts) and the inference host in the
+// offscreen document's worker. Clients connect a runtime port named
+// HOST_PORT; only the offscreen document listens for it, so when the
+// document closes every client's port disconnects.
 
 export const HOST_PORT = "nook:host";
 
@@ -50,12 +51,15 @@ export type HostRequest =
   | { type: "delete"; family: string }
   | { type: "generate"; request: GenerateRequest };
 
+/** Why a reply ended: it was done, it reached the token limit, or it was stopped. */
+export type FinishReason = "stop" | "length" | "abort";
+
 export interface HostResults {
   models: ModelStatus[];
   download: null;
   delete: null;
   /** The reply itself arrives as deltas. */
-  generate: { finishReason: string | null };
+  generate: { finishReason: FinishReason };
 }
 
 /** Error codes a client can act on; any other failure has only a message. */

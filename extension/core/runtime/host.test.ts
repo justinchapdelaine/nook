@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "./engine";
+import { HostError } from "./engine";
+import type { HostState } from "./host";
 import { createHost } from "./host";
 import type { GenerateRequest, HostMessage } from "./protocol";
 
@@ -65,10 +67,10 @@ describe("host", () => {
     expect((await done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
 
-  it("names a load failure the user can act on", async () => {
+  it("passes on a load failure the user can act on", async () => {
     const engine = fakeEngine();
     engine.load = async () => {
-      throw Object.assign(new Error("The WebGPU device was lost"), { name: "DeviceLostError" });
+      throw new HostError("gpu-memory", "The WebGPU device was lost");
     };
     const host = createHost(engine, () => {});
     const { done } = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
@@ -193,5 +195,29 @@ describe("host", () => {
     expect(failed.at(-1)).toMatchObject({ kind: "error", error: "Device lost" });
     await call(host, 1, 3, { id: 3, request: { type: "generate", request: generate("user") } }).done;
     expect(engine.loads).toEqual(["Qwen3.5-2B-q4f16_1-MLC", "Qwen3.5-2B-q4f16_1-MLC"]);
+  });
+
+  it("answers a malformed request with an error, and stops its heartbeat", async () => {
+    vi.useFakeTimers();
+    try {
+      const host = createHost(fakeEngine(), () => {});
+      const messages: HostMessage[] = [];
+      // A generate request without its body, as a client from another version might send.
+      const malformed = { id: 1, request: { type: "generate" } } as unknown as Parameters<typeof host.receive>[1];
+      host.receive(1, malformed, (message) => messages.push(message));
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(messages).toEqual([expect.objectContaining({ kind: "error" })]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells whether a model is loaded, for the document's idle time", async () => {
+    const states: HostState[] = [];
+    const host = createHost(fakeEngine(), (state) => states.push(state));
+    await call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } }).done;
+    expect(states.at(-1)).toEqual({ busy: false, loaded: true });
+    await call(host, 1, 2, { id: 2, request: { type: "delete", family: "Qwen3.5-2B" } }).done;
+    expect(states.at(-1)).toEqual({ busy: false, loaded: false });
   });
 });

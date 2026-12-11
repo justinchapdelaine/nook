@@ -1,19 +1,24 @@
 {
   "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format.",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
-  "models": [
+  "families": [
     {
-      "id": "Qwen3-1.7B-q4f16_1-MLC",
-      "label": "Qwen3 1.7B (q4f16, stability baseline)",
-      "family": "Qwen3-1.7B",
-      "weights": "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC",
-      "lib": "Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm",
-      "sha256": "363f4dbb789f0518e52295d1f4685d2d61feae4ac4e2a6a95621e4af29450bd7",
-      "needsF16": true,
-      "vramMB": 2037,
-      "overrides": {
-        "context_window_size": 4096
-      }
+      "id": "Qwen3-1.7B",
+      "label": "Qwen3 1.7B",
+      "builds": [
+        {
+          "id": "Qwen3-1.7B-q4f16_1-MLC",
+          "label": "Qwen3 1.7B (q4f16, stability baseline)",
+          "weights": "https://huggingface.co/mlc-ai/Qwen3-1.7B-q4f16_1-MLC",
+          "lib": "Qwen3-1.7B-q4f16_1_cs1k-webgpu.wasm",
+          "sha256": "363f4dbb789f0518e52295d1f4685d2d61feae4ac4e2a6a95621e4af29450bd7",
+          "needsF16": true,
+          "vramMB": 2037,
+          "overrides": {
+            "context_window_size": 4096
+          }
+        }
+      ]
     }
   ]
 }

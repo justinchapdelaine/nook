@@ -104,6 +104,22 @@ test("closing the bubble stops its reply, so the next one doesn't wait", async (
   await expect.poll(async () => (await bubble(page))?.status, { timeout: 5_000 }).toBe("Translated from French");
 });
 
+test("with no model loaded, the model host closes well before the idle time", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  // Checking the models opens the host, and with none downloaded it loads nothing.
+  await openSettings(page, extensionId);
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B isn't downloaded yet. Translation needs it.");
+  expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
+  await page.goto("about:blank");
+  // The idle time stays at its 10-minute default.
+  await expect
+    .poll(() => serviceWorker.evaluate(() => chrome.offscreen.hasDocument()), { timeout: 10_000 })
+    .toBe(false);
+});
+
 test("the model host closes after its idle time and opens again on demand", async ({
   page,
   extensionId,
@@ -198,7 +214,7 @@ test("Markdown emphasis the source didn't have is left out", async ({ page, exte
 test("a download that runs out of GPU memory says so and suggests the lighter model", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
   // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory: after the files are cached.
-  await failNextLoad(page, "DeviceLostError|The WebGPU device was lost");
+  await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText(
     "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B above.",
@@ -210,7 +226,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
 
 test("a download that loses the network says so", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
-  await failNextLoad(page, "TypeError|Failed to fetch");
+  await failNextLoad(page, "network|Failed to fetch");
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
   await expect(page.locator("#model-status")).toContainText(
     "The model's files couldn't be downloaded. Check the network connection",

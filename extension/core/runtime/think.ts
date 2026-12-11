@@ -6,28 +6,40 @@
 const OPEN = "<think>";
 const CLOSE = "</think>";
 
-/** Returns a function that takes each streamed chunk and returns the text to pass on. */
-export function createThinkFilter(): (chunk: string) => string {
+export interface ThinkFilter {
+  /** Takes the next streamed chunk and returns the text to pass on. */
+  push(chunk: string): string;
+  /** At the end of the stream: text held back that turned out not to be a think block. */
+  flush(): string;
+}
+
+export function createThinkFilter(): ThinkFilter {
   let held = "";
   let passing = false;
-  return (chunk) => {
-    if (passing) return chunk;
-    held += chunk;
-    const start = held.trimStart();
-    if (start.startsWith(OPEN)) {
-      const end = start.indexOf(CLOSE);
-      if (end < 0) return "";
-      const rest = start.slice(end + CLOSE.length).trimStart();
-      if (!rest) {
-        // The block is closed but the answer hasn't started; keep dropping whitespace.
-        held = start.slice(0, end + CLOSE.length);
-        return "";
+  return {
+    push(chunk) {
+      if (passing) return chunk;
+      held += chunk;
+      const start = held.trimStart();
+      if (start.startsWith(OPEN)) {
+        const end = start.indexOf(CLOSE);
+        if (end < 0) return "";
+        const rest = start.slice(end + CLOSE.length).trimStart();
+        if (!rest) {
+          // The block is closed but the answer hasn't started; keep dropping whitespace.
+          held = start.slice(0, end + CLOSE.length);
+          return "";
+        }
+        passing = true;
+        return rest;
       }
+      if (OPEN.startsWith(start)) return "";
       passing = true;
-      return rest;
-    }
-    if (OPEN.startsWith(start)) return "";
-    passing = true;
-    return held;
+      return held;
+    },
+    flush() {
+      // A reply such as "<" stopped while it could still have been a think block's start.
+      return passing || held.trimStart().startsWith(OPEN) ? "" : held;
+    },
   };
 }

@@ -51,10 +51,8 @@ export class Scheduler {
   constructor(private readonly onBusyChange: (busy: boolean) => void = () => {}) {}
 
   add<T>(job: Job<T>): Ticket<T> {
-    let entry!: Entry;
-    const result = new Promise<T>((resolve, reject) => {
-      entry = { job, seq: this.nextSeq++, attempt: 0, resolve: resolve as (value: unknown) => void, reject };
-    });
+    const { promise: result, resolve, reject } = Promise.withResolvers<T>();
+    const entry: Entry = { job, seq: this.nextSeq++, attempt: 0, resolve: resolve as (value: unknown) => void, reject };
     this.insert(entry);
     const running = this.running;
     if (running && job.priority === "user" && running.job.priority === "background") {

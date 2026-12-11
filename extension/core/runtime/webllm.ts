@@ -7,6 +7,8 @@ import type { ModelBuild } from "../models";
 import { CONTEXT_WINDOW, FAMILIES, libUrl } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
+import { explainLoadError } from "./load-errors";
+import type { FinishReason } from "./protocol";
 import { createThinkFilter } from "./think";
 
 function appConfig(origin: string): AppConfig {
@@ -41,6 +43,8 @@ export function createEngine(): Engine {
       onProgress = progress;
       try {
         await engine.reload(build.id);
+      } catch (error) {
+        throw explainLoadError(error);
       } finally {
         onProgress = undefined;
       }
@@ -61,7 +65,7 @@ export function createEngine(): Engine {
           extra_body: { enable_thinking: false },
         });
         const filter = createThinkFilter();
-        let finishReason: string | null = null;
+        let finishReason: FinishReason = "stop";
         for await (const chunk of chunks) {
           // WebLLM clears its interrupt flag when a reply starts, so an abort from before then
           // (even before this call) is caught here, at the first chunk.
@@ -71,10 +75,14 @@ export function createEngine(): Engine {
             break;
           }
           const choice = chunk.choices[0];
-          const text = choice?.delta?.content ? filter(choice.delta.content) : "";
+          const text = choice?.delta?.content ? filter.push(choice.delta.content) : "";
           if (text) onDelta(text);
-          if (choice?.finish_reason) finishReason = choice.finish_reason;
+          // WebLLM's other reasons ("stop", "tool_calls") both mean the reply is done.
+          if (choice?.finish_reason === "length" || choice?.finish_reason === "abort")
+            finishReason = choice.finish_reason;
         }
+        const rest = finishReason === "abort" ? "" : filter.flush();
+        if (rest) onDelta(rest);
         return { finishReason };
       } finally {
         signal.removeEventListener("abort", stop);

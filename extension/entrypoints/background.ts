@@ -94,18 +94,18 @@ async function runAfter(
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function report({ action, count, error, by }: TabActionResult): Promise<void> {
-  if (error === "no-permission") return flashBadge("!", "error", "tab tools need access to your tabs");
-  if (error) return flashBadge("!", "error", `that didn't work (${error})`);
+  if (error === "no-permission") return flashBadge("!", "tab tools need access to your tabs", "error");
+  if (error) return flashBadge("!", `that didn't work (${error})`, "error");
   if (count === 0) {
     const none = { "group-tabs": "no tabs to group", "close-duplicates": "no duplicates", undo: "nothing to undo" };
-    return flashBadge("0", "info", none[action]);
+    return flashBadge("0", none[action], "info");
   }
   const done = {
     "group-tabs": `grouped ${plural(count, "tab")} by ${by ?? "site"}`,
     "close-duplicates": `closed ${plural(count, "duplicate tab")}`,
     undo: `put back ${plural(count, "tab")}`,
   };
-  return flashBadge(String(count), "done", done[action]);
+  return flashBadge(String(count), done[action], "done");
 }
 
 /**
@@ -127,7 +127,7 @@ async function sendTranslator(
     const hostnames = [tab.url, frameUrl].map((url) => (url ? URL.parse(url)?.hostname : undefined));
     const hostname = hostnames.find((name) => name && isExcluded(name, excludedSites));
     if (hostname) {
-      await flashBadge("off", "info", `translation is off on ${hostname}`);
+      await flashBadge("off", `translation is off on ${hostname}`, "info");
       return;
     }
     await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, files: ["/translate.js"] });
@@ -135,7 +135,7 @@ async function sendTranslator(
   } catch (error) {
     // Browser pages, the web store and some frames can't be scripted.
     console.warn("Nook: can't translate in this page", error);
-    await flashBadge("!", "error", "can't translate on this page").catch(() => {});
+    await flashBadge("!", "can't translate on this page", "error").catch(() => {});
   }
 }
 

@@ -3,7 +3,7 @@
 import { loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { FAMILIES, findFamily, gigabytes } from "../../core/models";
+import { downloadOf, FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -14,7 +14,7 @@ const $ = <T extends Element>(selector: string) => document.querySelector(select
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
 
 const client = new HostClient();
-const sizeOf = (family: ModelFamily) => gigabytes(family.downloadMB);
+const sizeOf = (family: ModelFamily) => gigabytes(downloadOf(family));
 
 // Translation
 
@@ -108,7 +108,7 @@ async function refreshModel(failure?: string): Promise<void> {
     // Without WebGPU no model can run, so there is nothing to pick or download.
     modelChoice.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
-      ? "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer. Group tabs still groups by site, and the other tab tools work as usual."
+      ? `${loadAdvice("no-webgpu")} Group tabs still groups by site, and the other tab tools work as usual.`
       : (failure ?? explain("Checking the model", error, family));
     return;
   }

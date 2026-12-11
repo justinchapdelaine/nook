@@ -4,35 +4,17 @@
 // Changing model is a change to that file, not to code.
 import config from "../../models/models.json";
 
-export type ModelBuild = (typeof config.models)[number];
-
-export interface ModelFamily {
-  /** For example "Qwen3.5-2B". Settings store this. */
-  id: string;
-  /** Shown on the settings page. */
-  label: string;
-  /** Size of the weights to download, in MB. */
-  downloadMB: number;
-  /** Shown beside the label: when to pick this model. */
-  note: string;
-  builds: ModelBuild[];
-}
+export type ModelFamily = (typeof config.families)[number];
+export type ModelBuild = ModelFamily["builds"][number];
 
 /** One context window for every task; changing it means reloading the model. */
 export const CONTEXT_WINDOW: number = config.contextWindow;
 
-export const FAMILIES: ModelFamily[] = Object.values(
-  Object.groupBy(config.models, (m) => m.family) as Record<string, ModelBuild[]>,
-).map((builds) => {
-  const first = builds[0] as ModelBuild;
-  return {
-    id: first.family,
-    label: first.label.replace(/ \(.*\)$/, ""),
-    downloadMB: first.downloadMB,
-    note: first.note,
-    builds,
-  };
-});
+/** The families the user picks from, in the settings page's order. Each has an id (which settings store), a label and a note for that page, and its builds. */
+export const FAMILIES: ModelFamily[] = config.families;
+
+/** Size of a family's weights to download, in MB: its largest build, as a family is shown before the GPU is known. */
+export const downloadOf = (family: ModelFamily) => Math.max(...family.builds.map((b) => b.downloadMB));
 
 /** The default model: the first in the list. */
 export const DEFAULT_FAMILY = (FAMILIES[0] as ModelFamily).id;
