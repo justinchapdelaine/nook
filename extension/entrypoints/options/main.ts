@@ -38,8 +38,8 @@ async function showTranslation(): Promise<void> {
     updateSettings({ targetLanguage: select.value }).catch(logError("saving the language"));
   });
 
-  // The sites save as they are typed, like every other setting here. Leaving
-  // the box tidies them to site names and says they are saved; doing that
+  // The sites save as they are typed, like every other setting here, and say so
+  // after each pause. Leaving the box tidies them to site names; doing that
   // while typing would rewrite the text under the cursor.
   const sites = $<HTMLTextAreaElement>("#excluded-sites");
   const saved = $<HTMLElement>("#sites-saved");
@@ -65,7 +65,9 @@ async function showTranslation(): Promise<void> {
   sites.addEventListener("input", () => {
     saved.textContent = "";
     clearTimeout(pending);
-    pending = setTimeout(() => void save(), SAVE_DELAY_MS);
+    pending = setTimeout(async () => {
+      if ((await save()) !== undefined) saved.textContent = "Saved.";
+    }, SAVE_DELAY_MS);
   });
   sites.addEventListener("change", async () => {
     const typed = sites.value;

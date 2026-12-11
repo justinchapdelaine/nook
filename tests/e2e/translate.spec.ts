@@ -214,9 +214,10 @@ test("the sites where translation is off save as they are typed, and are tidied 
   await openSettings(page, extensionId);
   const box = page.getByRole("textbox", { name: /One site per line/ });
   await box.fill("https://News.example.org/story\nexample.com\nexample.com");
-  // Saved without leaving the box or pressing anything.
+  // Saved, and said so, without leaving the box or pressing anything.
   await expect.poll(stored).toEqual(["news.example.org", "example.com"]);
-  await expect(page.locator("#sites-saved")).toBeEmpty();
+  await expect(page.locator("#sites-saved")).toHaveText("Saved.");
+  await expect(box).toBeFocused();
   await box.blur();
   await expect(box).toHaveValue("news.example.org\nexample.com");
   await expect(page.locator("#sites-saved")).toHaveText("Saved.");
@@ -225,6 +226,7 @@ test("the sites where translation is off save as they are typed, and are tidied 
   await box.pressSequentially("\nwiki.test");
   await expect(page.locator("#sites-saved")).toBeEmpty();
   await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test"]);
+  await expect(page.locator("#sites-saved")).toHaveText("Saved.");
   // Sites typed just before the page closes are kept.
   await box.pressSequentially("\nlast.test");
   await page.close();
