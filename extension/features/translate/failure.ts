@@ -15,7 +15,10 @@ export async function reportFailure(error: unknown, setStatus: (text: string) =>
   if (reason === "cancelled") return;
   if (reason === "not-downloaded") {
     setStatus("Nook needs to download its language model first. Opening settings…");
-    await chrome.runtime.sendMessage({ type: "setup:open" } satisfies OpenSetupMessage);
+    // The service worker may be restarting, or the extension reloaded: the message is then lost, not thrown at the page.
+    await chrome.runtime
+      .sendMessage({ type: "setup:open" } satisfies OpenSetupMessage)
+      .catch((error: unknown) => console.warn("Nook: couldn't open the settings page", error));
   } else {
     const message = error instanceof Error ? error.message : String(error);
     const family = error instanceof TaskError ? error.family : undefined;
