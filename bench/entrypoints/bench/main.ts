@@ -269,12 +269,17 @@ async function run(card: HTMLElement): Promise<void> {
 
 // ---- Manual answers (E7) ----
 
+/** E7 answers being saved, one after another; Clear results waits for them, so none is written back after it. */
+let manualSaves = Promise.resolve();
+
 /** Builds the E7 answer controls and saves each change; fillManual shows the saved answers. */
 function setupManual(): void {
-  const save = async (name: string, value: string) => {
-    const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
-    await saveSection("e7Manual", { ...current, [name]: value });
-    await renderResults();
+  const save = (name: string, value: string) => {
+    manualSaves = manualSaves.then(async () => {
+      const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
+      await saveSection("e7Manual", { ...current, [name]: value });
+      await renderResults();
+    });
   };
   for (const span of document.querySelectorAll<HTMLElement>(".answer[data-manual]")) {
     const name = span.dataset.manual ?? "";
@@ -343,6 +348,8 @@ for (const card of document.querySelectorAll<HTMLElement>(".exp")) {
   $("[data-run]", card).addEventListener("click", () => run(card));
 }
 $("#clear").addEventListener("click", async () => {
+  // Clicking blurs a field just typed in, which saves it: wait for that first.
+  await manualSaves;
   await clearResults();
   await chrome.storage.local.remove([KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe]);
   // The E7 answers went with the results, so the page shouldn't still show them.
