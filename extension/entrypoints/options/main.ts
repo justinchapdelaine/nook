@@ -7,8 +7,7 @@ import { downloadOf, FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
-import type { Settings } from "../../core/settings";
-import { getSettings, parseSites, SETTINGS_KEY, updateSettings, writeNow } from "../../core/settings";
+import { getSettings, parseSites, updateSettings } from "../../core/settings";
 import { languageLabel, TARGET_LANGUAGES } from "../../features/translate/languages";
 
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
@@ -61,7 +60,8 @@ async function showTranslation(): Promise<void> {
       }
       stored = list;
     }
-    saved.textContent = "Saved.";
+    // Text typed while the save ran isn't saved yet; its own save says so.
+    if (parseSites(sites.value).join("\n") === list) saved.textContent = "Saved.";
     return list;
   };
   sites.addEventListener("input", () => {
@@ -76,22 +76,10 @@ async function showTranslation(): Promise<void> {
     // Leave alone text typed while the save ran; it saves in turn.
     if (sites.value === typed) sites.value = list;
   });
-  // Sites typed just before the page is hidden or closed are written at once, since a closing
-  // page has no time to read the settings first; hidden is the last moment a page can count
-  // on. So keep the settings as they last changed, from any page.
-  let known = settings;
-  chrome.storage.onChanged.addListener((changes, area) => {
-    const next = changes[SETTINGS_KEY]?.newValue as Partial<Settings> | undefined;
-    if (area === "local" && next) known = { ...known, ...next };
-  });
+  // Sites typed just before the page is hidden or closed are saved then, without waiting for
+  // the pause: hidden is the last moment a page can count on.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "hidden") return;
-    clearTimeout(pending);
-    const excludedSites = parseSites(sites.value);
-    const list = excludedSites.join("\n");
-    if (list === stored) return;
-    stored = list;
-    writeNow(known, { excludedSites }).catch(logError("saving the sites"));
+    if (document.visibilityState === "hidden") void save();
   });
 }
 

@@ -105,23 +105,14 @@ export async function pressIndicatorAction(page: Page) {
   if (!found) throw new Error("No indicator");
 }
 
-// SETTINGS_KEY in extension/core/settings.ts. Importing it would pull the model
-// list's JSON into the test runner, which can't load it.
-const SETTINGS_KEY = "settings";
-
+// Each setting has its own key in chrome.storage.local, as in extension/core/settings.ts.
 export async function settings(serviceWorker: Worker, change: Partial<Settings>) {
-  await serviceWorker.evaluate(
-    async ([key, change]) => {
-      const stored = (await chrome.storage.local.get(key))[key] ?? {};
-      await chrome.storage.local.set({ [key]: { ...stored, ...change } });
-    },
-    [SETTINGS_KEY, change] as const,
-  );
+  await serviceWorker.evaluate((change) => chrome.storage.local.set(change), change);
 }
 
 /** The settings as stored, without the defaults filled in. */
 export async function storedSettings(serviceWorker: Worker): Promise<Partial<Settings>> {
-  return serviceWorker.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? {}, SETTINGS_KEY);
+  return serviceWorker.evaluate(() => chrome.storage.local.get(null));
 }
 
 export async function openSettings(page: Page, extensionId: string) {

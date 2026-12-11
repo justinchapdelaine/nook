@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isExcluded, parseSites, SETTINGS_KEY, updateSettings, writeNow } from "./settings";
+import { getSettings, isExcluded, parseSites, updateSettings } from "./settings";
 
 describe("parseSites", () => {
   it("takes one site per line, from a bare name or a pasted address, without repeats", () => {
@@ -19,7 +19,7 @@ describe("isExcluded", () => {
   });
 });
 
-describe("updateSettings", () => {
+describe("settings storage", () => {
   let stored: Record<string, unknown> = {};
   beforeEach(() => {
     stored = {};
@@ -28,9 +28,11 @@ describe("updateSettings", () => {
       i18n: { getUILanguage: () => "en-GB" },
       storage: {
         local: {
-          get: async (key: string) => {
+          get: async (keys: string[]) => {
             await later();
-            return { [key]: structuredClone(stored[key]) };
+            return structuredClone(
+              Object.fromEntries(keys.filter((key) => key in stored).map((key) => [key, stored[key]])),
+            );
           },
           set: async (items: Record<string, unknown>) => {
             await later();
@@ -42,21 +44,15 @@ describe("updateSettings", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("writing at once keeps a change still waiting, and isn't undone by it", async () => {
-    const known = { targetLanguage: "en", idleMinutes: 10, model: "Qwen3.5-2B", excludedSites: [] };
-    stored[SETTINGS_KEY] = { ...known };
-    const language = updateSettings({ targetLanguage: "fr" });
-    await writeNow(known, { excludedSites: ["example.com"] });
-    // A page closing now has written both.
-    expect(stored[SETTINGS_KEY]).toMatchObject({ targetLanguage: "fr", excludedSites: ["example.com"] });
-    // A page that lives on ends with both too, though the language update read the settings first.
-    await language;
-    await updateSettings({});
-    expect(stored[SETTINGS_KEY]).toMatchObject({ targetLanguage: "fr", excludedSites: ["example.com"] });
+  it("keeps both of two changes made at once", async () => {
+    await Promise.all([updateSettings({ targetLanguage: "fr" }), updateSettings({ excludedSites: ["example.com"] })]);
+    expect(await getSettings()).toMatchObject({ targetLanguage: "fr", excludedSites: ["example.com"] });
   });
 
-  it("keeps both of two changes made at once", async () => {
-    await Promise.all([updateSettings({ targetLanguage: "fr" }), updateSettings({ idleMinutes: 30 })]);
-    expect(stored[SETTINGS_KEY]).toMatchObject({ targetLanguage: "fr", idleMinutes: 30 });
+  it("reads settings saved together under the old key, with newer ones taking over", async () => {
+    stored.settings = { targetLanguage: "de", idleMinutes: 30 };
+    expect(await getSettings()).toMatchObject({ targetLanguage: "de", idleMinutes: 30, model: "Qwen3.5-2B" });
+    await updateSettings({ targetLanguage: "fr" });
+    expect(await getSettings()).toMatchObject({ targetLanguage: "fr", idleMinutes: 30 });
   });
 });

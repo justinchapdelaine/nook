@@ -1,7 +1,6 @@
-// Typed settings, kept in chrome.storage.local under one key. Readers get
-// the defaults for anything not set yet.
+// Typed settings, kept in chrome.storage.local with one key per setting.
+// Readers get the defaults for anything not set yet.
 import { DEFAULT_FAMILY, findFamily } from "./models";
-import { oneAtATime } from "./one-at-a-time";
 
 export interface Settings {
   /** Language to translate into, as a primary language subtag such as "en". */
@@ -14,7 +13,8 @@ export interface Settings {
   excludedSites: string[];
 }
 
-export const SETTINGS_KEY = "settings";
+/** Where all the settings were kept together before each had its own key; still read, never written. */
+const OLD_SETTINGS_KEY = "settings";
 
 /** Minutes without use before the model is unloaded, until the user picks another time. */
 export const DEFAULT_IDLE_MINUTES = 10;
@@ -32,48 +32,22 @@ function defaultSettings(): Settings {
 }
 
 export async function getSettings(): Promise<Settings> {
-  const stored = (await chrome.storage.local.get(SETTINGS_KEY))[SETTINGS_KEY] as Partial<Settings> | undefined;
-  const settings = { ...defaultSettings(), ...stored };
+  const defaults = defaultSettings();
+  const stored = await chrome.storage.local.get([...Object.keys(defaults), OLD_SETTINGS_KEY]);
+  const { [OLD_SETTINGS_KEY]: old, ...own } = stored as Partial<Settings> & { [OLD_SETTINGS_KEY]?: Partial<Settings> };
+  const settings = { ...defaults, ...old, ...own };
   // A model dropped from the list falls back to the default.
   if (!findFamily(settings.model)) settings.model = DEFAULT_FAMILY;
   return settings;
 }
 
-const inTurn = oneAtATime();
-
-/** Changes this page asked for that aren't written yet, so writeNow can carry them. */
-let unwritten: Partial<Settings> = {};
-
 /**
- * Saves a change to some settings and returns them all. Updates from one
- * page run one after another, so two made at once can't each write back a
- * copy that lacks the other's change.
+ * Saves a change to some settings. Each setting has its own key, so a write
+ * needs no read first: changes made at once, from any page, can't undo each
+ * other, and a page that is closing can still save in its last moment.
  */
-export function updateSettings(change: Partial<Settings>): Promise<Settings> {
-  unwritten = { ...unwritten, ...change };
-  const update = async () => {
-    const settings = { ...(await getSettings()), ...change };
-    await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
-    // Done, unless a later change to the same setting is still waiting.
-    for (const key of Object.keys(change) as (keyof Settings)[])
-      if (unwritten[key] === change[key]) delete unwritten[key];
-    return settings;
-  };
-  return inTurn(update);
-}
-
-/**
- * Writes a change at once, for a page that may be closing: there is no time
- * to read the settings first, as updateSettings does, so the change goes
- * over `known`, all the settings as the page last saw them, with this
- * page's changes still waiting to be written. If the page lives on, the
- * change is saved in turn too, so an update that read the settings before
- * this write can't undo it.
- */
-export function writeNow(known: Settings, change: Partial<Settings>): Promise<void> {
-  // Queued first, so the change is among those still waiting.
-  void updateSettings(change).catch(() => {});
-  return chrome.storage.local.set({ [SETTINGS_KEY]: { ...known, ...unwritten } });
+export async function updateSettings(change: Partial<Settings>): Promise<void> {
+  await chrome.storage.local.set(change);
 }
 
 /**
