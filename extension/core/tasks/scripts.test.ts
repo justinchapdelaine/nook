@@ -51,4 +51,6 @@ test("a Japanese list of names in kanji alone isn't taken for Chinese", () => {
   expect(
     inWrongScript(cities, "Tokyo, Kyoto, Osaka, Nagoya, Sapporo, Fukuoka, Kobe, Sendai, Hiroshima, Yokohama", "ja"),
   ).toBe(false);
+  // Chinese prose is still caught, whatever its punctuation.
+  expect(inWrongScript("猫从今天早上开始一直在沙发上睡觉,没有人想把它叫醒.", "The cat sleeps.", "ja")).toBe(true);
 });

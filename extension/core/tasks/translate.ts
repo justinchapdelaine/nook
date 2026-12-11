@@ -136,7 +136,9 @@ export function translate(text: string, options: TranslateOptions): PendingReque
     if (!options.checked || (await checksOut(first.text, text, options.from, options.to))) return first;
     console.warn("Nook: a translation didn't check out; asking once more", first.text);
     const second = await ask(RETRY_TEMPERATURE);
-    return (await checksOut(second.text, text, options.from, options.to)) ? second : { ...second, unsure: true };
+    if (await checksOut(second.text, text, options.from, options.to)) return second;
+    // Neither checks out: an empty second reply says less than the first.
+    return { ...(second.text ? second : first), unsure: true };
   })();
   return {
     result,

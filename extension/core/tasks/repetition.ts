@@ -19,13 +19,14 @@ function root(piece: string): string {
 }
 
 /**
- * Whether the source has a run of the same piece long enough to be a loop,
- * whatever its exact length: a model may well write a few more dots than
- * the source had.
+ * Whether the source has a run of the same piece as `run`, long enough to
+ * be a loop and at least half as long: a model may well write a few more
+ * dots than the source had, but not thousands.
  */
-function inSource(piece: string, source: string): boolean {
+function inSource(run: string, piece: string, source: string): boolean {
   const unit = root(piece);
-  return source.includes(unit.repeat(Math.max(MIN_REPEATS, Math.ceil(MIN_CHARS / unit.length))));
+  const length = Math.max(MIN_CHARS, Math.ceil(run.length / 2));
+  return source.includes(unit.repeat(Math.max(MIN_REPEATS, Math.ceil(length / unit.length))));
 }
 
 /**
@@ -40,7 +41,7 @@ export function findRepetition(text: string, source = ""): number {
     // startsWith treats a negative position as 0, so stop at the start of the text.
     while (unit * (repeats + 1) <= text.length && text.startsWith(piece, text.length - unit * (repeats + 1))) repeats++;
     if (repeats < MIN_REPEATS || repeats * unit < MIN_CHARS) continue;
-    if (inSource(piece, source)) continue;
+    if (inSource(text.slice(text.length - repeats * unit), piece, source)) continue;
     return text.length - (repeats - 1) * unit;
   }
   return -1;

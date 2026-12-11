@@ -28,6 +28,8 @@ describe("findRepetition", () => {
     expect(findRepetition(leader)).toBe(14);
     // The model may write more dots than the source had.
     expect(findRepetition(`Introduction ${".".repeat(60)}`, `Einleitung ${".".repeat(40)} 3`)).toBe(-1);
+    // But not without end.
+    expect(findRepetition(`Introduction ${".".repeat(3000)}`, `Einleitung ${".".repeat(44)} 3`)).toBe(14);
   });
 
   it("leaves ordinary text and short repeats alone", () => {
