@@ -56,6 +56,15 @@ export function updateSettings(change: Partial<Settings>): Promise<Settings> {
 }
 
 /**
+ * Writes a change at once, for a page that is closing: there is no time to
+ * read the settings first, as updateSettings does, so the change goes over
+ * `known`, all the settings as the page last saw them.
+ */
+export function writeNow(known: Settings, change: Partial<Settings>): Promise<void> {
+  return chrome.storage.local.set({ [SETTINGS_KEY]: { ...known, ...change } });
+}
+
+/**
  * The sites in a list typed one per line, as hostnames: a pasted address,
  * with or without its scheme, gives its hostname, and repeats are dropped.
  */

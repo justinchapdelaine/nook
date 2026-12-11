@@ -7,7 +7,8 @@ import { downloadOf, FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
-import { getSettings, parseSites, updateSettings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import { getSettings, parseSites, SETTINGS_KEY, updateSettings, writeNow } from "../../core/settings";
 import { languageLabel, TARGET_LANGUAGES } from "../../features/translate/languages";
 
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
@@ -67,10 +68,29 @@ async function showTranslation(): Promise<void> {
     pending = setTimeout(() => void save(), SAVE_DELAY_MS);
   });
   sites.addEventListener("change", async () => {
+    const typed = sites.value;
     const list = await save();
     if (list === undefined) return;
-    sites.value = list;
+    // Leave alone text typed while the save ran; it saves in turn.
+    if (sites.value === typed) sites.value = list;
     saved.textContent = "Saved.";
+  });
+  // Sites typed just before the page is hidden or closed are written at once, since a closing
+  // page has no time to read the settings first; hidden is the last moment a page can count
+  // on. So keep the settings as they last changed, from any page.
+  let known = settings;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const next = changes[SETTINGS_KEY]?.newValue as Partial<Settings> | undefined;
+    if (area === "local" && next) known = { ...known, ...next };
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    clearTimeout(pending);
+    const excludedSites = parseSites(sites.value);
+    const list = excludedSites.join("\n");
+    if (list === stored) return;
+    stored = list;
+    writeNow(known, { excludedSites }).catch(logError("saving the sites"));
   });
 }
 
@@ -105,6 +125,10 @@ async function showModels(): Promise<void> {
       try {
         await updateSettings({ model: family.id });
       } catch (error) {
+        // Show the model still chosen, so the buttons and the radios agree.
+        const chosen = await chosenFamily();
+        for (const each of modelChoice.querySelectorAll<HTMLInputElement>("input[type=radio]"))
+          each.checked = each.value === chosen.id;
         modelStatus.textContent = failed("Saving the model choice", error);
         return;
       }
@@ -155,6 +179,8 @@ async function refreshModel(failure?: string): Promise<void> {
   }
   // A check started before the user picked another model, or pressed Download, is out of date.
   if (overtaken()) return;
+  // WebGPU answered this time, so what an earlier failed check hid comes back.
+  modelChoice.hidden = idleField.hidden = false;
   for (const status of statuses) {
     const detail = document.querySelector(`.detail[data-family="${CSS.escape(status.family)}"]`);
     if (detail) detail.textContent = status.downloaded ? " Downloaded." : "";

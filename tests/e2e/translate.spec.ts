@@ -210,6 +210,10 @@ test("the sites where translation is off save as they are typed, and are tidied 
   await box.pressSequentially("\nwiki.test");
   await expect(page.locator("#sites-saved")).toBeEmpty();
   await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test"]);
+  // Sites typed just before the page closes are kept.
+  await box.pressSequentially("\nlast.test");
+  await page.close();
+  await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test", "last.test"]);
 });
 
 test("a check of the model that a download overtook doesn't change what the page shows", async ({
