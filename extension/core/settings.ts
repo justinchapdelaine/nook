@@ -56,6 +56,19 @@ export function updateSettings(change: Partial<Settings>): Promise<Settings> {
 }
 
 /**
+ * The sites in a list typed one per line, as hostnames: a pasted address,
+ * with or without its scheme, gives its hostname, and repeats are dropped.
+ */
+export function parseSites(text: string): string[] {
+  const sites = text
+    .split("\n")
+    .map((line) => line.trim().toLowerCase())
+    .filter(Boolean)
+    .map((line) => URL.parse(line.includes("://") ? line : `https://${line}`)?.hostname || line);
+  return [...new Set(sites)];
+}
+
+/**
  * Whether `hostname` is one of the excluded sites or a subdomain of one. A
  * site written as "*.example.com" or ".example.com" means the same as
  * "example.com".

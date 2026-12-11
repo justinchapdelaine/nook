@@ -27,6 +27,15 @@ test("the settings page lists the shortcuts and shows tab access", async ({ cont
     "Alt+Shift+D",
     "Alt+Shift+U",
   ]);
+  // Back from changing a shortcut on the browser's page, the list shows the new keys. That page can't be
+  // driven here, so the browser's answer is changed in the page instead.
+  await page.evaluate(() => {
+    const getAll = chrome.commands.getAll;
+    chrome.commands.getAll = async () =>
+      (await getAll()).map((c) => (c.name === "translate-page" ? { ...c, shortcut: "Alt+Shift+P" } : c));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.locator("#shortcuts dt").nth(1)).toHaveText("Alt+Shift+P");
 });
 
 test("close duplicates keeps one tab per page, and undo brings the others back", async ({ context }) => {

@@ -11,6 +11,7 @@ import {
   panelColors,
   pickTranslateSelection,
   settings,
+  slowNextCheck,
   translateOn,
 } from "./translate-helpers";
 
@@ -186,6 +187,60 @@ test("the model host closes after its idle time and opens again on demand", asyn
     .toBe(false);
   await translateOn(page, serviceWorker, "/french");
   await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
+});
+
+test("the sites where translation is off save as they are typed, and are tidied on leaving the box", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  const stored = () =>
+    serviceWorker.evaluate(
+      async () =>
+        ((await chrome.storage.local.get("settings")).settings as { excludedSites?: string[] } | undefined)
+          ?.excludedSites,
+    );
+  await openSettings(page, extensionId);
+  const box = page.getByRole("textbox", { name: /One site per line/ });
+  await box.fill("https://News.example.org/story\nexample.com\nexample.com");
+  // Saved without leaving the box or pressing anything.
+  await expect.poll(stored).toEqual(["news.example.org", "example.com"]);
+  await expect(page.locator("#sites-saved")).toBeEmpty();
+  await box.blur();
+  await expect(box).toHaveValue("news.example.org\nexample.com");
+  await expect(page.locator("#sites-saved")).toHaveText("Saved.");
+  // Typing again takes the note away until the new list is saved.
+  await box.press("End");
+  await box.pressSequentially("\nwiki.test");
+  await expect(page.locator("#sites-saved")).toBeEmpty();
+  await expect.poll(stored).toEqual(["news.example.org", "example.com", "wiki.test"]);
+});
+
+test("a check of the model that a download overtook doesn't change what the page shows", async ({
+  page,
+  extensionId,
+}) => {
+  await openSettings(page, extensionId);
+  // The check started by picking another model is slow, so the download starts before it answers.
+  const checking = await slowNextCheck(page);
+  await page.getByRole("radio", { name: /Qwen3\.5 0\.8B/ }).check();
+  await checking();
+  // Keep every status the page shows from here on.
+  await page.evaluate(() => {
+    const status = document.querySelector("#model-status") as HTMLElement;
+    const shown: string[] = [];
+    Object.assign(globalThis, { shown });
+    new MutationObserver(() => shown.push(status.textContent ?? "")).observe(status, { childList: true });
+  });
+  await page.getByRole("button", { name: /^Download/ }).click();
+  // The slow check answers mid-download (the 0.8B one takes 3 s here) and is dropped.
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 0.8B is downloaded and ready.", {
+    timeout: 10_000,
+  });
+  const shown = await page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
+  expect(shown.filter((status) => !status.startsWith("Downloading"))).toEqual([
+    "Qwen3.5 0.8B is downloaded and ready.",
+  ]);
 });
 
 test("sites where translation is off show it on the badge instead", async ({ page, serviceWorker }) => {

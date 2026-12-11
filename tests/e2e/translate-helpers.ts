@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD } from "./fake-engine-keys";
+import { CACHE, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
@@ -172,4 +172,19 @@ export async function failNextLoad(page: Page, failure: string): Promise<void> {
     key: FAIL_NEXT_LOAD,
     failure,
   });
+}
+
+/**
+ * Makes the fake engine's next check of whether a model is downloaded slow,
+ * from an extension page. Returns a wait for that check to start.
+ */
+export async function slowNextCheck(page: Page): Promise<() => Promise<void>> {
+  const args = { cache: CACHE, key: SLOW_NEXT_CHECK };
+  await page.evaluate(async ({ cache, key }) => (await caches.open(cache)).put(key, new Response("")), args);
+  return () =>
+    expect
+      .poll(() =>
+        page.evaluate(async ({ cache, key }) => (await caches.match(key, { cacheName: cache })) === undefined, args),
+      )
+      .toBe(true);
 }

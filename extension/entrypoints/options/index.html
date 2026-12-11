@@ -36,14 +36,17 @@
           </p>
 
           <h3>Sites where translation is off</h3>
-          <form id="sites-form">
-            <label class="field">
-              One site per line, such as example.com (which covers its subdomains)
-              <textarea id="excluded-sites" rows="3" spellcheck="false"></textarea>
-            </label>
-            <button type="submit" class="primary">Save sites</button>
-            <span id="sites-saved" class="note" role="status"></span>
-          </form>
+          <label class="field">
+            One site per line, such as example.com (which covers its subdomains)
+            <textarea
+              id="excluded-sites"
+              rows="3"
+              spellcheck="false"
+              autocorrect="off"
+              autocapitalize="none"
+            ></textarea>
+          </label>
+          <p id="sites-saved" class="note" role="status"></p>
         </div>
       </section>
 
@@ -65,16 +68,18 @@
             <button type="button" id="delete" class="danger" hidden></button>
           </div>
 
-          <label class="field">
-            Free the graphics memory after
-            <select id="idle-minutes">
-              <option value="5">5 minutes unused</option>
-              <option value="10">10 minutes unused</option>
-              <option value="30">30 minutes unused</option>
-              <option value="60">1 hour unused</option>
-            </select>
-          </label>
-          <p class="note">The model loads again in a second or two the next time you translate.</p>
+          <div id="idle">
+            <label class="field">
+              Free the graphics memory after
+              <select id="idle-minutes">
+                <option value="5">5 minutes unused</option>
+                <option value="10">10 minutes unused</option>
+                <option value="30">30 minutes unused</option>
+                <option value="60">1 hour unused</option>
+              </select>
+            </label>
+            <p class="note">The model loads again in a second or two the next time you translate.</p>
+          </div>
         </div>
       </section>
 

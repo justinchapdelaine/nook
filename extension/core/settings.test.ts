@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isExcluded, SETTINGS_KEY, updateSettings } from "./settings";
+import { isExcluded, parseSites, SETTINGS_KEY, updateSettings } from "./settings";
+
+describe("parseSites", () => {
+  it("takes one site per line, from a bare name or a pasted address, without repeats", () => {
+    const typed = " Example.com \n\nhttps://news.example.org/story?id=1\nexample.com/about\n*.wiki.test\nEXAMPLE.COM";
+    expect(parseSites(typed)).toEqual(["example.com", "news.example.org", "*.wiki.test"]);
+  });
+});
 
 describe("isExcluded", () => {
   it("covers a site and its subdomains, however the subdomains are written", () => {

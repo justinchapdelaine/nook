@@ -91,8 +91,10 @@ section {
   font-weight: 500;
 }
 
+/* One line kept for the saved note, so the page doesn't shift when it shows. */
 #sites-saved {
-  margin-inline-start: var(--nook-space-3);
+  min-block-size: 1lh;
+  margin-block-start: calc(-1 * var(--nook-space-2));
 }
 
 /* The model choices: plain rows, a radio and a line each. */
