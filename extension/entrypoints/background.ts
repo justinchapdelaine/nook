@@ -208,11 +208,12 @@ export default defineBackground({
       if (reason === chrome.runtime.OnInstalledReason.INSTALL)
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
       await chrome.contextMenus.removeAll();
-      for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["action", "tab"] });
-      // No Settings item: the browser already lists Options in the icon's menu.
+      // Nothing on the toolbar icon's right-click menu: a left click opens Nook's own menu with
+      // every action, and the browser lists Options there itself.
+      for (const { id, title } of TAB_MENUS) chrome.contextMenus.create({ id, title, contexts: ["tab"] });
       chrome.contextMenus.create({ id: TRANSLATE_SELECTION, title: "Translate selection", contexts: ["selection"] });
-      // The page's own menu, and the toolbar icon's. Picked again on a translated page, it shows the original.
-      chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page", "action"] });
+      // Picked again on a translated page, it shows the original.
+      chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page"] });
     });
 
     chrome.contextMenus.onClicked.addListener((info, tab) => {

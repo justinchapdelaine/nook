@@ -1,6 +1,6 @@
-// The toolbar menu: what a left click on Nook's icon opens. It offers the
-// same actions as the icon's right-click menu and hands each to the service
-// worker, which reports the result on the badge, as it does for the menus.
+// The toolbar menu: what a left click on Nook's icon opens. It offers
+// Translate page and the tab actions and hands each to the service worker,
+// which reports the result on the badge, as it does for the right-click menus.
 import { isTabAction, type NookMessage } from "../../core/messages";
 
 const logError = (error: unknown) => console.error("Nook: menu action failed", error);
