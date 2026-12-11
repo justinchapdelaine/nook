@@ -119,3 +119,26 @@ test("when the model puts every tab in a group of its own, tabs are grouped by s
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
   expect(await groupsOf(page)).toEqual({ "example.com": ["http://a.example.com/", "http://b.example.com/"] });
 });
+
+test("tabs past what one request takes are asked about in another, so one press groups them all", async ({
+  context,
+}) => {
+  const page = context.pages()[0] as Page;
+  await downloadModel(page);
+  // Long lines in a script that takes a token a character: fewer than 40 fit one request.
+  const long = "東".repeat(70);
+  const urls = Array.from({ length: 40 }, (_, i) => `http://t${i}.test/${long}`);
+  await openTabs(
+    page,
+    urls.map((url) => [url, `Trip ${long}`]),
+  );
+  const before = await windowTabs(page);
+
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 40, by: "topic" });
+  expect(Object.keys(await groupsOf(page))).toEqual(["Trip"]);
+  expect((await groupsOf(page)).Trip).toHaveLength(40);
+
+  // One undo puts back every tab from both requests.
+  expect(await run(page, "undo")).toEqual({ action: "undo", count: 40 });
+  expect(await windowTabs(page)).toEqual(before);
+});
