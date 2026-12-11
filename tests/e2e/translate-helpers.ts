@@ -119,6 +119,11 @@ export async function settings(serviceWorker: Worker, change: Partial<Settings>)
   );
 }
 
+/** The settings as stored, without the defaults filled in. */
+export async function storedSettings(serviceWorker: Worker): Promise<Partial<Settings>> {
+  return serviceWorker.evaluate(async (key) => (await chrome.storage.local.get(key))[key] ?? {}, SETTINGS_KEY);
+}
+
 export async function openSettings(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(page.locator("#model-status")).not.toBeEmpty();

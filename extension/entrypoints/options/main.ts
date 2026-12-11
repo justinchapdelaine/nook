@@ -43,26 +43,35 @@ async function showTranslation(): Promise<void> {
   const sites = $<HTMLTextAreaElement>("#excluded-sites");
   const saved = $<HTMLElement>("#sites-saved");
   sites.value = settings.excludedSites.join("\n");
+  // The list as last saved, so an edit that leaves the same sites writes nothing.
+  let stored = sites.value;
   let pending: ReturnType<typeof setTimeout> | undefined;
-  const save = async (tidy: boolean) => {
+  /** Saves the sites typed, if they changed. Resolves to the tidied list, or undefined when saving failed. */
+  const save = async (): Promise<string | undefined> => {
     clearTimeout(pending);
     const excludedSites = parseSites(sites.value);
+    const list = excludedSites.join("\n");
+    if (list === stored) return list;
     try {
       await updateSettings({ excludedSites });
     } catch (error) {
       saved.textContent = failed("Saving the sites", error);
-      return;
+      return undefined;
     }
-    if (!tidy) return;
-    sites.value = excludedSites.join("\n");
-    saved.textContent = "Saved.";
+    stored = list;
+    return list;
   };
   sites.addEventListener("input", () => {
     saved.textContent = "";
     clearTimeout(pending);
-    pending = setTimeout(() => void save(false), SAVE_DELAY_MS);
+    pending = setTimeout(() => void save(), SAVE_DELAY_MS);
   });
-  sites.addEventListener("change", () => void save(true));
+  sites.addEventListener("change", async () => {
+    const list = await save();
+    if (list === undefined) return;
+    sites.value = list;
+    saved.textContent = "Saved.";
+  });
 }
 
 // Model
@@ -76,7 +85,10 @@ const idleField = $<HTMLDivElement>("#idle");
 const idleMinutes = $<HTMLSelectElement>("#idle-minutes");
 /** Set while a download or delete runs; the model can't change meanwhile. */
 let busy = false;
-/** Counts the checks of the model's state, so one overtaken by a newer check or a download is dropped. */
+/**
+ * Counts the checks of the model's state, and the downloads and deletes,
+ * so a check overtaken by a newer one, or by a download, is dropped.
+ */
 let checks = 0;
 
 async function showModels(): Promise<void> {
@@ -125,7 +137,7 @@ async function showModels(): Promise<void> {
 async function refreshModel(failure?: string): Promise<void> {
   if (busy) return;
   const check = ++checks;
-  const overtaken = () => busy || check !== checks;
+  const overtaken = () => check !== checks;
   const family = await chosenFamily();
   let statuses: ModelStatus[];
   try {
@@ -180,6 +192,7 @@ const chosenFamily = async () => findFamily((await getSettings()).model) as Mode
 
 async function run(what: string, work: () => Promise<unknown>, family: ModelFamily): Promise<void> {
   busy = true;
+  checks++;
   // The model can't change while its download or delete runs, so the advice fits the model shown after.
   downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = true;
   let failure: string | undefined;

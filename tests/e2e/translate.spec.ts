@@ -12,6 +12,7 @@ import {
   pickTranslateSelection,
   settings,
   slowNextCheck,
+  storedSettings,
   translateOn,
 } from "./translate-helpers";
 
@@ -57,7 +58,7 @@ test("asking again before the model is downloaded goes back to the open settings
   await translateOn(page, serviceWorker, "/french");
   const setup = await opened;
   // The user scrolls elsewhere on the settings page, or reloads it without the model step's address.
-  await setup.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(setup, extensionId);
   await page.bringToFront();
   await translateOn(page, serviceWorker, "/french");
   await expect.poll(() => setup.url()).toMatch(/\/options\.html#model$/);
@@ -194,12 +195,7 @@ test("the sites where translation is off save as they are typed, and are tidied 
   extensionId,
   serviceWorker,
 }) => {
-  const stored = () =>
-    serviceWorker.evaluate(
-      async () =>
-        ((await chrome.storage.local.get("settings")).settings as { excludedSites?: string[] } | undefined)
-          ?.excludedSites,
-    );
+  const stored = async () => (await storedSettings(serviceWorker)).excludedSites;
   await openSettings(page, extensionId);
   const box = page.getByRole("textbox", { name: /One site per line/ });
   await box.fill("https://News.example.org/story\nexample.com\nexample.com");

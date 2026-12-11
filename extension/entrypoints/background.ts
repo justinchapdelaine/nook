@@ -155,8 +155,8 @@ const translatePage = (tab: chrome.tabs.Tab | undefined) => sendTranslator(tab, 
  * extension's own pages needs no tabs permission.
  */
 async function openSetup(): Promise<void> {
-  const url = chrome.runtime.getURL("/options.html#model");
   const settingsPage = chrome.runtime.getURL("/options.html");
+  const url = `${settingsPage}#model`;
   const pages = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] });
   const open = pages.find((page) => page.documentUrl?.split("#")[0] === settingsPage);
   if (!open) {
