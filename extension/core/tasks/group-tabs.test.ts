@@ -201,3 +201,11 @@ test("a first request that fails twice throws", async () => {
   scriptReplies(() => "{ not json");
   await expect(groupByTopic(manyTabs(3), [], { family: "f" })).rejects.toBeInstanceOf(TaskError);
 });
+
+test("a later request that fails for a reason other than the model or host is not hidden", async () => {
+  scriptReplies((prompt) => {
+    if (prompt.startsWith("Existing")) throw new TypeError("a bug");
+    return allIn("Reading")(prompt);
+  });
+  await expect(groupByTopic(manyTabs(MAX_ITEMS + 3), [], { family: "f" })).rejects.toBeInstanceOf(TypeError);
+});

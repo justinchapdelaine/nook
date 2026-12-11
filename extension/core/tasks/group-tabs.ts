@@ -193,8 +193,8 @@ export function checkReply(
  * item the model leaves out is in no returned group. A reply that doesn't
  * check out is asked for once more, with some randomness so it can differ.
  * When the first request fails anyway, or the host does, this throws
- * TaskError; a later request that fails ends the asking, and the groups so
- * far are returned.
+ * TaskError; a later request that fails that way ends the asking, and the
+ * groups so far are returned.
  */
 export async function groupByTopic(
   items: readonly TabItem[],
@@ -211,7 +211,7 @@ export async function groupByTopic(
     try {
       batch = await askForGroups(items.slice(start, start + count), names, options.family);
     } catch (error) {
-      if (start === 0) throw error;
+      if (start === 0 || !(error instanceof TaskError)) throw error;
       console.warn("Nook: tab grouping stopped early, so some tabs stay where they are", error);
       break;
     }
