@@ -1,10 +1,13 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { expect, benchTest as test } from "./fixtures";
 
 async function openBench(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/bench.html`);
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
 }
+
+/** E7's test tabs that are open. */
+const fixtureTabs = (context: BrowserContext) => context.pages().filter((p) => p.url().endsWith("/fixture.html"));
 
 async function results(page: Page) {
   return JSON.parse(await page.locator("#results").inputValue());
@@ -56,7 +59,7 @@ test("E7: menus register and the automatic tab checks pass", async ({ context, p
   expect(e7.detectLanguage.fra.top[0]).toMatch(/^fr /);
   expect(e7.restore, JSON.stringify(e7.restore)).toMatchObject({ found: true, restored: true });
   // Every test tab is closed again, the restored one included.
-  await expect.poll(() => context.pages().filter((p) => p.url().endsWith("/fixture.html")).length).toBe(0);
+  await expect.poll(() => fixtureTabs(context).length).toBe(0);
 });
 
 test("E7: a step that fails still closes the test tabs", async ({ context, page, extensionId }) => {
@@ -66,11 +69,11 @@ test("E7: a step that fails still closes the test tabs", async ({ context, page,
   // Close a test tab while the run waits for an answer, so the later steps on it fail.
   const dialog = page.locator("#step-dialog");
   await expect(dialog).toBeVisible();
-  const tab = context.pages().find((p) => p.url().endsWith("/fixture.html"));
+  const tab = fixtureTabs(context)[0];
   await tab?.close();
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(card.locator(".status")).toHaveText(/Finished|error/, { timeout: 60_000 });
-  await expect.poll(() => context.pages().filter((p) => p.url().endsWith("/fixture.html")).length).toBe(0);
+  await expect.poll(() => fixtureTabs(context).length).toBe(0);
 });
 
 test("Enter in the GPU memory dialog records the reading", async ({ page, extensionId }) => {
