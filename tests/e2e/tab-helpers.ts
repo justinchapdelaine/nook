@@ -73,4 +73,12 @@ export async function closeLastTab(page: Page) {
   });
 }
 
+/** Closes the tab at `url`, as the user would. */
+export async function closeTab(page: Page, url: string) {
+  await page.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+  }, url);
+}
+
 export const badge = (page: Page) => page.evaluate(() => chrome.action.getBadgeText({}));

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { UNDO_KEY } from "../../extension/features/tabs/undo";
 import { expect, nookTest as test } from "./fixtures";
-import { badge, closeLastTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
+import { badge, closeLastTab, closeTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
 
 test.beforeEach(async ({ context, extensionId }) => {
   // Use the first tab for the settings page, so the window holds only it and the tabs a test opens.
@@ -170,14 +170,6 @@ test("a group that can't be made doesn't stop the others", async ({ context }) =
   ]);
   expect(tabs.filter((t) => t.url?.includes("example.org")).every((t) => t.group === undefined)).toBe(true);
 });
-
-/** Closes the tab at `url`, as the user would. */
-async function closeTab(page: Page, url: string) {
-  await page.evaluate(async (url) => {
-    const [tab] = await chrome.tabs.query({ url });
-    if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
-  }, url);
-}
 
 test("undo puts grouped tabs back beside the same tabs, after a tab to their left closed", async ({ context }) => {
   const page = context.pages()[0] as Page;

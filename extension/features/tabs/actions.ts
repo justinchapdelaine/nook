@@ -105,34 +105,23 @@ async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number
 
 /** Closes tabs that show the same page as another tab in the window. Returns how many closed. */
 export async function closeDuplicates(windowId: number): Promise<number> {
-  const tabs = await chrome.tabs.query({ windowId });
-  const ids = findDuplicates(
-    tabs.flatMap((t) => (t.id === undefined ? [] : [{ id: t.id, url: t.url, active: t.active, pinned: t.pinned }])),
-  );
-  if (ids.length === 0) return 0;
-  const closing = new Set(ids);
-  const [recent, groups] = await Promise.all([recentlyClosedTabs(), chrome.tabGroups.query({ windowId })]);
-  const targets: { id: number; tab: ClosedTab }[] = tabs.flatMap((t) => {
-    if (t.id === undefined || !t.url || !closing.has(t.id)) return [];
+  const { tabs, groups } = await readWindow(windowId);
+  const closing = new Set(findDuplicates(tabs));
+  if (closing.size === 0) return 0;
+  const recent = await recentlyClosedTabs();
+  const targets: ClosedTab[] = tabs.flatMap((t) => {
+    if (!t.url || !closing.has(t.id)) return [];
     const group = groups.find((g) => g.id === t.groupId);
     return [
-      {
-        id: t.id,
-        tab: {
-          id: t.id,
-          url: t.url,
-          groupId: t.groupId,
-          ...(group && { group: { title: group.title, color: group.color } }),
-        },
-      },
+      { id: t.id, url: t.url, groupId: t.groupId, ...(group && { group: { title: group.title, color: group.color } }) },
     ];
   });
   // One remove per tab: a single call with every id stops at the first tab
   // that is already gone (say, the user closed it first), after closing the
   // ones before it. The record then lists exactly the tabs that closed, so
   // undo can't open copies of tabs that are still open.
-  const results = await Promise.allSettled(targets.map(({ id }) => chrome.tabs.remove(id)));
-  const closed = targets.filter((_, i) => results[i]?.status === "fulfilled").map(({ tab }) => tab);
+  const results = await Promise.allSettled(targets.map((tab) => chrome.tabs.remove(tab.id)));
+  const closed = targets.filter((_, i) => results[i]?.status === "fulfilled");
   if (closed.length === 0) {
     const failure = results.find((r) => r.status === "rejected");
     if (failure) throw failure.reason;
@@ -145,7 +134,7 @@ export async function closeDuplicates(windowId: number): Promise<number> {
   await saveUndo({
     kind: "close",
     windowId,
-    order: tabs.flatMap((t) => (t.id === undefined ? [] : [t.id])),
+    order: tabs.map((t) => t.id),
     tabs: closed.map((tab, i) => ({ ...tab, sessionId: own[i] })),
   });
   return closed.length;
@@ -193,8 +182,10 @@ async function reopen({ windowId, order, tabs }: Extract<UndoRecord, { kind: "cl
   const recent = new Set(recentTabs.map((r) => r.sessionId));
   // Groups made again during this undo, by the id the closed tabs' group had.
   const regrouped = new Map<number, number>();
-  // Each reopened tab's new id, by its old one, so the next tab's left neighbour can be one of them.
-  const reopenedAs = new Map<number, number>();
+  // The window's old order, with each reopened tab's new id in place of its
+  // old one, so the next tab's left neighbour can be one of them.
+  const now = [...order];
+  let count = 0;
   for (const tab of tabs) {
     // Restoring Nook's own entry brings back the tab's history. Once other
     // closes push it past the list's 25 entries, reopening by URL is the fallback.
@@ -204,14 +195,9 @@ async function reopen({ windowId, order, tabs }: Extract<UndoRecord, { kind: "cl
         : undefined;
     const reopened = restored ?? (await reopenByUrl(tab.url, windowId));
     if (reopened?.id === undefined) continue;
-    reopenedAs.set(tab.id, reopened.id);
-    if (reopened.windowId === windowId) {
-      await putBack(
-        reopened.id,
-        windowId,
-        order.map((id) => reopenedAs.get(id) ?? id),
-      );
-    }
+    count++;
+    now[now.indexOf(tab.id)] = reopened.id;
+    if (reopened.windowId === windowId) await putBack(reopened.id, windowId, now);
     if (tab.groupId === NO_GROUP) continue;
     // A restored tab may come back in a group the browser made again; later
     // tabs from the same old group then join that one instead of a copy.
@@ -224,7 +210,7 @@ async function reopen({ windowId, order, tabs }: Extract<UndoRecord, { kind: "cl
     await chrome.tabs.update(active.id, { active: true }).catch(() => {});
     await chrome.windows.update(active.windowId, { focused: true }).catch(() => {});
   }
-  return reopenedAs.size;
+  return count;
 }
 
 /**
