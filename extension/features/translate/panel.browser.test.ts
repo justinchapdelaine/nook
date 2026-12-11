@@ -41,3 +41,21 @@ test("hiding the indicator's focused button moves focus to its close button, so 
   indicator.close();
   expect(document.activeElement).toBe(before);
 });
+
+test("the indicator's announcements say when it has a button", () => {
+  const said: string[] = [];
+  const indicator = openIndicator(() => {});
+  // The panel sits in a closed shadow root, so catch announcements on every element.
+  const proto = HTMLElement.prototype as HTMLElement & { ariaNotify?(text: string): void };
+  const original = proto.ariaNotify;
+  proto.ariaNotify = (text: string) => void said.push(text);
+  try {
+    indicator.setStatus("Translating the page…");
+    indicator.setAction({ label: "Cancel", run: () => {} });
+    indicator.setStatus("Translating from French…");
+  } finally {
+    proto.ariaNotify = original;
+    indicator.close();
+  }
+  expect(said).toEqual(["Translating the page…", "Translating from French… Actions available."]);
+});

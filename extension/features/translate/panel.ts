@@ -63,9 +63,10 @@ export interface Panel {
   /**
    * Sets the status line, leaving it alone when the text is the same.
    * Screen readers announce each change unless `announce` is false (for
-   * one in a run of quick updates, such as a loading percentage).
+   * one in a run of quick updates, such as a loading percentage); a string
+   * is announced in place of the text.
    */
-  setStatus(text: string, announce?: boolean): void;
+  setStatus(text: string, announce?: boolean | string): void;
   /** Whether an event happened inside the panel. Outside the closed shadow root, events inside it seem to come from its host. */
   isInside(event: Event): boolean;
   /** Removes the panel, and gives focus back to where it was if it was in the panel; `onClose` runs once, however it closes. */
@@ -114,6 +115,8 @@ export function openPanel(className: string, label: string, style: string, onClo
     closed = true;
     const hadFocus = root.activeElement !== null;
     host.remove();
+    // Without preventScroll the page would jump back to that element, away from where the user has scrolled
+    // to read; it still has focus, and the next key press brings it into view.
     if (hadFocus) focusFrom?.focus({ preventScroll: true });
     onClose();
   };
@@ -127,7 +130,8 @@ export function openPanel(className: string, label: string, style: string, onClo
       if (status.textContent === text) return;
       status.textContent = text;
       // ariaNotify rather than a live region: a region made in the same task as its first text often isn't announced.
-      if (announce) (panel as HTMLElement & { ariaNotify?(text: string): void }).ariaNotify?.(text);
+      if (announce === false) return;
+      (panel as HTMLElement & { ariaNotify?(text: string): void }).ariaNotify?.(announce === true ? text : announce);
     },
     isInside: (event) => event.composedPath().includes(host),
     close,
