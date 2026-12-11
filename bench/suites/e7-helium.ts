@@ -12,9 +12,11 @@ async function attempt<T>(body: () => Promise<T>): Promise<T | { error: string }
   }
 }
 
-/** Resolves once the tab has finished loading. */
-async function loaded(tabId: number): Promise<void> {
+/** Resolves once the tab has finished loading; fails after `seconds`, and stops checking then. */
+async function loaded(tabId: number, seconds: number): Promise<void> {
+  const end = Date.now() + seconds * 1000;
   while ((await chrome.tabs.get(tabId)).status !== "complete") {
+    if (Date.now() > end) throw new Error(`Loading the test tab did not finish within ${seconds} s`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
@@ -63,45 +65,52 @@ export async function runHeliumChecks(ctx: RunContext) {
     Promise.all([1, 2, 3].map(() => chrome.tabs.create({ url, active: false }))),
   );
   const ids = tabs.flatMap((t) => (t.id === undefined ? [] : [t.id]));
+  // The test tabs still open; closed at the end whatever happens, so a step that fails leaves none behind.
+  const open = new Set(ids);
   const [first, ...others] = ids;
-  if (first === undefined) throw new Error("Could not open test tabs");
-  result.tabGroup = await attempt(async () => {
-    const groupId = await within(20, "Grouping tabs", chrome.tabs.group({ tabIds: [first, ...others] }));
-    ctx.log("Naming and colouring the group…");
-    await within(20, "Naming the group", chrome.tabGroups.update(groupId, { title: "Nook test", color: "blue" }));
-    ctx.log("Waiting for your answer in the “Your turn” box…");
-    const visible = await ctx.askStep(
-      'Look at the tab strip: is there a blue group named "Nook test" with three tabs? Press Done if yes, Skip if not.',
-    );
-    ctx.log("Ungrouping…");
-    await within(20, "Ungrouping tabs", chrome.tabs.ungroup([first, ...others]));
-    return { grouped: true, userSawGroup: visible };
-  });
+  try {
+    if (first === undefined) throw new Error("Could not open test tabs");
+    result.tabGroup = await attempt(async () => {
+      const groupId = await within(20, "Grouping tabs", chrome.tabs.group({ tabIds: [first, ...others] }));
+      ctx.log("Naming and colouring the group…");
+      await within(20, "Naming the group", chrome.tabGroups.update(groupId, { title: "Nook test", color: "blue" }));
+      ctx.log("Waiting for your answer in the “Your turn” box…");
+      const visible = await ctx.askStep(
+        'Look at the tab strip: is there a blue group named "Nook test" with three tabs? Press Done if yes, Skip if not.',
+      );
+      ctx.log("Ungrouping…");
+      await within(20, "Ungrouping tabs", chrome.tabs.ungroup([first, ...others]));
+      return { grouped: true, userSawGroup: visible };
+    });
 
-  // Page language needs the page loaded, and a tab that never loaded may not
-  // reach the recently closed list.
-  await within(20, "Loading the test tab", loaded(first));
-  ctx.log("Detecting the test tab's language…");
-  result.pageLanguage = await attempt(() => within(20, "Detecting page language", chrome.tabs.detectLanguage(first)));
+    // Page language needs the page loaded, and a tab that never loaded may not
+    // reach the recently closed list.
+    await loaded(first, 20);
+    ctx.log("Detecting the test tab's language…");
+    result.pageLanguage = await attempt(() => within(20, "Detecting page language", chrome.tabs.detectLanguage(first)));
 
-  ctx.log("Closing a tab and restoring it…");
-  result.restore = await attempt(async () => {
-    // Find the entry by what is new in the list, as Nook's undo does: without
-    // the tabs permission, Chromium 153 hides a closed tab's address and title.
-    const recent = () => within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
-    const before = new Set((await recent()).map((s) => s.tab?.sessionId));
-    await within(20, "Closing the tab", chrome.tabs.remove(first));
-    const closed = await recent();
-    // Where the address shows, it must be the test tab's, so a tab the user
-    // closes meanwhile isn't taken for it.
-    const entry = closed.find(
-      (s) => s.tab?.sessionId && !before.has(s.tab.sessionId) && (!s.tab.url || s.tab.url === url),
-    );
-    if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
-    const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
-    if (restored.tab?.id !== undefined) others.push(restored.tab.id);
-    return { found: true, restored: Boolean(restored.tab), urlVisible: Boolean(entry.tab.url) };
-  });
-  await chrome.tabs.remove(others).catch(() => {});
+    ctx.log("Closing a tab and restoring it…");
+    result.restore = await attempt(async () => {
+      // Find the entry by what is new in the list, as Nook's undo does: without
+      // the tabs permission, Chromium 153 hides a closed tab's address and title.
+      const recent = () => within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
+      const before = new Set((await recent()).map((s) => s.tab?.sessionId));
+      await within(20, "Closing the tab", chrome.tabs.remove(first));
+      open.delete(first);
+      const closed = await recent();
+      // Where the address shows, it must be the test tab's, so a tab the user
+      // closes meanwhile isn't taken for it.
+      const entry = closed.find(
+        (s) => s.tab?.sessionId && !before.has(s.tab.sessionId) && (!s.tab.url || s.tab.url === url),
+      );
+      if (!entry?.tab?.sessionId) return { found: false, entries: closed.length };
+      const restored = await within(20, "Restoring the tab", chrome.sessions.restore(entry.tab.sessionId));
+      if (restored.tab?.id !== undefined) open.add(restored.tab.id);
+      return { found: true, restored: Boolean(restored.tab), urlVisible: Boolean(entry.tab.url) };
+    });
+  } finally {
+    // One at a time: a tab the user already closed would make a single call fail for all of them.
+    await Promise.all([...open].map((id) => chrome.tabs.remove(id).catch(() => {})));
+  }
   return result;
 }
