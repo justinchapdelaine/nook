@@ -164,6 +164,8 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   interface Run {
     element: Element;
     nodes: Text[];
+    /** Each node's text when the walk took it. */
+    originals: string[];
     /** The text of the nodes, with a space where whitespace or a line break came between them. */
     parts: string[];
     /** The nodes, and the whitespace nodes and line breaks between them, in order. */
@@ -183,11 +185,12 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
       return;
     }
     if (!run) {
-      run = { element, nodes: [], parts: [], tokens: [] };
+      run = { element, nodes: [], originals: [], parts: [], tokens: [] };
       runs.push(run);
       open.set(element, run);
     }
     run.nodes.push(node);
+    run.originals.push(node.data);
     run.parts.push(node.data);
     run.tokens.push(node);
   };
@@ -235,11 +238,12 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   }
 
   const blocks: Block[] = [];
-  for (const { element, nodes, parts, tokens } of runs) {
+  for (const { element, nodes, originals, parts, tokens } of runs) {
     const text = parts.join("").replace(/\s+/g, " ").trim();
     if (!hasLetters(text)) continue;
     const format = formattingOf(element, tokens);
-    blocks.push({ element, nodes, originals: nodes.map((n) => n.data), text, ...(format && { format }), added: [] });
+    // The text as read: a page that changed it during a break shows as a node whose data differs (see collectChanges).
+    blocks.push({ element, nodes, originals, text, ...(format && { format }), added: [] });
   }
   return blocks;
 }

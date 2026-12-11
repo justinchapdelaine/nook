@@ -118,6 +118,7 @@ class PageSession {
   private indicator: IndicatorView | undefined;
   private stopped = false;
   private pumping = false;
+  private pumpAgain = false;
   private to = "";
   private family = "";
   private pageLanguage: string | undefined;
@@ -288,10 +289,15 @@ class PageSession {
 
   /** Sends requests until MAX_IN_FLIGHT are out or nothing waits, then brings the indicator up to date. */
   private async pump(): Promise<void> {
+    // Asked again while sending, as when new blocks arrive just as the queue ran dry: go round once more.
+    this.pumpAgain = true;
     if (this.pumping) return;
     this.pumping = true;
     try {
-      while (!this.stopped && this.requests.size < MAX_IN_FLIGHT && (await this.sendNext()));
+      while (this.pumpAgain) {
+        this.pumpAgain = false;
+        while (!this.stopped && this.requests.size < MAX_IN_FLIGHT && (await this.sendNext()));
+      }
     } finally {
       this.pumping = false;
     }
@@ -571,6 +577,8 @@ class PageSession {
       this.indicator?.setStatus("Formatting…");
       return;
     }
+    // Blocks the page added may still be on their way (see collectChanges), which ends with an update.
+    if (this.collecting) return;
     if (this.translated.size === 0 && this.failed === 0) this.showDone("Nothing on this page needed translating.");
     else this.showDone(`Translated${fromLabel}.${this.failedNote()}`);
   }
@@ -608,10 +616,14 @@ class PageSession {
         this.refills.set(target, count);
         collect = count <= MAX_REWRITES;
       }
-      // Text taken out of a block lets go of the block, as rewriting it does.
+      // Text taken out of a block lets go of the block, as rewriting it does. A node moved
+      // elsewhere in the page isn't the page's new text: it still holds Nook's, which goes back.
       for (const node of record.removedNodes) {
-        const entry = node instanceof Text ? rewritten(node) : undefined;
-        if (entry && collect) this.roots.add(entry.block.element);
+        const entry = node instanceof Text ? this.owner.get(node) : undefined;
+        if (!entry) continue;
+        if (node.isConnected) changed.set(entry, changed.get(entry) ?? new Set());
+        else rewritten(node as Text);
+        if (collect) this.roots.add(entry.block.element);
       }
       if (collect) for (const node of record.addedNodes) this.roots.add(node);
     }
@@ -642,13 +654,25 @@ class PageSession {
         for (const root of roots.filter((root) => !inAnother(root))) {
           const blocks = await collectBlocksPaced(root, (node) => !this.owner.has(node));
           if (this.stopped) return;
-          for (const block of blocks) this.add(block);
-          if (blocks.length > 0) void this.pump();
+          let added = false;
+          for (const block of blocks) {
+            // Text the page changed while the walk gave way isn't Nook's yet, so nothing let go of it:
+            // its block goes round again as it is now, rather than going out with the old text.
+            if (block.nodes.some((node, i) => !node.isConnected || node.data !== block.originals[i]))
+              this.roots.add(block.element);
+            else {
+              this.add(block);
+              added = true;
+            }
+          }
+          if (added) void this.pump();
         }
       }
     } finally {
       this.collecting = false;
     }
+    // A status put off while collecting (see update) is brought up to date.
+    this.update();
   }
 
   private release(entry: Entry, changed: ReadonlySet<Text>): void {
@@ -662,7 +686,7 @@ class PageSession {
   private restore(entry: Entry, changed: ReadonlySet<Text>): void {
     const { added, formatted } = entry.block;
     for (const node of added) this.owner.delete(node);
-    if (!formatted && added.some((node) => changed.has(node))) {
+    if (!formatted && added.some((node) => changed.has(node) && node.isConnected)) {
       // The page wrote into the node Nook added to hold the whole translation, so the block's
       // text is now the page's, and the emptied nodes stay as the page sees them.
       entry.block.added = [];

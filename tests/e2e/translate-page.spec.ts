@@ -279,6 +279,25 @@ test("a page replacing the bold text of a block that went in as plain text gets 
   );
 });
 
+test("a page taking out the node that holds a plain-text translation gets the block back and translated again", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" droptags très le vétérinaire"));
+  const original = await text(page, "#formatted");
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // The whole translation sits in a node Nook added first in the paragraph; the page takes it out, as normalize() can.
+  await page.evaluate(() => document.querySelector("#formatted")?.firstChild?.remove());
+  await expect.poll(() => text(page, "#formatted")).toBe(original.toUpperCase());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe(original);
+});
+
 test("a block with more links than one request carries gets them all back", async ({
   page,
   extensionId,
