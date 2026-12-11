@@ -76,9 +76,9 @@ async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number
     const groupId = group.groupId !== undefined && live.has(group.groupId) ? group.groupId : undefined;
     return bigEnough(tabIds, groupId) ? [{ ...group, tabIds, groupId }] : [];
   });
-  const moving = new Set(steps.flatMap((group) => group.tabIds));
   const order = tabs.map((t) => t.id);
-  let moved = 0;
+  const moved = new Set<number>();
+  let failure: unknown;
   for (const group of steps) {
     const tabIds = group.tabIds as [number, ...number[]];
     let groupId: number;
@@ -88,19 +88,21 @@ async function applyPlan(windowId: number, plan: PlannedGroup[]): Promise<number
       );
     } catch (error) {
       console.warn(`Nook: couldn't make the ${group.title} group, so its tabs stay where they are`, error);
+      failure ??= error;
       continue;
     }
-    // Saved once the first tabs have moved: a grouping that fails at once
-    // keeps the previous undo, and one that stops halfway can still be undone.
-    if (moved === 0) await saveUndo({ kind: "group", windowId, order, tabs: order.filter((id) => moving.has(id)) });
-    moved += tabIds.length;
+    for (const id of tabIds) moved.add(id);
+    // Saved after each group, so a grouping cut short can still be undone.
+    await saveUndo({ kind: "group", windowId, order, tabs: order.filter((id) => moved.has(id)) });
     if (group.groupId === undefined) {
       await chrome.tabGroups
         .update(groupId, { title: group.title, color: group.color })
         .catch((error: unknown) => console.warn(`Nook: couldn't name the ${group.title} group`, error));
     }
   }
-  return moved;
+  // Nothing grouped because every step failed is a failure, not "no tabs to group".
+  if (moved.size === 0 && failure !== undefined) throw failure;
+  return moved.size;
 }
 
 /** Closes tabs that show the same page as another tab in the window. Returns how many closed. */
@@ -228,7 +230,11 @@ async function regroup(tabId: number, windowId: number, tab: ClosedTab, regroupe
   await chrome.tabGroups.update(created, tab.group).catch(() => {});
 }
 
-/** Opens a closed tab again by its address, at the end of its old window, or of the current one if that has closed. */
+/**
+ * Opens a closed tab again by its address, at the end of its old window (a
+ * tab made with no index and no opener goes last, outside any group), or of
+ * the current one if that has closed.
+ */
 async function reopenByUrl(url: string, windowId: number): Promise<chrome.tabs.Tab | undefined> {
   try {
     return await chrome.tabs.create({ url, windowId, active: false });

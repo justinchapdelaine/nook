@@ -171,6 +171,20 @@ test("a group that can't be made doesn't stop the others", async ({ context }) =
   expect(tabs.filter((t) => t.url?.includes("example.org")).every((t) => t.group === undefined)).toBe(true);
 });
 
+test("a grouping where no group can be made reports the failure", async ({ context }) => {
+  const page = context.pages()[0] as Page;
+  await openTabs(page, ["http://a.example.com/", "http://c.example.com/"]);
+  const [worker] = context.serviceWorkers();
+  await worker?.evaluate(() => {
+    chrome.tabs.group = (async () => {
+      throw new Error("Grouping is off");
+    }) as typeof chrome.tabs.group;
+  });
+
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 0, error: "Grouping is off" });
+  expect(await badge(page)).toBe("!");
+});
+
 test("undo puts grouped tabs back beside the same tabs, after a tab to their left closed", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await openTabs(page, ["http://gone.test/", "http://b.example.com/", "http://c.test/", "http://d.example.com/"]);
@@ -214,12 +228,19 @@ for (const from of ["the recently closed list", "their addresses"]) {
       }
     }
 
+    // The user is on a tab in a group of its own, which a tab opened beside it would join.
+    await page.evaluate(async () => {
+      const tab = await chrome.tabs.getCurrent();
+      const groupId = await chrome.tabs.group({ tabIds: tab?.id as number });
+      await chrome.tabGroups.update(groupId, { title: "Here" });
+    });
+
     expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
     // A tab reopened by URL reports an empty URL until its navigation commits.
     await expect
       .poll(() => windowTabs(page))
       .toEqual([
-        { url: page.url() },
+        { url: page.url(), group: "Here" },
         { url: "http://a.test/" },
         { url: "http://g1.test/", group: "Mine" },
         { url: "http://a.test/#2", group: "Mine" },
