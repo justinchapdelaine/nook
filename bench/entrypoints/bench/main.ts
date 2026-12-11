@@ -160,8 +160,12 @@ async function download(modelId: string): Promise<void> {
 async function deleteModel(modelId: string): Promise<void> {
   if (busy) return;
   setBusy(true);
+  const status = $("#download-status");
   try {
     await offscreen.request({ type: "deleteModel", modelId });
+    status.textContent = `Deleted ${modelId}.`;
+  } catch (error) {
+    status.textContent = `Delete failed: ${error}`;
   } finally {
     setBusy(false);
     await refreshModels();
