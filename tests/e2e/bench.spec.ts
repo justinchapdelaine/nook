@@ -69,8 +69,9 @@ test("E7: a step that fails still closes the test tabs", async ({ context, page,
   // Close a test tab while the run waits for an answer, so the later steps on it fail.
   const dialog = page.locator("#step-dialog");
   await expect(dialog).toBeVisible();
-  const tab = fixtureTabs(context)[0];
-  await tab?.close();
+  await expect.poll(() => fixtureTabs(context).length).toBe(3);
+  await fixtureTabs(context)[0]?.close();
+  await expect.poll(() => fixtureTabs(context).length).toBe(2);
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(card.locator(".status")).toHaveText(/Finished|error/, { timeout: 60_000 });
   await expect.poll(() => fixtureTabs(context).length).toBe(0);
@@ -89,17 +90,20 @@ test("Enter in the GPU memory dialog records the reading", async ({ page, extens
   await page.keyboard.press("Enter");
   await expect(dialog).not.toBeVisible();
   expect(await dialog.evaluate((element: HTMLDialogElement) => element.returnValue)).toBe("ok");
+  // Skip works even when the field holds a value its checks would refuse.
+  await page.evaluate(() => document.querySelector<HTMLDialogElement>("#vram-dialog")?.showModal());
+  await dialog.locator("input[name=gb]").fill("3.456");
+  await dialog.getByRole("button", { name: "Skip" }).click();
+  await expect(dialog).not.toBeVisible();
 });
 
 test("Clear results also clears the E7 answers on the page", async ({ page, extensionId }) => {
   await openBench(page, extensionId);
   await page.getByRole("radio", { name: "No" }).check();
   const notes = page.getByRole("textbox", { name: "Notes" });
+  await expect.poll(async () => (await results(page)).e7Manual).toEqual({ tabMenuVisible: "no" });
+  // Clear straight after typing: the click saves the field first, and Clear must still win.
   await notes.fill("Menus took a while");
-  await notes.blur();
-  await expect
-    .poll(async () => (await results(page)).e7Manual)
-    .toEqual({ tabMenuVisible: "no", notes: "Menus took a while" });
   await page.getByRole("button", { name: "Clear results" }).click();
   await expect.poll(async () => (await results(page)).e7Manual).toBeUndefined();
   await expect(page.getByRole("radio", { name: "No" })).not.toBeChecked();
