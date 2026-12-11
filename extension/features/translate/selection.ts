@@ -1,12 +1,11 @@
 // Translate selection: reads the selected text, works out its language, and
 // streams its translation into a bubble under it.
 import { getSettings } from "../../core/settings";
-import { sameLanguage } from "../../core/tasks/language";
 import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
 import type { BubbleView } from "./bubble";
 import { openBubble } from "./bubble";
-import { detectLanguage } from "./detect-language";
+import { detectLanguage, sourceFor } from "./detect-language";
 import { reportFailure } from "./failure";
 import { languageLabel } from "./languages";
 import { joinPieces, paragraphs, piecesOf } from "./segments";
@@ -51,14 +50,12 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
   bubble.setStatus("Translating…", true);
   const container = range?.commonAncestorContainer;
   const near = container instanceof Element ? container : (container?.parentElement ?? null);
-  const [settings, { reliable, guess }] = await Promise.all([getSettings(), detectLanguage(text, near)]);
+  const [settings, language] = await Promise.all([getSettings(), detectLanguage(text, near)]);
   const to = settings.targetLanguage;
   // Closed while the settings or the language were read: there is nothing to translate for.
   if (closed) return;
-  // Only the text itself says it needs no translating: many sites set lang="en" whatever they say.
-  if (reliable && sameLanguage(reliable, to)) return bubble.setStatus(`This is already in ${languageLabel(to)}.`);
-  // A lang attribute naming the target says nothing about this text, and "from English to English" would hand it back.
-  const from = guess && !sameLanguage(guess, to) ? guess : undefined;
+  const { already, from } = sourceFor(language, to);
+  if (already) return bubble.setStatus(`This is already in ${languageLabel(to)}.`);
 
   const fromLabel = from ? ` from ${languageLabel(from)}` : "";
   const working = `Translating${fromLabel}…`;
@@ -77,9 +74,9 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
       }
       // A paragraph too long for one request goes in pieces at sentence ends, as on a page.
       const pieces = part.length > MAX_INPUT_CHARS ? piecesOf(part, from) : [part];
-      const finished: string[] = [];
+      let paragraph = "";
       for (const piece of pieces) {
-        const before = shown + (finished.length > 0 ? joinPieces([...finished, ""], to) : "");
+        const before = shown + (paragraph ? joinPieces([paragraph, ""], to) : "");
         const job = translate(piece, {
           family: settings.model,
           priority: "user",
@@ -98,11 +95,11 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
         cancel = job.cancel;
         if (closed) job.cancel();
         const result = await job.result;
-        finished.push(result.text);
+        paragraph = paragraph ? joinPieces([paragraph, result.text], to) : result.text;
         cut ??= result.cut;
         unsure ||= result.unsure === true;
       }
-      shown += joinPieces(finished, to);
+      shown += paragraph;
     }
     bubble.setText(shown, to);
     const done = `Translated${fromLabel}`;
@@ -111,7 +108,7 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
       length: " (stopped at the length limit)",
     };
     const doubt = unsure ? " (it may not be fully translated)" : "";
-    bubble.setStatus(cut ? `${done}${note[cut]}${doubt}` : `${done}${doubt}`);
+    bubble.setStatus(`${done}${cut ? note[cut] : ""}${doubt}`);
   } catch (error) {
     await reportFailure(error, (status) => bubble.setStatus(status));
   }

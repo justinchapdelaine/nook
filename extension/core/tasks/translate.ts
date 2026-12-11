@@ -118,16 +118,17 @@ export function translate(text: string, options: TranslateOptions): PendingReque
   const clean = cleanerFor(text);
   let current: PendingRequest<unknown> | undefined;
   let cancelled = false;
+  const request = {
+    family: options.family,
+    priority: options.priority,
+    ...translateRequest(text, options.from, options.to),
+  };
+  const handlers = { onLoading: options.onLoading, onReply: (reply: string) => options.onText?.(clean(reply)) };
   const ask = async (temperature: number): Promise<Translation> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: options.family });
-    const request = guardedRequest(
-      { family: options.family, priority: options.priority, ...translateRequest(text, options.from, options.to) },
-      text,
-      { onLoading: options.onLoading, onReply: (reply) => options.onText?.(clean(reply)) },
-      temperature,
-    );
-    current = request;
-    const { text: reply, finishReason } = await request.result;
+    const pending = guardedRequest(request, text, handlers, temperature);
+    current = pending;
+    const { text: reply, finishReason } = await pending.result;
     return { text: clean(reply), cut: CUTS[finishReason] };
   };
   const result = (async () => {

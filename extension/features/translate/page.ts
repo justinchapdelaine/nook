@@ -14,7 +14,7 @@ import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
 import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
-import { detectLanguage } from "./detect-language";
+import { detectLanguage, sourceFor } from "./detect-language";
 import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
@@ -29,14 +29,16 @@ const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
 const cache = new Map<string, string>();
-/** Most translations kept, so a feed left translated for hours doesn't grow without end; the oldest go first. */
+/** Most entries kept per text in a map, so a feed left translated for hours doesn't grow without end. */
 const MAX_CACHED = 5000;
 const cacheKey = (family: string, from: string | undefined, to: string, text: string) =>
   `${family}\n${from ?? ""}\n${to}\n${text}`;
-function remember(key: string, translation: string): void {
-  cache.delete(key);
-  cache.set(key, translation);
-  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as string);
+/** Puts `value` in `map` as its newest entry, letting the oldest go past MAX_CACHED. */
+function remember<V>(map: Map<string, V>, key: string, value: V): V {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_CACHED) map.delete(map.keys().next().value as string);
+  return value;
 }
 
 interface Piece {
@@ -159,14 +161,13 @@ class PageSession {
       if (sample.length >= SAMPLE_CHARS) break;
       sample += `${block.text}\n`;
     }
-    const [settings, { reliable, guess }] = await Promise.all([getSettings(), detectLanguage(sample, body)]);
+    const [settings, language] = await Promise.all([getSettings(), detectLanguage(sample, body)]);
     if (this.stopped) return;
     this.to = settings.targetLanguage;
     this.family = settings.model;
-    // A lang attribute naming the target says nothing about the text, and "from English to English" would hand it back.
-    this.pageLanguage = guess && !sameLanguage(guess, this.to) ? guess : undefined;
-    // Only the text itself says a page needs no translating: many sites set lang="en" whatever they say.
-    if (reliable && sameLanguage(reliable, this.to)) {
+    const { already, from } = sourceFor(language, this.to);
+    this.pageLanguage = from;
+    if (already) {
       this.end(`This page is already in ${languageLabel(this.to)}.`);
       return;
     }
@@ -385,7 +386,7 @@ class PageSession {
           const translation = translations[i];
           piece.state = "done";
           piece.translation = translation;
-          if (translation !== undefined) remember(cacheKey(this.family, from, to, piece.text), translation);
+          if (translation !== undefined) remember(cache, cacheKey(this.family, from, to, piece.text), translation);
           this.queueLinks(entry, piece, from);
         }
         for (const entry of entries) this.finishIfDone(entry);
@@ -429,7 +430,7 @@ class PageSession {
         if (this.stopped) return;
         texts.forEach((text, i) => {
           const translation = translations[i];
-          if (translation !== undefined) remember(this.wordKey(text), translation);
+          if (translation !== undefined) remember(cache, this.wordKey(text), translation);
         });
         void this.pump();
       },
@@ -446,12 +447,7 @@ class PageSession {
 
   /** A text's language when detection on it is reliable, detected once per text. */
   private languageOf(text: string): Promise<string | undefined> {
-    let language = this.languages.get(text);
-    if (!language) {
-      language = detectReliably(text);
-      this.languages.set(text, language);
-    }
-    return language;
+    return this.languages.get(text) ?? remember(this.languages, text, detectReliably(text));
   }
 
   /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
@@ -490,7 +486,7 @@ class PageSession {
       const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
       if (placed === undefined) continue;
       piece.translation = placed;
-      remember(cacheKey(this.family, from, this.to, piece.text), placed);
+      remember(cache, cacheKey(this.family, from, this.to, piece.text), placed);
       if (entry.state === "translated") changed.add(entry);
     }
     for (const entry of changed) this.writeTranslation(entry);
@@ -638,14 +634,17 @@ class PageSession {
       while (!this.stopped && this.roots.size > 0) {
         const roots = [...this.roots].filter((root) => root.isConnected);
         this.roots.clear();
-        const outer = roots.filter((root) => !roots.some((other) => other !== root && other.contains(root)));
-        const before = this.total;
-        for (const root of outer) {
+        const all = new Set(roots);
+        const inAnother = (root: Node) => {
+          for (let node = root.parentNode; node; node = node.parentNode) if (all.has(node)) return true;
+          return false;
+        };
+        for (const root of roots.filter((root) => !inAnother(root))) {
           const blocks = await collectBlocksPaced(root, (node) => !this.owner.has(node));
           if (this.stopped) return;
           for (const block of blocks) this.add(block);
+          if (blocks.length > 0) void this.pump();
         }
-        if (this.total > before) void this.pump();
       }
     } finally {
       this.collecting = false;
@@ -654,11 +653,13 @@ class PageSession {
 
   private release(entry: Entry, changed: ReadonlySet<Text>): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
-    if (entry.state === "pending") this.settle(entry, "skipped");
-    if (entry.state !== "translated") {
-      this.unsettle(entry);
-      return;
-    }
+    this.settle(entry, "skipped");
+    if (entry.state === "translated") this.restore(entry, changed);
+    this.unsettle(entry);
+  }
+
+  /** Puts back what Nook wrote into a translated block the page rewrote, keeping what the page wrote. */
+  private restore(entry: Entry, changed: ReadonlySet<Text>): void {
     const { added, formatted } = entry.block;
     for (const node of added) this.owner.delete(node);
     if (!formatted && added.some((node) => changed.has(node))) {
@@ -670,6 +671,5 @@ class PageSession {
       // A node Nook added that the page wrote into stays, as the page's.
       this.write(() => restoreOriginal(entry.block, changed));
     }
-    this.unsettle(entry);
   }
 }
