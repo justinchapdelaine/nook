@@ -5,7 +5,7 @@ import { gpuInfo } from "../../lib/gpu";
 import { MODELS } from "../../lib/models";
 import type { GpuInfo } from "../../lib/protocol";
 import type { Results } from "../../lib/results";
-import { clearResults, formatResults, loadResults, saveSection } from "../../lib/results";
+import { clearResults, formatResults, loadResults, saveSection, updateSection } from "../../lib/results";
 import { KEYS } from "../../lib/storage-keys";
 import type { RunContext } from "../../suites/context";
 import { runPackageCheck } from "../../suites/e0-package";
@@ -150,8 +150,10 @@ async function download(modelId: string): Promise<void> {
     );
     const seconds = (performance.now() - start) / 1000;
     status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.${unloadError}`;
-    const downloads = ((await loadResults()).downloads as Record<string, unknown>) ?? {};
-    await saveSection("downloads", { ...downloads, [modelId]: { seconds, at: new Date().toISOString() } });
+    await updateSection<Record<string, unknown>>("downloads", (downloads) => ({
+      ...downloads,
+      [modelId]: { seconds, at: new Date().toISOString() },
+    }));
   } catch (error) {
     status.textContent = `Download failed: ${error}`;
   } finally {
@@ -272,20 +274,11 @@ async function run(card: HTMLElement): Promise<void> {
 
 // ---- Manual answers (E7) ----
 
-/** E7 answers being saved, one after another; Clear results waits for them, so none is written back after it. */
-let manualSaves = Promise.resolve();
-
 /** Builds the E7 answer controls and saves each change; fillManual shows the saved answers. */
 function setupManual(): void {
-  const save = (name: string, value: string) => {
-    manualSaves = manualSaves
-      .then(async () => {
-        const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
-        await saveSection("e7Manual", { ...current, [name]: value });
-        await renderResults();
-      })
-      // Caught here so one failed save doesn't stop the saves and clears after it.
-      .catch((error: unknown) => console.error("Saving an E7 answer failed:", error));
+  const save = async (name: string, value: string) => {
+    await updateSection<Record<string, string>>("e7Manual", (answers) => ({ ...answers, [name]: value }));
+    await renderResults();
   };
   for (const span of document.querySelectorAll<HTMLElement>(".answer[data-manual]")) {
     const name = span.dataset.manual ?? "";
@@ -354,8 +347,7 @@ for (const card of document.querySelectorAll<HTMLElement>(".exp")) {
   $("[data-run]", card).addEventListener("click", () => run(card));
 }
 $("#clear").addEventListener("click", async () => {
-  // Clicking blurs a field just typed in, which saves it: wait for that first.
-  await manualSaves;
+  // Clicking blurs a field just typed in, which saves it; the clear is queued after that save.
   await clearResults();
   await chrome.storage.local.remove([KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe]);
   // The E7 answers went with the results, so the page shouldn't still show them.
