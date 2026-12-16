@@ -16,6 +16,10 @@ import type { Plugin } from "vite";
  * injected code calls only WebLLM's own runtime. With `flag`, it acts only while
  * `globalThis[flag]` is true, so the bench can compare both in one build.
  *
+ * Not on a software GPU (SwiftShader, as in the cloud tests): nothing there holds up the browser's
+ * drawing, and SwiftShader loses the device compiling these programs, which would turn a working
+ * load into a failed one. It loses it in the first reply anyway, as with stock WebLLM.
+ *
  * Qwen3.5's q4f16 libraries have two modules: 9 programs and 145. A reply uses about 89, so this
  * compiles some that may never run; they cost only load time.
  *
@@ -29,7 +33,9 @@ const PRELOAD = "yield newPipeline.asyncLoadWebGPUPipelines();";
 
 const recordModules = (enabled: string) => `
             const nookProgramModules = [];
-            if (${enabled}) {
+            const nookInfo = gpuDetectOutput.adapterInfo;
+            const nookSoftwareGpu = nookInfo.isFallbackAdapter === true || /swiftshader/i.test(nookInfo.vendor + " " + nookInfo.architecture);
+            if (${enabled} && !nookSoftwareGpu) {
                 const nookLoad = tvm.withNewScope(() => tvm.detachFromCurrentScope(tvm.getGlobalFunc("ffi.Module.load_from_bytes.webgpu")));
                 tvm.registerFunc("ffi.Module.load_from_bytes.webgpu", (...args) => {
                     const mod = tvm.detachFromCurrentScope(nookLoad(...args));
