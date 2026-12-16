@@ -13,22 +13,25 @@ async function attempt<T>(body: () => Promise<T>): Promise<T | { error: string }
 }
 
 /** Resolves once the tab has finished loading; fails after `seconds`, and stops checking then. */
-async function loaded(tabId: number, seconds: number): Promise<void> {
-  const end = Date.now() + seconds * 1000;
-  while ((await within(seconds, "Reading the test tab", chrome.tabs.get(tabId))).status !== "complete") {
-    if (Date.now() > end) throw new Error(`Loading the test tab did not finish within ${seconds} s`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+function loaded(tabId: number, seconds: number): Promise<void> {
+  let waiting = true;
+  const poll = async () => {
+    while (waiting && (await chrome.tabs.get(tabId)).status !== "complete") {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  return within(seconds, "Loading the test tab", poll()).finally(() => {
+    waiting = false;
+  });
 }
 
 /** Fails a browser API call that never settles, so one stuck call cannot hang the run. */
 function within<T>(seconds: number, what: string, call: Promise<T>): Promise<T> {
-  return Promise.race([
-    call,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`${what} did not finish within ${seconds} s`)), seconds * 1000),
-    ),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not finish within ${seconds} s`)), seconds * 1000);
+  });
+  return Promise.race([call, timeout]).finally(() => clearTimeout(timer));
 }
 
 export async function runHeliumChecks(ctx: RunContext) {

@@ -48,9 +48,10 @@ export function createHost(host: HostName) {
       case "load": {
         const start = performance.now();
         // Cleared first, so an unload that fails here doesn't make every later load fail on it too.
-        const previous = loaded;
-        loaded = null;
-        if (previous) await getEngine().unload();
+        if (loaded) {
+          loaded = null;
+          await getEngine().unload();
+        }
         const contextWindowSize = request.contextWindowSize ?? findModel(request.modelId).overrides.context_window_size;
         onProgress = progress;
         try {
@@ -63,6 +64,7 @@ export function createHost(host: HostName) {
       }
       case "unload": {
         const start = performance.now();
+        // Cleared first, as in "load".
         loaded = null;
         if (engine) await engine.unload();
         return { ms: performance.now() - start };
