@@ -90,15 +90,17 @@ export async function runHeliumChecks(ctx: RunContext) {
     });
 
     // Page language needs the page loaded, and a tab that never loaded may not
-    // reach the recently closed list.
+    // reach the recently closed list, so both steps report a load that failed.
+    const tabLoaded = loaded(first, 20);
     ctx.log("Detecting the test tab's language…");
     result.pageLanguage = await attempt(async () => {
-      await loaded(first, 20);
+      await tabLoaded;
       return within(20, "Detecting page language", chrome.tabs.detectLanguage(first));
     });
 
     ctx.log("Closing a tab and restoring it…");
     result.restore = await attempt(async () => {
+      await tabLoaded;
       // Find the entry by what is new in the list, as Nook's undo does: without
       // the tabs permission, Chromium 153 hides a closed tab's address and title.
       const recent = () => within(20, "Reading closed tabs", chrome.sessions.getRecentlyClosed({ maxResults: 5 }));
