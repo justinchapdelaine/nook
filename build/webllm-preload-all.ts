@@ -24,7 +24,8 @@ import type { Plugin } from "vite";
  * compiles some that may never run; they cost only load time.
  *
  * Vite bundles workers with their own plugin list, and WebLLM runs in a worker, so
- * `preloadAllPrograms` returns both, to spread into a Vite config.
+ * `preloadAllPrograms` returns a config fragment covering both (and dev pre-bundling), to spread
+ * into a Vite config.
  */
 
 // Anchors in the published lib/index.js of @mlc-ai/web-llm 0.2.89. The build fails if one is missing.
@@ -44,12 +45,17 @@ const recordModules = (enabled: string) => `
                 }, true);
             }`;
 
+// The weights have already reported progress 1, and each module's compile would report its own 0
+// to 1 again, for seconds on a cold browser: progress holds at 1 instead of going back.
 const preloadAll = `if (nookProgramModules.length > 0) {
+                const nookProgress = tvm.initProgressCallback;
+                tvm.initProgressCallback = nookProgress.map((report) => (info) => report({ ...info, progress: 1 }));
                 try {
                     for (const mod of nookProgramModules) {
                         yield tvm.asyncLoadWebGPUPipelines(mod);
                     }
                 } finally {
+                    tvm.initProgressCallback = nookProgress;
                     for (const mod of nookProgramModules) mod.dispose();
                 }
             } else {
@@ -60,9 +66,14 @@ const preloadAll = `if (nookProgramModules.length > 0) {
  * The Vite config fragment that applies the patch to the page bundles and to workers. `flag`: the
  * name of a global that turns the patch on, for comparing; left out, it is always on.
  */
-export function preloadAllPrograms(flag?: string): { plugins: Plugin[]; worker: { plugins: () => Plugin[] } } {
+export function preloadAllPrograms(flag?: string) {
   const plugin = patchPlugin(flag ? `globalThis.${flag} === true` : "true");
-  return { plugins: [plugin], worker: { plugins: () => [plugin] } };
+  return {
+    plugins: [plugin],
+    worker: { plugins: () => [plugin] },
+    // Dev servers pre-bundle dependencies without plugins, which would skip the patch.
+    optimizeDeps: { exclude: ["@mlc-ai/web-llm"] },
+  };
 }
 
 function patchPlugin(enabled: string): Plugin {
