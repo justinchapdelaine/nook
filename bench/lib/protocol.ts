@@ -1,3 +1,5 @@
+import type { Pacing, PipelineStats } from "./pipelines";
+
 // Message contract between the benchmark page (or a content script) and an
 // inference host. Both hosts, the service worker and the offscreen
 // document's worker, serve the same requests over a runtime port named
@@ -23,7 +25,8 @@ export type HostRequest =
   | { type: "gpu" }
   | { type: "checkLibs" }
   | { type: "cacheStatus" }
-  | { type: "load"; modelId: string; contextWindowSize?: number }
+  /** `pacing` (E10) limits how many GPU programs compile at once during this load; left out, WebLLM compiles them all at once. */
+  | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing }
   | { type: "unload" }
   | { type: "deleteModel"; modelId: string }
   | { type: "generate"; request: GenerateRequest };
@@ -58,6 +61,8 @@ export type LibCheck = {
 };
 
 export type GenerateResult = {
+  /** GPU programs created during the reply (E10). */
+  pipelines: PipelineStats;
   text: string;
   finishReason: string | null;
   promptTokens: number;
@@ -74,7 +79,14 @@ export type HostResults = {
   checkLibs: LibCheck[];
   cacheStatus: Record<string, boolean>;
   /** `unloadError`: the model loaded before failed to unload, so a fresh engine was used; it may still hold GPU memory. */
-  load: { ms: number; unloadError?: string };
+  load: {
+    ms: number;
+    unloadError?: string;
+    /** When the load started and ended, in epoch ms, and the GPU programs it created (E10). */
+    startedAt: number;
+    endedAt: number;
+    pipelines: PipelineStats;
+  };
   unload: { ms: number };
   deleteModel: null;
   generate: GenerateResult;

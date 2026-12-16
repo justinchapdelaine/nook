@@ -6,12 +6,15 @@
 import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/web-llm";
 import { gpuInfo } from "./gpu";
 import { appConfig, findModel, libUrl, MODELS } from "./models";
+import type { PipelineStats } from "./pipelines";
+import { epochNow, pipelineStats, resetPipelines, watchPipelines } from "./pipelines";
 import { stripEmptyThinkBlock } from "./prompts";
 import type {
   GenerateRequest,
   GenerateResult,
   HostName,
   HostRequest,
+  HostResults,
   HostStatus,
   LibCheck,
   RequestEnvelope,
@@ -21,6 +24,7 @@ import { HEARTBEAT_MS } from "./protocol";
 
 const startedAt = Date.now();
 const config = appConfig(self.location.origin);
+watchPipelines();
 
 export function createHost(host: HostName) {
   let engine: MLCEngine | undefined;
@@ -70,6 +74,10 @@ export function createHost(host: HostName) {
           : undefined;
         const contextWindowSize = request.contextWindowSize ?? findModel(request.modelId).overrides.context_window_size;
         onProgress = progress;
+        // Timed and counted from here, so the unload above isn't part of it.
+        const loadStartedAt = epochNow();
+        resetPipelines(request.pacing);
+        let pipelines: PipelineStats;
         try {
           await getEngine().reload(request.modelId, { context_window_size: contextWindowSize });
         } catch (error) {
@@ -80,9 +88,18 @@ export function createHost(host: HostName) {
           throw unloadError ? new Error(`${error} (the model before failed to unload: ${unloadError})`) : error;
         } finally {
           onProgress = undefined;
+          // Pacing applies to this load only.
+          pipelines = pipelineStats();
+          resetPipelines();
         }
         loaded = { modelId: request.modelId, contextWindowSize };
-        return { ms: performance.now() - start, unloadError };
+        return {
+          ms: performance.now() - start,
+          unloadError,
+          startedAt: loadStartedAt,
+          endedAt: epochNow(),
+          pipelines,
+        } satisfies HostResults["load"];
       }
       case "unload": {
         const start = performance.now();
@@ -121,6 +138,7 @@ async function generate(
   progress: (text: string) => void,
 ): Promise<GenerateResult> {
   const start = performance.now();
+  resetPipelines();
   const chunks = await engine.chat.completions.create({
     messages: request.messages,
     max_tokens: request.maxTokens,
@@ -160,6 +178,7 @@ async function generate(
     decodeTokensPerS: usage?.extra?.decode_tokens_per_s ?? null,
     ttftMs,
     totalMs: performance.now() - start,
+    pipelines: pipelineStats(),
   };
 }
 

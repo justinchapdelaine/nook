@@ -154,3 +154,14 @@ test("E9: the formatting run collects its sentences with Nook's own code and ski
   expect(sentences).toBe(24);
   expect(example).toMatch(/<b1>.*<a2>.*<\/a2>.*<\/b1>/);
 });
+
+test("E10: the load freeze run skips models not downloaded", async ({ page, extensionId }) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e10"]');
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 0.8B");
+  await expect.poll(async () => (await results(page)).e10?.models).toEqual({});
+  expect((await results(page)).e10.modes.stock).toBe("all at once");
+});
