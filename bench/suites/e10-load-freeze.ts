@@ -115,7 +115,7 @@ function summarizeModes(runs: Run[]) {
 }
 
 export async function runLoadFreeze(ctx: RunContext) {
-  const rounds = Number(ctx.options.e10Rounds ?? 2);
+  const rounds = Number(ctx.options.e10Rounds ?? 3);
   const families = ["Qwen3.5-2B", ...(ctx.options.e10Small ? ["Qwen3.5-0.8B"] : [])];
   if (document.visibilityState !== "visible") throw new Error("Keep this tab in front while E10 runs");
   const watch = watchFrames();
@@ -126,9 +126,12 @@ export async function runLoadFreeze(ctx: RunContext) {
       if (!model) continue;
       const runs: Run[] = [];
       try {
-        // Modes alternate within each round, so a cache warming up over the run doesn't favour one mode.
+        // Each round starts one mode later, so over three rounds every mode runs first, second and
+        // third once, and a cache warming up over the run doesn't favour one mode.
+        const modes = Object.keys(MODES);
         for (let round = 1; round <= rounds; round++) {
-          for (const mode of Object.keys(MODES)) {
+          const shift = (round - 1) % modes.length;
+          for (const mode of [...modes.slice(shift), ...modes.slice(0, shift)]) {
             const run = await loadOnce(ctx, watch, model, mode);
             ctx.log(
               `Round ${round}: first reply ${run.reply1.stalledMs} ms stalled, second ${run.reply2?.stalledMs ?? "not run"}.`,
