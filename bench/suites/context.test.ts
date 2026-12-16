@@ -18,6 +18,7 @@ function failingUnload(): HostClient {
 function context(log: string[]): RunContext {
   return {
     log: (message: string) => log.push(message),
+    warn: (message: string) => log.push(message),
     status: () => {},
     askVram: async () => null,
   } as unknown as RunContext;
@@ -30,7 +31,7 @@ describe("withModel", () => {
     const log: string[] = [];
     const run = await withModel(context(log), failingUnload(), model, async () => "scores");
     expect(run.result).toBe("scores");
-    expect(log.at(-1)).toMatch(/^Unloading .* failed: Error: offscreen host stopped responding$/);
+    expect(log.at(-1)).toMatch(/^Unloading .* failed \(Error: offscreen host stopped responding\)/);
   });
 
   it("keeps the run's own error when unloading fails too", async () => {

@@ -229,12 +229,17 @@ async function run(card: HTMLElement): Promise<void> {
     log.textContent += `${new Date().toLocaleTimeString()}  ${message}\n`;
     status.textContent = message;
   };
+  const warnings: string[] = [];
   const ctx: RunContext = {
     offscreen,
     sw,
     shaderF16: shaderF16(),
     cached,
     log: write,
+    warn: (message) => {
+      write(message);
+      warnings.push(message);
+    },
     status: (message) => {
       status.textContent = message;
     },
@@ -259,12 +264,18 @@ async function run(card: HTMLElement): Promise<void> {
     await saveSection(key, {
       ranAt: new Date(start).toISOString(),
       minutes: (Date.now() - start) / 60_000,
+      ...(warnings.length ? { warnings } : {}),
       ...(result as object),
     });
     write("Finished. Results updated below.");
   } catch (error) {
     write(`Stopped with an error: ${error}`);
-    await saveSection(key, { ranAt: new Date(start).toISOString(), error: String(error), options: ctx.options });
+    await saveSection(key, {
+      ranAt: new Date(start).toISOString(),
+      error: String(error),
+      ...(warnings.length ? { warnings } : {}),
+      options: ctx.options,
+    });
   } finally {
     setBusy(false);
     await refreshModels();
