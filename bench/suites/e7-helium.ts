@@ -84,9 +84,13 @@ export async function runHeliumChecks(ctx: RunContext) {
       const visible = await ctx.askStep(
         'Look at the tab strip: is there a blue group named "Nook test" with three tabs? Press Done if yes, Skip if not.',
       );
-      ctx.log("Ungrouping…");
-      await within(20, "Ungrouping tabs", chrome.tabs.ungroup([first, ...others]));
       return { grouped: true, userSawGroup: visible };
+    });
+    // A step of its own, so a failure here keeps the answer above.
+    ctx.log("Ungrouping…");
+    result.ungroup = await attempt(async () => {
+      await within(20, "Ungrouping tabs", chrome.tabs.ungroup([first, ...others]));
+      return { ungrouped: true };
     });
 
     // Page language needs the page loaded, and a tab that never loaded may not

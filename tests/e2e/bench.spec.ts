@@ -55,6 +55,7 @@ test("E7: menus register and the automatic tab checks pass", async ({ context, p
   expect(e7.error).toBeUndefined();
   expect(e7.menus).toEqual({ "tab-a": "ok", "tab-b": "ok", "request-tabs": "ok", probe: "ok" });
   expect(e7.tabGroup).toEqual({ grouped: true, userSawGroup: true });
+  expect(e7.ungroup).toEqual({ ungrouped: true });
   expect(e7.publicSuffix["news.bbc.co.uk"]).toBe("bbc.co.uk");
   expect(e7.detectLanguage.fra.top[0]).toMatch(/^fr /);
   expect(e7.restore, JSON.stringify(e7.restore)).toMatchObject({ found: true, restored: true });
