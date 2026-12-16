@@ -237,7 +237,7 @@ Same machine and browser, run first thing after restarting Helium.
 
 ### Compiling every program while loading (bench 0.1.18)
 
-Why only 9 load early: a model library holds several GPU program modules, and WebLLM compiles ahead only the first module's programs. Bench 0.1.18 patches WebLLM at build time to compile every module's programs during the load, with the asynchronous call (`bench/webllm-preload-patch.ts`). Same machine and browser, run first thing after restarting Helium, with the patch on.
+Why only 9 load early: a model library holds several GPU program modules, and WebLLM compiles ahead only the first module's programs. Bench 0.1.18 patches WebLLM at build time to compile every module's programs during the load, with the asynchronous call (`build/webllm-preload-all.ts`, which Nook now builds with too). Same machine and browser, run first thing after restarting Helium, with the patch on.
 
 - **The freeze is gone.** On the cold first load of 2B, all 154 programs compiled during the load in 5.2 s, and the page stalled only 233 ms of it (longest gap 133 ms): a brief stutter, no freeze. The first reply then built no programs, took 0.18 s to its first word and never stalled. Before, that reply took 7.8 s and froze the browser for 8.4 s.
 - **Every later load and reply was smooth.** Across 18 loads, no gap passed 133 ms, and no reply stalled or built a program. Warm loads compiled all 154 in about 60 ms, since the browser keeps them.
