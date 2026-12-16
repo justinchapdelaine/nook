@@ -235,4 +235,11 @@ Same machine and browser, run first thing after restarting Helium.
 - **Where the 80 programs come from.** WebLLM compiles the 9 programs its model library lists ahead of time with the asynchronous WebGPU call. The other 80 are compiled the first time the model needs them, inside the reply, with the synchronous call (`createComputePipeline`, through the library's `WebGPUCreateShader` hook). A synchronous compile blocks the browser's GPU process until it finishes, which every tab draws through. That fits a cold first reply freezing the browser and a warm one not.
 - **The browser keeps compiled programs until it closes**, so the freeze comes back after each restart.
 
-Open: whether compiling those 80 programs ahead of time with the asynchronous call, during the load, removes the freeze. If the browser reuses a matching program already compiled, the reply's own synchronous compiles would then be instant; that is what a next round has to show.
+### Compiling every program while loading (bench 0.1.18)
+
+Why only 9 load early: a model library holds several GPU program modules, and WebLLM compiles ahead only the first module's programs. Bench 0.1.18 patches WebLLM at build time to compile every module's programs during the load, with the asynchronous call (`bench/webllm-preload-patch.ts`). Same machine and browser, run first thing after restarting Helium, with the patch on.
+
+- **The freeze is gone.** On the cold first load of 2B, all 154 programs compiled during the load in 5.2 s, and the page stalled only 233 ms of it (longest gap 133 ms): a brief stutter, no freeze. The first reply then built no programs, took 0.18 s to its first word and never stalled. Before, that reply took 7.8 s and froze the browser for 8.4 s.
+- **Every later load and reply was smooth.** Across 18 loads, no gap passed 133 ms, and no reply stalled or built a program. Warm loads compiled all 154 in about 60 ms, since the browser keeps them.
+- **The cost is a cold load about 5 s longer** (7.2 s against about 2 s warm), once per browser session, spent in the background with the page still drawing. It compiles more programs than one reply needs (154 against 89), which is harmless.
+- **Pacing still doesn't help.** One at a time matched all at once; a pause after each made every load 8 s longer.
