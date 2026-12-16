@@ -25,8 +25,12 @@ export type HostRequest =
   | { type: "gpu" }
   | { type: "checkLibs" }
   | { type: "cacheStatus" }
-  /** `pacing` (E10) limits how many GPU programs compile at once during this load; left out, WebLLM compiles them all at once. */
-  | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing }
+  /**
+   * E10: `pacing` limits how many GPU programs compile at once during this load; left out, WebLLM
+   * compiles them all at once. `compileAhead` compiles, after the load, the programs a reply compiled
+   * synchronously in an earlier run (see lib/pipelines.ts).
+   */
+  | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing; compileAhead?: boolean }
   | { type: "unload" }
   | { type: "deleteModel"; modelId: string }
   | { type: "generate"; request: GenerateRequest };
@@ -86,6 +90,15 @@ export type HostResults = {
     startedAt: number;
     endedAt: number;
     pipelines: PipelineStats;
+    /** With compileAhead: the programs saved, how many compiled, and when (epoch ms). */
+    ahead?: {
+      saved: number;
+      compiled: number;
+      failed: number;
+      firstError?: string;
+      startedAt: number;
+      endedAt: number;
+    };
   };
   unload: { ms: number };
   deleteModel: null;

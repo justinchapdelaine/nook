@@ -7,7 +7,17 @@ import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/w
 import { gpuInfo } from "./gpu";
 import { appConfig, findModel, libUrl, MODELS } from "./models";
 import type { PipelineStats } from "./pipelines";
-import { epochNow, pipelineStats, resetPipelines, watchPipelines } from "./pipelines";
+import {
+  compileAhead,
+  epochNow,
+  pipelineStats,
+  releaseCompiledAhead,
+  resetPipelines,
+  savedPrograms,
+  savePrograms,
+  takeRecorded,
+  watchPipelines,
+} from "./pipelines";
 import { stripEmptyThinkBlock } from "./prompts";
 import type {
   GenerateRequest,
@@ -38,6 +48,7 @@ export function createHost(host: HostName) {
    */
   const unloadEngine = async () => {
     loaded = null;
+    releaseCompiledAhead();
     try {
       await engine?.unload();
     } catch (error) {
@@ -93,12 +104,24 @@ export function createHost(host: HostName) {
           resetPipelines();
         }
         loaded = { modelId: request.modelId, contextWindowSize };
+        let ahead: HostResults["load"]["ahead"];
+        if (request.compileAhead) {
+          const aheadStartedAt = epochNow();
+          const programs = await savedPrograms(request.modelId);
+          ahead = {
+            saved: programs.length,
+            ...(await compileAhead(programs)),
+            startedAt: aheadStartedAt,
+            endedAt: epochNow(),
+          };
+        }
         return {
           ms: performance.now() - start,
           unloadError,
           startedAt: loadStartedAt,
           endedAt: epochNow(),
           pipelines,
+          ahead,
         } satisfies HostResults["load"];
       }
       case "unload": {
@@ -109,9 +132,19 @@ export function createHost(host: HostName) {
       case "deleteModel":
         await deleteModelAllInfoInCache(request.modelId, config);
         return null;
-      case "generate":
+      case "generate": {
         if (!engine || !loaded) throw new Error("No model loaded");
-        return generate(engine, request.request, progress);
+        const { modelId } = loaded;
+        takeRecorded(); // Only this reply's programs are saved.
+        try {
+          return await generate(engine, request.request, progress);
+        } finally {
+          // Programs the reply compiled with the synchronous call are saved, even when it fails part-way,
+          // so E10 can compile them ahead after a browser restart.
+          const programs = takeRecorded();
+          if (programs.length) await savePrograms(modelId, programs).catch(() => {});
+        }
+      }
     }
   }
 

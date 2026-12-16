@@ -5,7 +5,10 @@
 // and second replies. Each model loads several times in each compile mode:
 // WebLLM's own (every program at once), one at a time, and one at a time
 // with a pause after each (see lib/pipelines.ts), to see whether pacing the
-// compiles shortens the freeze.
+// compiles shortens the freeze. With "compile ahead" on, each load also
+// compiles, with the asynchronous call, the programs an earlier run's first
+// reply compiled synchronously, to see whether that removes the first-reply
+// freeze after a browser restart.
 
 import shared from "../../models/models.json";
 import { SCREENS } from "../lib/fixtures";
@@ -30,7 +33,7 @@ const [first, second] = (SCREENS[0]?.paragraphs ?? []).map((text) => request(tra
 const SETTLE_MS = 1500;
 const BASELINE_MS = 1000;
 
-async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, mode: string) {
+async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, mode: string, ahead: boolean) {
   await unload(ctx, ctx.offscreen, model);
   await ctx.sleep(SETTLE_MS, "Settling");
   const baselineFrom = epochNow();
@@ -39,10 +42,18 @@ async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, m
 
   ctx.status(`Loading ${model.label} (${mode})`);
   const load = await ctx.offscreen.request(
-    { type: "load", modelId: model.id, contextWindowSize: shared.contextWindow, pacing: MODES[mode] },
+    {
+      type: "load",
+      modelId: model.id,
+      contextWindowSize: shared.contextWindow,
+      pacing: MODES[mode],
+      compileAhead: ahead,
+    },
     ctx.status,
   );
-  const { startedAt, endedAt, pipelines } = load;
+  const { startedAt, pipelines } = load;
+  // Compiling ahead comes at the end of the load; its own window is `ahead`, and the load before it is the rest.
+  const endedAt = load.ahead?.startedAt ?? load.endedAt;
   const compileFrom = pipelines.firstAsyncAt ?? endedAt;
   const compileTo = pipelines.lastAsyncDoneAt ?? endedAt;
 
@@ -51,6 +62,11 @@ async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, m
     `${model.label}, ${mode}: loaded in ${Math.round(load.ms)} ms, ${loadSummary.stalledMs} ms stalled ` +
       `(longest ${loadSummary.longestGapMs} ms), ${pipelines.async} GPU programs in ${Math.round(compileTo - compileFrom)} ms.`,
   );
+  const aheadSummary = load.ahead ? watch.summarize(load.ahead.startedAt, load.ahead.endedAt) : undefined;
+  if (load.ahead && aheadSummary)
+    ctx.log(
+      `Compiled ${load.ahead.compiled} of ${load.ahead.saved} saved programs ahead in ${aheadSummary.ms} ms, ${aheadSummary.stalledMs} ms stalled.`,
+    );
 
   // A reply that fails (the GPU lost, say) is recorded, and the next load starts on a fresh device.
   const reply = async (message: typeof first, label: string) => {
@@ -80,6 +96,7 @@ async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, m
     loadMs: Math.round(load.ms),
     pipelines: { async: pipelines.async, sync: pipelines.sync, compileMs: Math.round(compileTo - compileFrom) },
     load: loadSummary,
+    ahead: load.ahead ? { ...load.ahead, ...aheadSummary } : undefined,
     weights: watch.summarize(startedAt, compileFrom),
     compile: watch.summarize(compileFrom, compileTo),
     afterCompile: watch.summarize(compileTo, endedAt),
@@ -117,6 +134,7 @@ function summarizeModes(runs: Run[]) {
 export async function runLoadFreeze(ctx: RunContext) {
   const rounds = Number(ctx.options.e10Rounds ?? 3);
   const families = ["Qwen3.5-2B", ...(ctx.options.e10Small ? ["Qwen3.5-0.8B"] : [])];
+  const ahead = Boolean(ctx.options.e10Ahead);
   if (document.visibilityState !== "visible") throw new Error("Keep this tab in front while E10 runs");
   const watch = watchFrames();
   const models: Record<string, unknown> = {};
@@ -132,7 +150,7 @@ export async function runLoadFreeze(ctx: RunContext) {
         for (let round = 1; round <= rounds; round++) {
           const shift = (round - 1) % modes.length;
           for (const mode of [...modes.slice(shift), ...modes.slice(0, shift)]) {
-            const run = await loadOnce(ctx, watch, model, mode);
+            const run = await loadOnce(ctx, watch, model, mode, ahead);
             const firstWord =
               "ttftMs" in run.reply1 ? `, first word after ${Math.round(run.reply1.ttftMs ?? 0)} ms` : "";
             ctx.log(
@@ -159,6 +177,7 @@ export async function runLoadFreeze(ctx: RunContext) {
     host: "offscreen",
     contextWindow: shared.contextWindow,
     rounds,
+    compileAhead: ahead,
     modes: Object.fromEntries(Object.entries(MODES).map(([mode, pacing]) => [mode, pacing ?? "all at once"])),
     models,
   };
