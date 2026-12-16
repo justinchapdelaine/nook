@@ -23,8 +23,8 @@ import type { Plugin } from "vite";
  * Qwen3.5's q4f16 libraries have two modules: 9 programs and 145. A reply uses about 89, so this
  * compiles some that may never run; they cost only load time.
  *
- * Vite bundles workers with their own plugin list, and WebLLM runs in a worker, so a config adds
- * this plugin to both `plugins` and `worker.plugins`.
+ * Vite bundles workers with their own plugin list, and WebLLM runs in a worker, so
+ * `preloadAllPrograms` returns both, to spread into a Vite config.
  */
 
 // Anchors in the published lib/index.js of @mlc-ai/web-llm 0.2.89. The build fails if one is missing.
@@ -56,9 +56,16 @@ const preloadAll = `if (nookProgramModules.length > 0) {
                 ${PRELOAD}
             }`;
 
-/** `flag`: the name of a global that turns the patch on, for comparing; left out, it is always on. */
-export function preloadAllPrograms(flag?: string): Plugin {
-  const enabled = flag ? `globalThis.${flag} === true` : "true";
+/**
+ * The Vite config fragment that applies the patch to the page bundles and to workers. `flag`: the
+ * name of a global that turns the patch on, for comparing; left out, it is always on.
+ */
+export function preloadAllPrograms(flag?: string): { plugins: Plugin[]; worker: { plugins: () => Plugin[] } } {
+  const plugin = patchPlugin(flag ? `globalThis.${flag} === true` : "true");
+  return { plugins: [plugin], worker: { plugins: () => [plugin] } };
+}
+
+function patchPlugin(enabled: string): Plugin {
   return {
     name: "nook:webllm-preload-all-programs",
     transform(code, id) {

@@ -30,10 +30,8 @@ export default defineConfig({
   vite: ({ mode }) => ({
     define: { __NOOK_TEST_BUILD__: JSON.stringify(mode === "e2e" || mode === "smoke") },
     // WebLLM compiles every GPU program while the model loads, so the first reply after a browser
-    // restart doesn't freeze the browser (see the file). WebLLM runs in a worker, which Vite
-    // bundles with its own plugin list.
-    plugins: [preloadAllPrograms()],
-    worker: { plugins: () => [preloadAllPrograms()] },
+    // restart doesn't freeze the browser (see the file).
+    ...preloadAllPrograms(),
     build: {
       // WebLLM is about 6 MB and is bundled whole into the engine worker.
       chunkSizeWarningLimit: 8000,
