@@ -20,26 +20,20 @@ export type GenerateRequest = {
   jsonSchema?: string;
 };
 
+/** The global the bench's WebLLM patch reads on each load (bench/wxt.config.ts, build/webllm-preload-all.ts). */
+export const PRELOAD_FLAG = "__nookPreloadAllPrograms";
+
 export type HostRequest =
   | { type: "status" }
   | { type: "gpu" }
   | { type: "checkLibs" }
   | { type: "cacheStatus" }
   /**
-   * E10: `pacing` limits how many GPU programs compile at once during this load; left out, WebLLM
-   * compiles them all at once. `compileAhead` compiles, after the load, the programs a reply compiled
-   * synchronously in an earlier run (see lib/pipelines.ts). `preloadAll` has the patched WebLLM compile
-   * every program module's programs during the load, not only the first module's (see
-   * build/webllm-preload-all.ts).
+   * E10: `pacing` compiles this load's GPU programs one at a time (see lib/pipelines.ts); left out,
+   * WebLLM compiles them all at once. `preloadAll` has the patched WebLLM compile every program
+   * module's programs during the load, not only the first module's (see build/webllm-preload-all.ts).
    */
-  | {
-      type: "load";
-      modelId: string;
-      contextWindowSize?: number;
-      pacing?: Pacing;
-      compileAhead?: boolean;
-      preloadAll?: boolean;
-    }
+  | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing; preloadAll?: boolean }
   | { type: "unload" }
   | { type: "deleteModel"; modelId: string }
   | { type: "generate"; request: GenerateRequest };
@@ -99,15 +93,6 @@ export type HostResults = {
     startedAt: number;
     endedAt: number;
     pipelines: PipelineStats;
-    /** With compileAhead: the programs saved, how many compiled, and when (epoch ms). */
-    ahead?: {
-      saved: number;
-      compiled: number;
-      failed: number;
-      firstError?: string;
-      startedAt: number;
-      endedAt: number;
-    };
   };
   unload: { ms: number };
   deleteModel: null;
