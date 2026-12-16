@@ -211,3 +211,19 @@ Run 2026-12-09 on the same machine. Kept counts and chrF came out the same as ab
 - A tag that can't be placed never changes the text, so quality (chrF) is the same.
 
 **Decision:** putting links back ships. Its cost is one short request per text that lost its tags, after the page text is in.
+
+## First-load freeze (E10)
+
+Run 2026-12-16 on the same machine with bench 0.1.15, in Chrome 159.0.8154.58 (not Helium), with the 2B and 0.8B `q4f16` builds at Nook's 8K context window, 3 rounds of each compile mode. How E10 works is in [bench/README.md](../bench/README.md#first-load-freeze-e10). The display ran at 120 Hz (8.3 ms frames).
+
+| Model | Load (median) | GPU programs at load | First reply: programs built, first word | Second reply: first word |
+| --- | --- | --- | --- | --- |
+| 2B | 1.8 s | 9, in 10 to 18 ms | 80; 7.7 s in the very first run, 0.2 s after | 0.08 s |
+| 0.8B | 1.0 s | 9, in 20 to 32 ms | 80; 1.2 s in its first run, 0.18 s after | 0.06 s |
+
+- **The bench page never stalled.** Across 18 loads and 36 replies, no gap between frames passed 33 ms, so no step froze this page in Chrome, not even the cold first reply that took 7.7 s.
+- **WebLLM builds almost all its GPU programs during the first reply, not while loading.** Loading asks for 9; the first reply after each load builds 80 more, and the second none.
+- **The first reply in a fresh browser is the slow one.** It took 7.7 s to its first word. Every later first reply, after an unload and reload, took 0.2 s: the browser keeps compiled programs until it closes. This matches the freeze being seen on first use.
+- **Pacing the compiles at load does nothing useful.** There are only 9 programs then, and they take under 35 ms all at once. Pacing them only made the load 0.4 s longer.
+
+Open: the freeze was seen in Helium, and this run was in Chrome, after the browser's program cache was warm for all but the first load. The next run is in Helium right after a restart, watching for a visible freeze during the first reply, to tell whether the frame count misses it.
