@@ -73,7 +73,8 @@ export type HostResults = {
   gpu: GpuInfo;
   checkLibs: LibCheck[];
   cacheStatus: Record<string, boolean>;
-  load: { ms: number };
+  /** `unloadError`: the model loaded before failed to unload, so a fresh engine was used; it may still hold GPU memory. */
+  load: { ms: number; unloadError?: string };
   unload: { ms: number };
   deleteModel: null;
   generate: GenerateResult;

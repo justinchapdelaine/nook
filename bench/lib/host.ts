@@ -28,6 +28,20 @@ export function createHost(host: HostName) {
   let onProgress: ((text: string) => void) | undefined;
   let queue: Promise<unknown> = Promise.resolve();
 
+  /**
+   * Unloads the model. WebLLM tries a failed unload again on its next reload, so after a
+   * failure the engine is dropped and the next load starts a fresh one.
+   */
+  const unloadEngine = async () => {
+    loaded = null;
+    try {
+      await engine?.unload();
+    } catch (error) {
+      engine = undefined;
+      throw error;
+    }
+  };
+
   const getEngine = () => {
     engine ??= new MLCEngine({ appConfig: config, initProgressCallback: (report) => onProgress?.(report.text) });
     return engine;
@@ -47,26 +61,30 @@ export function createHost(host: HostName) {
       }
       case "load": {
         const start = performance.now();
-        // Cleared first, so an unload that fails here doesn't make every later load fail on it too.
-        if (loaded) {
-          loaded = null;
-          await getEngine().unload();
-        }
+        // A model that won't unload doesn't stop the load: a fresh engine takes over.
+        const unloadError = loaded
+          ? await unloadEngine().then(
+              () => undefined,
+              (error: unknown) => String(error),
+            )
+          : undefined;
         const contextWindowSize = request.contextWindowSize ?? findModel(request.modelId).overrides.context_window_size;
         onProgress = progress;
         try {
           await getEngine().reload(request.modelId, { context_window_size: contextWindowSize });
+        } catch (error) {
+          // A failed load can leave the engine half loaded; start the next one fresh.
+          engine = undefined;
+          throw error;
         } finally {
           onProgress = undefined;
         }
         loaded = { modelId: request.modelId, contextWindowSize };
-        return { ms: performance.now() - start };
+        return { ms: performance.now() - start, unloadError };
       }
       case "unload": {
         const start = performance.now();
-        // Cleared first, as in "load".
-        loaded = null;
-        if (engine) await engine.unload();
+        await unloadEngine();
         return { ms: performance.now() - start };
       }
       case "deleteModel":
