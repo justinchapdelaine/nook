@@ -198,6 +198,7 @@
         <label>Rounds <select name="e10Rounds"><option selected>3</option><option>6</option></select></label>
         <label class="toggle"><input type="checkbox" name="e10Small" checked /> Also run 0.8B</label>
         <label class="toggle"><input type="checkbox" name="e10Ahead" /> Compile saved programs ahead (needs one earlier E10 run in which the models replied)</label>
+        <label class="toggle"><input type="checkbox" name="e10PreloadAll" /> Compile every GPU program while loading (patched WebLLM)</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>
         <details><summary>Log</summary><pre class="log"></pre></details>

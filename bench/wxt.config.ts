@@ -1,4 +1,5 @@
 import { defineConfig } from "wxt";
+import { preloadAllPrograms } from "./webllm-preload-patch.ts";
 
 // Kept in step with MINIMUM_CHROME in extension/wxt.config.ts.
 const MINIMUM_CHROME = "153";
@@ -8,6 +9,10 @@ const MINIMUM_CHROME = "153";
 export default defineConfig({
   imports: false,
   vite: () => ({
+    // E10: lets a load compile every GPU program up front (see the file).
+    plugins: [preloadAllPrograms()],
+    // The offscreen host runs WebLLM in a dedicated worker, which Vite bundles with its own plugins.
+    worker: { plugins: () => [preloadAllPrograms()] },
     build: {
       // WebLLM is about 6 MB and is bundled whole into each host.
       chunkSizeWarningLimit: 8000,
@@ -19,7 +24,7 @@ export default defineConfig({
   manifest: {
     name: "Nook Bench",
     // Bump when the harness changes; the results block records it.
-    version: "0.1.17",
+    version: "0.1.18",
     description: "Benchmarks for Nook: on-device model hosting, speed, memory and translation quality.",
     minimum_chrome_version: MINIMUM_CHROME,
     permissions: [

@@ -88,6 +88,8 @@ export function createHost(host: HostName) {
         // Timed and counted from here, so the unload above isn't part of it.
         const loadStartedAt = epochNow();
         resetPipelines(request.pacing);
+        // Read by the patched WebLLM during reload (see webllm-preload-patch.ts).
+        Object.assign(globalThis, { __nookPreloadAllPrograms: Boolean(request.preloadAll) });
         let pipelines: PipelineStats;
         try {
           await getEngine().reload(request.modelId, { context_window_size: contextWindowSize });

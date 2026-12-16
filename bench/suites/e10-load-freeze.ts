@@ -33,7 +33,14 @@ const [first, second] = (SCREENS[0]?.paragraphs ?? []).map((text) => request(tra
 const SETTLE_MS = 1500;
 const BASELINE_MS = 1000;
 
-async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, mode: string, ahead: boolean) {
+async function loadOnce(
+  ctx: RunContext,
+  watch: FrameWatch,
+  model: BenchModel,
+  mode: string,
+  ahead: boolean,
+  preloadAll: boolean,
+) {
   await unload(ctx, ctx.offscreen, model);
   await ctx.sleep(SETTLE_MS, "Settling");
   const baselineFrom = epochNow();
@@ -48,6 +55,7 @@ async function loadOnce(ctx: RunContext, watch: FrameWatch, model: BenchModel, m
       contextWindowSize: shared.contextWindow,
       pacing: MODES[mode],
       compileAhead: ahead,
+      preloadAll,
     },
     ctx.status,
   );
@@ -135,6 +143,7 @@ export async function runLoadFreeze(ctx: RunContext) {
   const rounds = Number(ctx.options.e10Rounds ?? 3);
   const families = ["Qwen3.5-2B", ...(ctx.options.e10Small ? ["Qwen3.5-0.8B"] : [])];
   const ahead = Boolean(ctx.options.e10Ahead);
+  const preloadAll = Boolean(ctx.options.e10PreloadAll);
   if (document.visibilityState !== "visible") throw new Error("Keep this tab in front while E10 runs");
   const watch = watchFrames();
   const models: Record<string, unknown> = {};
@@ -150,7 +159,7 @@ export async function runLoadFreeze(ctx: RunContext) {
         for (let round = 1; round <= rounds; round++) {
           const shift = (round - 1) % modes.length;
           for (const mode of [...modes.slice(shift), ...modes.slice(0, shift)]) {
-            const run = await loadOnce(ctx, watch, model, mode, ahead);
+            const run = await loadOnce(ctx, watch, model, mode, ahead, preloadAll);
             const firstWord =
               "ttftMs" in run.reply1 ? `, first word after ${Math.round(run.reply1.ttftMs ?? 0)} ms` : "";
             ctx.log(
@@ -178,6 +187,7 @@ export async function runLoadFreeze(ctx: RunContext) {
     contextWindow: shared.contextWindow,
     rounds,
     compileAhead: ahead,
+    preloadAll,
     modes: Object.fromEntries(Object.entries(MODES).map(([mode, pacing]) => [mode, pacing ?? "all at once"])),
     models,
   };
