@@ -1,0 +1,70 @@
+import type { Plugin } from "vite";
+
+/**
+ * A build-time patch to WebLLM 0.2.89 that compiles every GPU program while the model loads,
+ * instead of only the first program module's. Nook and Nook Bench both build with it.
+ *
+ * A model library holds several WebGPU program modules. WebLLM compiles ahead only the programs of
+ * the first one (through the VM's `webgpu.get_fmap`), asynchronously. The rest compile on first
+ * use, synchronously, during the first reply; on Windows that blocks the browser's GPU process and
+ * freezes every tab until the browser has cached them. Bench experiment E10 measured it
+ * (docs/bench-results.md): with this patch the first reply after a browser restart no longer
+ * freezes, and the cold load takes about 5 s longer, in the background.
+ *
+ * The patch wraps the runtime's loader for those modules (`ffi.Module.load_from_bytes.webgpu`),
+ * keeps each module it loads, and preloads all of them in place of the first one alone. The
+ * injected code calls only WebLLM's own runtime. With `flag`, it acts only while
+ * `globalThis[flag]` is true, so the bench can compare both in one build.
+ *
+ * Qwen3.5's q4f16 libraries have two modules: 9 programs and 145. A reply uses about 89, so this
+ * compiles some that may never run; they cost only load time.
+ *
+ * Vite bundles workers with their own plugin list, and WebLLM runs in a worker, so a config adds
+ * this plugin to both `plugins` and `worker.plugins`.
+ */
+
+// Anchors in the published lib/index.js of @mlc-ai/web-llm 0.2.89. The build fails if one is missing.
+const AFTER_INIT = "tvm.initWebGPU(gpuDetectOutput.device);";
+const PRELOAD = "yield newPipeline.asyncLoadWebGPUPipelines();";
+
+const recordModules = (enabled: string) => `
+            const nookProgramModules = [];
+            if (${enabled}) {
+                const nookLoad = tvm.withNewScope(() => tvm.detachFromCurrentScope(tvm.getGlobalFunc("ffi.Module.load_from_bytes.webgpu")));
+                tvm.registerFunc("ffi.Module.load_from_bytes.webgpu", (...args) => {
+                    const mod = tvm.detachFromCurrentScope(nookLoad(...args));
+                    nookProgramModules.push(mod);
+                    return mod;
+                }, true);
+            }`;
+
+const preloadAll = `if (nookProgramModules.length > 0) {
+                try {
+                    for (const mod of nookProgramModules) {
+                        yield tvm.asyncLoadWebGPUPipelines(mod);
+                    }
+                } finally {
+                    for (const mod of nookProgramModules) mod.dispose();
+                }
+            } else {
+                ${PRELOAD}
+            }`;
+
+/** `flag`: the name of a global that turns the patch on, for comparing; left out, it is always on. */
+export function preloadAllPrograms(flag?: string): Plugin {
+  const enabled = flag ? `globalThis.${flag} === true` : "true";
+  return {
+    name: "nook:webllm-preload-all-programs",
+    transform(code, id) {
+      if (!id.replaceAll("\\", "/").includes("/@mlc-ai/web-llm/lib/index.js")) return;
+      for (const anchor of [AFTER_INIT, PRELOAD]) {
+        if (code.split(anchor).length !== 2) {
+          throw new Error(
+            `WebLLM preload patch: expected "${anchor}" once in ${id}; update the patch for this version`,
+          );
+        }
+      }
+      return code.replace(AFTER_INIT, AFTER_INIT + recordModules(enabled)).replace(PRELOAD, preloadAll);
+    },
+  };
+}

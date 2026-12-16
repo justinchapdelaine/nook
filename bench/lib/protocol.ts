@@ -30,7 +30,7 @@ export type HostRequest =
    * compiles them all at once. `compileAhead` compiles, after the load, the programs a reply compiled
    * synchronously in an earlier run (see lib/pipelines.ts). `preloadAll` has the patched WebLLM compile
    * every program module's programs during the load, not only the first module's (see
-   * webllm-preload-patch.ts).
+   * build/webllm-preload-all.ts).
    */
   | {
       type: "load";

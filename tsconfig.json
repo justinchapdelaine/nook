@@ -16,6 +16,6 @@
     "types": ["chrome", "@webgpu/types", "node", "vite/client"],
     "resolveJsonModule": true
   },
-  "include": ["extension/**/*", "bench/**/*", "scripts/**/*", "tests/**/*", "*.config.ts"],
+  "include": ["build/**/*", "extension/**/*", "bench/**/*", "scripts/**/*", "tests/**/*", "*.config.ts"],
   "exclude": ["extension/.output", "extension/.wxt", "bench/.output", "bench/.wxt"]
 }
