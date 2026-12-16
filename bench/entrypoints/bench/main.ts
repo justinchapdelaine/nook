@@ -143,12 +143,13 @@ async function download(modelId: string): Promise<void> {
     await offscreen.request({ type: "load", modelId }, (text) => {
       status.textContent = text;
     });
+    // Timed before the unload, which isn't part of the download and could hang until the host is given up on.
+    const seconds = (performance.now() - start) / 1000;
     // The weights are stored once the load finishes; a failed unload doesn't undo the download.
     const unloadError = await offscreen.request({ type: "unload" }).then(
       () => "",
       (error: unknown) => ` Unloading it afterwards failed (${error}), so it may still hold GPU memory.`,
     );
-    const seconds = (performance.now() - start) / 1000;
     status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.${unloadError}`;
     await updateSection<Record<string, unknown>>("downloads", (downloads) => ({
       ...downloads,
