@@ -30,4 +30,9 @@ describe("summarize", () => {
     ];
     expect(summarize(frames, long, 150, 300)).toMatchObject({ pageLongFrames: 1, pageLongFramesMs: 50 });
   });
+
+  it("counts a gap still open at the end of the window", () => {
+    const frames = [0, 10, 20];
+    expect(summarize(frames, [], 0, 220)).toMatchObject({ longestGapMs: 200, stalledMs: 200, gapsOver100: 1 });
+  });
 });

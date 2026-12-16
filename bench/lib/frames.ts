@@ -40,17 +40,19 @@ export function summarize(frames: readonly number[], longFrames: readonly LongFr
     pageLongFrames: 0,
     pageLongFramesMs: 0,
   };
-  for (let i = 1; i < frames.length; i++) {
-    const a = frames[i - 1] as number;
-    const b = frames[i] as number;
+  const countGap = (a: number, b: number) => {
     const inside = overlap(a, b, from, to);
-    if (inside <= 0) continue;
+    if (inside <= 0) return;
     const gap = b - a;
     summary.longestGapMs = Math.max(summary.longestGapMs, Math.round(gap));
     if (gap > STALL_MS) summary.stalledMs += inside;
     if (gap > 100) summary.gapsOver100++;
     if (gap > 250) summary.gapsOver250++;
-  }
+  };
+  for (let i = 1; i < frames.length; i++) countGap(frames[i - 1] as number, frames[i] as number);
+  // A gap still open at the end of the window (no frame since) counts up to `to`: the screen may still be stuck.
+  const last = frames.at(-1);
+  if (last !== undefined && last < to) countGap(last, to);
   summary.stalledMs = Math.round(summary.stalledMs);
   for (const frame of longFrames) {
     const inside = overlap(frame.start, frame.start + frame.duration, from, to);
