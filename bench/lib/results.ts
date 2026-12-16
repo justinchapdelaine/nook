@@ -12,16 +12,27 @@ export async function loadResults(): Promise<Results> {
   return stored?.schema === RESULTS_SCHEMA ? stored : { schema: RESULTS_SCHEMA };
 }
 
-export async function saveSection(section: string, value: unknown): Promise<Results> {
-  const results = await loadResults();
-  results[section] = value;
-  await chrome.storage.local.set({ [KEYS.results]: results });
-  return results;
+// Writes run one after another: each reads the whole block and writes it back,
+// so two at once would lose one, and a clear could be undone by a write already under way.
+let writes: Promise<unknown> = Promise.resolve();
+function queued<T>(write: () => Promise<T>): Promise<T> {
+  const next = writes.then(write);
+  writes = next.catch(() => {});
+  return next;
 }
 
-export async function clearResults(): Promise<void> {
-  await chrome.storage.local.remove(KEYS.results);
+/** Sets one section to what `update` makes of its current value. */
+export function updateSection<T>(section: string, update: (current: T | undefined) => T): Promise<void> {
+  return queued(async () => {
+    const results = await loadResults();
+    results[section] = update(results[section] as T | undefined);
+    await chrome.storage.local.set({ [KEYS.results]: results });
+  });
 }
+
+export const saveSection = (section: string, value: unknown) => updateSection(section, () => value);
+
+export const clearResults = () => queued(() => chrome.storage.local.remove(KEYS.results));
 
 /** Rounds numbers so the block stays short enough to paste. */
 export function formatResults(results: Results): string {

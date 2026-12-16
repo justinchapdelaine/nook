@@ -5,7 +5,7 @@ import { gpuInfo } from "../../lib/gpu";
 import { MODELS } from "../../lib/models";
 import type { GpuInfo } from "../../lib/protocol";
 import type { Results } from "../../lib/results";
-import { clearResults, formatResults, loadResults, saveSection } from "../../lib/results";
+import { clearResults, formatResults, loadResults, saveSection, updateSection } from "../../lib/results";
 import { KEYS } from "../../lib/storage-keys";
 import type { RunContext } from "../../suites/context";
 import { runPackageCheck } from "../../suites/e0-package";
@@ -143,11 +143,18 @@ async function download(modelId: string): Promise<void> {
     await offscreen.request({ type: "load", modelId }, (text) => {
       status.textContent = text;
     });
-    await offscreen.request({ type: "unload" });
+    // Timed before the unload, which isn't part of the download and could hang until the host is given up on.
     const seconds = (performance.now() - start) / 1000;
-    status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.`;
-    const downloads = ((await loadResults()).downloads as Record<string, unknown>) ?? {};
-    await saveSection("downloads", { ...downloads, [modelId]: { seconds, at: new Date().toISOString() } });
+    // The weights are stored once the load finishes; a failed unload doesn't undo the download.
+    const unloadError = await offscreen.request({ type: "unload" }).then(
+      () => "",
+      (error: unknown) => ` Unloading it afterwards failed (${error}), so it may still hold GPU memory.`,
+    );
+    status.textContent = `Downloaded ${modelId} in ${seconds.toFixed(0)} s.${unloadError}`;
+    await updateSection<Record<string, unknown>>("downloads", (downloads) => ({
+      ...downloads,
+      [modelId]: { seconds, at: new Date().toISOString() },
+    }));
   } catch (error) {
     status.textContent = `Download failed: ${error}`;
   } finally {
@@ -160,8 +167,12 @@ async function download(modelId: string): Promise<void> {
 async function deleteModel(modelId: string): Promise<void> {
   if (busy) return;
   setBusy(true);
+  const status = $("#download-status");
   try {
     await offscreen.request({ type: "deleteModel", modelId });
+    status.textContent = `Deleted ${modelId}.`;
+  } catch (error) {
+    status.textContent = `Delete failed: ${error}`;
   } finally {
     setBusy(false);
     await refreshModels();
@@ -219,12 +230,17 @@ async function run(card: HTMLElement): Promise<void> {
     log.textContent += `${new Date().toLocaleTimeString()}  ${message}\n`;
     status.textContent = message;
   };
+  const warnings: string[] = [];
   const ctx: RunContext = {
     offscreen,
     sw,
     shaderF16: shaderF16(),
     cached,
     log: write,
+    warn: (message) => {
+      write(message);
+      warnings.push(message);
+    },
     status: (message) => {
       status.textContent = message;
     },
@@ -249,12 +265,18 @@ async function run(card: HTMLElement): Promise<void> {
     await saveSection(key, {
       ranAt: new Date(start).toISOString(),
       minutes: (Date.now() - start) / 60_000,
+      ...(warnings.length ? { warnings } : {}),
       ...(result as object),
     });
     write("Finished. Results updated below.");
   } catch (error) {
     write(`Stopped with an error: ${error}`);
-    await saveSection(key, { ranAt: new Date(start).toISOString(), error: String(error), options: ctx.options });
+    await saveSection(key, {
+      ranAt: new Date(start).toISOString(),
+      error: String(error),
+      ...(warnings.length ? { warnings } : {}),
+      options: ctx.options,
+    });
   } finally {
     setBusy(false);
     await refreshModels();
@@ -264,11 +286,10 @@ async function run(card: HTMLElement): Promise<void> {
 
 // ---- Manual answers (E7) ----
 
-async function setupManual(): Promise<void> {
-  const saved = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
+/** Builds the E7 answer controls and saves each change; fillManual shows the saved answers. */
+function setupManual(): void {
   const save = async (name: string, value: string) => {
-    const current = ((await loadResults()).e7Manual as Record<string, string>) ?? {};
-    await saveSection("e7Manual", { ...current, [name]: value });
+    await updateSection<Record<string, string>>("e7Manual", (answers) => ({ ...answers, [name]: value }));
     await renderResults();
   };
   for (const span of document.querySelectorAll<HTMLElement>(".answer[data-manual]")) {
@@ -280,19 +301,25 @@ async function setupManual(): Promise<void> {
       input.type = "radio";
       input.name = name;
       input.value = value;
-      input.checked = saved[name] === value;
       input.addEventListener("change", () => save(name, value));
       label.append(input, value === "yes" ? "Yes, both items" : "No");
       span.append(label);
     }
   }
-  for (const field of document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-    ":is(input, textarea)[data-manual]",
-  )) {
-    const name = field.dataset.manual ?? "";
-    field.value = saved[name] ?? "";
-    field.addEventListener("change", () => save(name, field.value));
+  for (const field of manualFields()) {
+    field.addEventListener("change", () => save(field.dataset.manual ?? "", field.value));
   }
+}
+
+const manualFields = () =>
+  document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(":is(input, textarea)[data-manual]");
+
+/** Shows the saved E7 answers, or none. */
+function fillManual(saved: Record<string, string>): void {
+  for (const radio of document.querySelectorAll<HTMLInputElement>(".answer[data-manual] input")) {
+    radio.checked = saved[radio.name] === radio.value;
+  }
+  for (const field of manualFields()) field.value = saved[field.dataset.manual ?? ""] ?? "";
 }
 
 // ---- Copy ----
@@ -332,8 +359,11 @@ for (const card of document.querySelectorAll<HTMLElement>(".exp")) {
   $("[data-run]", card).addEventListener("click", () => run(card));
 }
 $("#clear").addEventListener("click", async () => {
+  // Clicking blurs a field just typed in, which saves it; the clear is queued after that save.
   await clearResults();
   await chrome.storage.local.remove([KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe]);
+  // The E7 answers went with the results, so the page shouldn't still show them.
+  fillManual({});
   await renderResults();
   await renderEvents();
 });
@@ -351,7 +381,8 @@ $("#env-summary").textContent = found.available
     `Browser: ${navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0] ?? "unknown"}.`
   : `No WebGPU adapter: ${found.error}`;
 await refreshModels();
-await setupManual();
+setupManual();
+fillManual(((await loadResults()).e7Manual as Record<string, string>) ?? {});
 await renderEvents();
 await renderResults();
 document.body.dataset.ready = "true";

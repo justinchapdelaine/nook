@@ -3,7 +3,7 @@
 // and asks for a word hidden at the start.
 import { sentence } from "../lib/fixtures";
 import type { RunContext } from "./context";
-import { preferredVariant, request, usable } from "./context";
+import { preferredVariant, request, unload, usable } from "./context";
 
 const NEEDLE = "marmalade";
 // English is about 4 characters per token; fill to about 60% to leave room for the template.
@@ -43,7 +43,7 @@ export async function runContext(ctx: RunContext) {
       run.error = String(error);
       ctx.log(`${contextWindowSize}: ${run.error}`);
     } finally {
-      await client.request({ type: "unload" }).catch(() => {});
+      await unload(ctx, client, model);
     }
     runs.push(run);
   }

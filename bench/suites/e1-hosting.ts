@@ -7,7 +7,7 @@ import { closeOffscreen, ensureOffscreen } from "../lib/client";
 import type { BenchModel } from "../lib/models";
 import type { HostStatus } from "../lib/protocol";
 import type { RunContext } from "./context";
-import { preferredVariant, request, speed, usable } from "./context";
+import { preferredVariant, request, speed, unload, usable } from "./context";
 
 const PING = request([{ role: "user", content: "Name three colours, separated by commas." }], 24);
 
@@ -17,7 +17,7 @@ async function loadTwice(ctx: RunContext, client: HostClient, model: BenchModel,
   host.firstLoadMs = first.ms;
   ctx.log(`${client.host}: first load ${(first.ms / 1000).toFixed(1)} s.`);
   host.firstReply = speed(await client.request(PING));
-  await client.request({ type: "unload" });
+  await unload(ctx, client, model);
   const repeat = await client.request({ type: "load", modelId: model.id }, ctx.status);
   host.repeatLoadMs = repeat.ms;
   ctx.log(`${client.host}: repeat load ${(repeat.ms / 1000).toFixed(1)} s.`);
@@ -80,7 +80,7 @@ export async function runHosting(ctx: RunContext) {
       host.error = String(error);
     } finally {
       // Free GPU memory even when a step fails, so the next host or experiment starts clean.
-      await client.request({ type: "unload" }).catch(() => {});
+      await unload(ctx, client, model);
     }
   }
 
@@ -114,7 +114,7 @@ export async function runHosting(ctx: RunContext) {
         result.manualStop = "skipped";
       }
     } finally {
-      await ctx.offscreen.request({ type: "unload" }).catch(() => {});
+      await unload(ctx, ctx.offscreen, model);
     }
   }
   return result;
