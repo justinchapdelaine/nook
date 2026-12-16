@@ -133,8 +133,10 @@ export async function runLoadFreeze(ctx: RunContext) {
           const shift = (round - 1) % modes.length;
           for (const mode of [...modes.slice(shift), ...modes.slice(0, shift)]) {
             const run = await loadOnce(ctx, watch, model, mode);
+            const firstWord =
+              "ttftMs" in run.reply1 ? `, first word after ${Math.round(run.reply1.ttftMs ?? 0)} ms` : "";
             ctx.log(
-              `Round ${round}: first reply ${run.reply1.stalledMs} ms stalled, second ${run.reply2?.stalledMs ?? "not run"}.`,
+              `Round ${round}: first reply ${run.reply1.stalledMs} ms stalled${firstWord}, second ${run.reply2?.stalledMs ?? "not run"}.`,
             );
             runs.push({ round, ...run });
           }

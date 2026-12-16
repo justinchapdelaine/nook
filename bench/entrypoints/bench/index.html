@@ -191,7 +191,9 @@
           Loads the model several times while this page counts how long the browser stops drawing, split by load step:
           moving the weights to the GPU, compiling the GPU programs, and the first and second replies. Each round
           compiles the programs three ways: all at once (WebLLM's own way), one at a time, and one at a time with a
-          short pause after each. <strong>Keep this tab in front and leave the mouse still until it finishes.</strong>
+          short pause after each. The browser keeps compiled GPU programs until it closes, so for the cold first load that freezes,
+          <strong>restart the browser, open this page and run E10 first.</strong> Keep this tab in front, and note whether
+          the screen visibly freezes.
         </p>
         <label>Rounds <select name="e10Rounds"><option selected>3</option><option>6</option></select></label>
         <label class="toggle"><input type="checkbox" name="e10Small" checked /> Also run 0.8B</label>
