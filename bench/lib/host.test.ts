@@ -6,6 +6,8 @@ const engines = vi.hoisted(() => {
   (globalThis as { self?: unknown }).self = { location: { origin: "chrome-extension://bench" } };
   return [] as { unloadFails: boolean; reloads: string[] }[];
 });
+/** A model whose load fails, as one that doesn't fit in GPU memory would. */
+const tooBig = vi.hoisted(() => ({ modelId: "" }));
 
 vi.mock("@mlc-ai/web-llm", () => ({
   MLCEngine: class {
@@ -19,6 +21,7 @@ vi.mock("@mlc-ai/web-llm", () => ({
     async reload(modelId: string) {
       // As in WebLLM: a reload unloads first, so a failing unload fails it too.
       await this.unload();
+      if (modelId === tooBig.modelId) throw new Error("out of GPU memory");
       this.state.reloads.push(modelId);
     }
   },
@@ -63,5 +66,16 @@ describe("the bench host after an unload fails", () => {
     expect(reply).toMatchObject({ kind: "result", result: { unloadError: "Error: GPU device lost" } });
     expect(engines[1]?.reloads).toEqual([second?.id]);
     expect(await send(host, { type: "status" })).toMatchObject({ result: { loaded: { modelId: second?.id } } });
+  });
+
+  it("names a model that wouldn't unload when the next load fails too", async () => {
+    const host = createHost("offscreen");
+    await send(host, { type: "load", modelId: first?.id ?? "" });
+    (engines[0] as { unloadFails: boolean }).unloadFails = true;
+    tooBig.modelId = second?.id ?? "";
+    expect(await send(host, { type: "load", modelId: tooBig.modelId })).toMatchObject({
+      kind: "error",
+      error: "Error: out of GPU memory (the model before failed to unload: Error: GPU device lost)",
+    });
   });
 });

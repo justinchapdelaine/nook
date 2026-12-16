@@ -73,9 +73,11 @@ export function createHost(host: HostName) {
         try {
           await getEngine().reload(request.modelId, { context_window_size: contextWindowSize });
         } catch (error) {
-          // A failed load can leave the engine half loaded; start the next one fresh.
+          // A failed load can leave the engine half loaded: free what it can, and start the next one fresh.
+          await engine?.unload().catch(() => {});
           engine = undefined;
-          throw error;
+          // A model that wouldn't unload may be why this one didn't fit, so say so.
+          throw unloadError ? new Error(`${error} (the model before failed to unload: ${unloadError})`) : error;
         } finally {
           onProgress = undefined;
         }
