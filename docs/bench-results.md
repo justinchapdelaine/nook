@@ -211,3 +211,35 @@ Run 2026-12-09 on the same machine. Kept counts and chrF came out the same as ab
 - A tag that can't be placed never changes the text, so quality (chrF) is the same.
 
 **Decision:** putting links back ships. Its cost is one short request per text that lost its tags, after the page text is in.
+
+## First-load freeze (E10)
+
+Run 2026-12-16 on the same machine with bench 0.1.15 in Helium (it reports itself as Chrome 159.0.8154.58), with the 2B and 0.8B `q4f16` builds at Nook's 8K context window, 3 rounds of each compile mode. How E10 works is in [bench/README.md](../bench/README.md#first-load-freeze-e10). The display ran at 120 Hz (8.3 ms frames).
+
+| Model | Load (median) | GPU programs at load | First reply: programs built, first word | Second reply: first word |
+| --- | --- | --- | --- | --- |
+| 2B | 1.8 s | 9, in 10 to 18 ms | 80; 7.7 s in the very first run, 0.2 s after | 0.08 s |
+| 0.8B | 1.0 s | 9, in 20 to 32 ms | 80; 1.2 s in its first run, 0.18 s after | 0.06 s |
+
+- **The bench page never stalled in this run.** Across 18 loads and 36 replies, no gap between frames passed 33 ms, not even during the cold first reply that took 7.7 s. The second run, below, did catch the freeze.
+- **WebLLM builds almost all its GPU programs during the first reply, not while loading.** Loading asks for 9; the first reply after each load builds 80 more, and the second none.
+- **The first reply in a fresh browser is the slow one.** It took 7.7 s to its first word. Every later first reply, after an unload and reload, took 0.2 s: the browser keeps compiled programs until it closes. This matches the freeze being seen on first use.
+- **Pacing the compiles at load does nothing useful.** There are only 9 programs then, and they take under 35 ms all at once. Pacing them only made the load 0.4 s longer.
+
+### Second run, straight after a browser restart (bench 0.1.16)
+
+Same machine and browser, run first thing after restarting Helium.
+
+- **The freeze is the first reply on a cold browser, and this time the page caught it.** The very first reply on 2B took 7.8 s to its first word, and the page drew almost nothing for 8.4 s of its 9.5 s (longest gap 5.5 s). 0.8B's first reply, right after, stalled 1.6 s. Every other reply, and every load, stalled under 0.11 s. The first run had the same 7.7 s wait with no stall, so the freeze doesn't happen every time; why is not known.
+- **The page's own frames were long while it froze** (8.2 s of long animation frames), though the page runs no model code: the whole browser was held up, not the worker.
+- **Where the 80 programs come from.** WebLLM compiles the 9 programs its model library lists ahead of time with the asynchronous WebGPU call. The other 80 are compiled the first time the model needs them, inside the reply, with the synchronous call (`createComputePipeline`, through the library's `WebGPUCreateShader` hook). A synchronous compile blocks the browser's GPU process until it finishes, which every tab draws through. That fits a cold first reply freezing the browser and a warm one not.
+- **The browser keeps compiled programs until it closes**, so the freeze comes back after each restart.
+
+### Compiling every program while loading (bench 0.1.18)
+
+Why only 9 load early: a model library holds several GPU program modules, and WebLLM compiles ahead only the first module's programs. Bench 0.1.18 patches WebLLM at build time to compile every module's programs during the load, with the asynchronous call (`build/webllm-preload-all.ts`, which Nook now builds with too). Same machine and browser, run first thing after restarting Helium, with the patch on.
+
+- **The freeze is gone.** On the cold first load of 2B, all 154 programs compiled during the load in 5.2 s, and the page stalled only 233 ms of it (longest gap 133 ms): a brief stutter, no freeze. The first reply then built no programs, took 0.18 s to its first word and never stalled. Before, that reply took 7.8 s and froze the browser for 8.4 s.
+- **Every later load and reply was smooth.** Across 18 loads, no gap passed 133 ms, and no reply stalled or built a program. Warm loads compiled all 154 in about 60 ms, since the browser keeps them.
+- **The cost is a cold load about 5 s longer** (7.2 s against about 2 s warm), once per browser session, spent in the background with the page still drawing. It compiles more programs than one reply needs (154 against 89), which is harmless.
+- **Pacing still doesn't help.** One at a time matched all at once; a pause after each made every load 8 s longer.

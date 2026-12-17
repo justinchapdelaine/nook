@@ -1,6 +1,6 @@
 # Nook Bench
 
-A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E9, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8 and E9 import its shipped code, but the rest need not follow it.
+A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E10, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8 and E9 import its shipped code, but the rest need not follow it.
 
 ## Install in Helium
 
@@ -29,6 +29,7 @@ GPU memory can't be read from JavaScript, so with the toggle on, the page pauses
 | E7 | page | Tab and toolbar menus, tab groups, language detection, `publicSuffix`, closed-tab restore, optional `tabs` permission, a content script talking to the offscreen host, and the permission list. Partly manual. |
 | E8 | offscreen | Tab grouping quality: Nook's shipped grouping prompt and four variants on five made-up windows, several runs each. Scores agreement with an answer key, replies that check out, agreement between runs, group names and time per reply. See [Tab grouping quality](#tab-grouping-quality-e8). |
 | E9 | offscreen | Inline formatting: 24 sentences with a link and bold text, through Nook's shipped page translation requests, into five languages. Compares wordings of the prompt's tag rule: tags kept, repaired and lost, texts sent again, words inside tags left untranslated, and chrF against plain translation. See [Inline formatting](#inline-formatting-e9). |
+| E10 | offscreen | The first-load freeze: how long the browser stops drawing while a model loads, split by load step (weights to the GPU, compiling GPU programs, first and second reply), with WebLLM's own compiling and two paced ways. See [First-load freeze](#first-load-freeze-e10). |
 
 All generation uses temperature 0 unless the results say otherwise. The q4f16 models run only on GPUs with `shader-f16`; the page picks q4f32 otherwise.
 
@@ -62,6 +63,16 @@ E9 measures Nook's own formatting path: each fixture sentence (the FLORES senten
 - **Counts**, per rule. `kept`: the reply kept every tag, in place. `repaired`: Nook's repair step put dropped tags back around words that came through unchanged. `lost`, with `problems` by kind (missing, moved, misnested, empty). `retried`: texts sent again without tags because a dropped tag may have taken its words with it, as Nook does. `untranslatedTags` of `tagsChecked`: tags in a kept or repaired reply whose words came back exactly as sent, in English, and aren't in the reference as they are (so a name doesn't count); samples are in `untranslated`.
 - **Putting tags back**, per rule, in `restore`: of the sentences that went in without tags (`sentencesLost`), how many got any tag back (`sentences`) once their tags' words were translated on their own and placed as Nook places them, and how many tags with words came back of those lost (`tagsBack` of `tagsLost`). `msPerSentence` is the extra model time per such sentence. `samples` shows where tags went, to check by eye: nothing says where a tag belongs in a translation.
 - **Quality.** chrF of the sentences sent without formatting (`plain`), of the tagged replies with tags stripped (`tagged`), and of the translations as Nook places them, after any text sent again (`placed`). Times are per text. Samples of repairs and losses are in the results.
+
+## First-load freeze (E10)
+
+When a model first loads, the whole browser stops drawing for a few seconds, other tabs included, though WebLLM runs in a worker ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). E10 measures where that comes from, and whether pacing WebLLM's GPU work shortens it.
+
+- **Stalls.** The page records when each frame starts (`requestAnimationFrame`). A gap over 50 ms between two frames is a stall. For each window the results give `stalledMs` (time inside stalls), `longestGapMs` and counts of gaps over 100 and 250 ms. `pageLongFrames` counts long animation frames on the bench page itself: when a stall has none, the page's own scripts didn't cause it. Keep the tab in front; a hidden page draws nothing, and the run warns if that happened.
+- **Load steps.** The host reports when the load started and ended and when WebLLM asked for its first GPU program and got its last, on the same clock as the page, so a load splits into `weights` (the weights going to the GPU, plus setup), `compile` and `afterCompile`. `reply1` and `reply2` are two short translations right after the load; `newPipelines` counts GPU programs created during a reply.
+- **Compile modes.** WebLLM asks for every GPU program at once (`stock`). `oneAtATime` lets one compile at a time, and `paced` adds 50 ms after each. Both work by wrapping `GPUDevice.prototype.createComputePipelineAsync` in the host ([lib/pipelines.ts](lib/pipelines.ts)), without patching WebLLM. Each round loads the model once per mode, and each round starts one mode later, so over three rounds every mode runs first, second and third once and a cache that warms over the run doesn't favour one mode; `modes` gives the medians.
+- **Models.** 2B, and 0.8B when ticked, at the context window Nook loads them with.
+- **Compile every program while loading.** Stock WebLLM compiles most of its GPU programs (80 of 89 for Qwen3.5) during the first reply, with the synchronous `createComputePipeline`, which holds up the browser's GPU process. The cause: a model library holds several GPU program modules, and WebLLM preloads only the first module's programs (9 for Qwen3.5). The bench build patches WebLLM (`build/webllm-preload-all.ts`, applied by Vite at build time; Nook builds with it always on) to keep every program module it loads and preload them all, asynchronously, during the load. **Compile every GPU program while loading** turns the patch on for the run. `pipelines.async` in each run then counts all of them (154 for Qwen3.5 in q4f16), and the first reply's `newPipelines` should drop to near zero. To test it: restart the browser, then run E10 with the box ticked.
 
 ## Commands
 

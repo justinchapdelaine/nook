@@ -1,13 +1,17 @@
 import { defineConfig } from "wxt";
+import { preloadAllPrograms } from "../build/webllm-preload-all.ts";
+import { PRELOAD_FLAG } from "./lib/protocol.ts";
 
 // Kept in step with MINIMUM_CHROME in extension/wxt.config.ts.
 const MINIMUM_CHROME = "153";
 
 // Nook Bench: a test harness, not the Nook extension. It measures what
-// docs/discovery.md left open (experiments E1 to E9) on real hardware.
+// docs/discovery.md left open (experiments E1 to E10) on real hardware.
 export default defineConfig({
   imports: false,
   vite: () => ({
+    // Nook's fix for the first-reply freeze, here behind a flag the host sets per load, so E10 can compare.
+    ...preloadAllPrograms(PRELOAD_FLAG),
     build: {
       // WebLLM is about 6 MB and is bundled whole into each host.
       chunkSizeWarningLimit: 8000,
@@ -19,7 +23,7 @@ export default defineConfig({
   manifest: {
     name: "Nook Bench",
     // Bump when the harness changes; the results block records it.
-    version: "0.1.13",
+    version: "0.1.19",
     description: "Benchmarks for Nook: on-device model hosting, speed, memory and translation quality.",
     minimum_chrome_version: MINIMUM_CHROME,
     permissions: [

@@ -18,6 +18,7 @@ import { runMarkers } from "../../suites/e6-markers";
 import { runHeliumChecks } from "../../suites/e7-helium";
 import { runGroupingQuality } from "../../suites/e8-grouping";
 import { runFormatting } from "../../suites/e9-formatting";
+import { runLoadFreeze } from "../../suites/e10-load-freeze";
 
 const SUITES: Record<string, (ctx: RunContext) => Promise<unknown>> = {
   e0: runPackageCheck,
@@ -30,6 +31,7 @@ const SUITES: Record<string, (ctx: RunContext) => Promise<unknown>> = {
   e7: runHeliumChecks,
   e8: runGroupingQuality,
   e9: runFormatting,
+  e10: runLoadFreeze,
 };
 const EVENT_KEYS = [KEYS.menus, KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe];
 
