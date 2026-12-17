@@ -22,7 +22,6 @@ const STYLE = `
   position: fixed;
   inset: 16px 16px auto auto;
   max-inline-size: min(30em, calc(100% - 32px));
-  max-block-size: calc(100vh - 32px);
 }
 header {
   font-size: 12px;
@@ -95,7 +94,9 @@ export function openBubble(anchor: DOMRect | undefined, label: string, onClose: 
     if (!view.isInside(event)) view.close();
   };
   addEventListener("keydown", onKey, true);
-  document.addEventListener("pointerdown", onPointer, true);
+  // A click elsewhere closes a bubble by a selection, as a new selection starts there. A pinned
+  // one stays while the user reads and scrolls the page, which may take a long summary's while.
+  if (anchor) document.addEventListener("pointerdown", onPointer, true);
 
   if (anchor) resize = placeNext(bubble, anchor);
 

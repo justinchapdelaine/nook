@@ -34,3 +34,8 @@ test("text of an element not laid out keeps a line between blocks and line break
   copy.body.innerHTML = "<div><p>One <b>bold</b>\n  word</p><ul><li>Two</li><li>Three<br>Four</li></ul></div>";
   expect(textOf(copy.body)).toBe("One bold word\nTwo\nThree\nFour");
 });
+
+test("an empty main area gives the body's visible text instead", () => {
+  document.body.innerHTML = `<div role="main"></div><div>The listing</div>`;
+  expect(readPage().text).toBe("The listing");
+});

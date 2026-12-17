@@ -16,9 +16,18 @@ export interface TaskBubble extends BubbleView {
 
 let current: BubbleView | undefined;
 
+/**
+ * Closes the bubble open now, if any. Call it before reading the selection:
+ * closing gives focus back to the text field the user came from, whose
+ * selection is part of what is read.
+ */
+export function closeTaskBubble(): void {
+  current?.close();
+}
+
 /** Opens a bubble as openBubble does, closing the one open before. */
 export function openTaskBubble(anchor: DOMRect | undefined, label: string): TaskBubble {
-  current?.close();
+  closeTaskBubble();
   let job: { cancel(): void } | undefined;
   let closed = false;
   let announced = false;

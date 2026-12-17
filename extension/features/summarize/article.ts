@@ -51,7 +51,8 @@ export function readPage(doc: Document = document): PageText {
     const text = article?.content ? textOf(article.content) : "";
     if (text) return { title: article?.title?.trim() || title, text };
   }
-  const main = doc.querySelector<HTMLElement>("main, [role=main]") ?? doc.body;
+  // The visible text, with its line breaks: of the main area, or of the whole body when that is empty.
   // biome-ignore lint/performance/useDomNodeTextContent: the visible text, with its line breaks, is what is wanted here.
-  return { title, text: main?.innerText.trim() ?? "" };
+  const visible = (element: HTMLElement | null) => element?.innerText.trim() ?? "";
+  return { title, text: visible(doc.querySelector("main, [role=main]")) || visible(doc.body) };
 }

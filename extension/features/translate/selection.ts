@@ -2,7 +2,7 @@
 // streams its translation into a bubble under it.
 
 import { reportFailure } from "../../core/panels/failure";
-import { finishedStatus, openTaskBubble } from "../../core/panels/task-bubble";
+import { closeTaskBubble, finishedStatus, openTaskBubble } from "../../core/panels/task-bubble";
 import { readSelection } from "../../core/selection";
 import { getSettings } from "../../core/settings";
 import type { Translation } from "../../core/tasks/translate";
@@ -15,6 +15,7 @@ import { joinPieces, paragraphs, piecesOf } from "./segments";
 const MAX_SELECTION_CHARS = 4000;
 
 export async function translateSelection(fallbackText = ""): Promise<void> {
+  closeTaskBubble();
   const { text, anchor, near } = readSelection(fallbackText);
   // With nothing selected, or a selection inside a form field (which has no useful rectangle), it shows in the corner.
   const bubble = openTaskBubble(anchor, "Nook translation");

@@ -146,15 +146,19 @@ async function sendTranslation(
   frameUrl?: string,
 ) {
   if (!tab) return;
+  let excluded: string | undefined;
   try {
     const { excludedSites } = await getSettings();
     const hostnames = [tab.url, frameUrl].map((url) => (url ? URL.parse(url)?.hostname : undefined));
-    const hostname = hostnames.find((name) => name && isExcluded(name, excludedSites));
-    if (hostname) return await flashBadge("off", `translation is off on ${hostname}`, "info");
+    excluded = hostnames.find((name) => name && isExcluded(name, excludedSites));
   } catch (error) {
+    // Without the list, Nook can't tell whether translation is off here, so it doesn't translate.
     console.error("Nook: reading the excluded sites failed", error);
+    await flashBadge("!", "can't translate on this page", "error").catch(() => {});
+    return;
   }
-  await sendInPage(tab, message, frameId, "translate");
+  if (excluded) await flashBadge("off", `translation is off on ${excluded}`, "info");
+  else await sendInPage(tab, message, frameId, "translate");
 }
 
 const translateSelection = (tab: chrome.tabs.Tab | undefined, frameId = 0, selectionText?: string, frameUrl?: string) =>

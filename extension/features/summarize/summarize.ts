@@ -3,7 +3,7 @@
 // or in the page's top corner.
 import type { SummarizeTarget } from "../../core/messages";
 import { reportFailure } from "../../core/panels/failure";
-import { finishedStatus, openTaskBubble } from "../../core/panels/task-bubble";
+import { closeTaskBubble, finishedStatus, openTaskBubble, type TaskBubble } from "../../core/panels/task-bubble";
 import { readSelection } from "../../core/selection";
 import { getSettings } from "../../core/settings";
 import { summarize } from "../../core/tasks/summarize";
@@ -14,34 +14,31 @@ const SHORT_CHARS = 250;
 
 /** `selectionText` is the browser's copy of the selection, from a context menu click. */
 export async function summarizeTarget(target: SummarizeTarget, selectionText = ""): Promise<void> {
+  closeTaskBubble();
   const selected = target === "page" ? undefined : readSelection(selectionText);
   // "either" is the selection when there is one, otherwise the page.
   if (selected && (target === "selection" || selected.text)) {
     const bubble = openTaskBubble(selected.anchor, "Nook summary");
     if (!selected.text) return bubble.setStatus("Select some text to summarize first.");
     if (selected.text.length < SHORT_CHARS) return bubble.setStatus("This is short already.");
-    return show(bubble, "selection", selected.text);
+    return show(bubble, "selection", () => ({ text: selected.text }));
   }
-  const bubble = openTaskBubble(undefined, "Nook summary");
-  bubble.setStatus("Summarizing…", true);
-  const { title, text } = readPage();
-  if (!text) return bubble.setStatus("There's no text on this page to summarize.");
-  return show(bubble, "page", text, title);
+  return show(openTaskBubble(undefined, "Nook summary"), "page", readPage);
 }
 
-/** Streams the summary of `text` into `bubble`. */
+/** Reads the text with `read` and streams its summary into `bubble`. */
 async function show(
-  bubble: ReturnType<typeof openTaskBubble>,
+  bubble: TaskBubble,
   kind: "selection" | "page",
-  text: string,
-  title?: string,
+  read: () => { text: string; title?: string },
 ): Promise<void> {
   const working = "Summarizing…";
   bubble.setStatus(working, true);
-  const settings = await getSettings();
-  if (bubble.closed) return;
-  const to = settings.targetLanguage;
   try {
+    const [settings, { text, title }] = await Promise.all([getSettings(), read()]);
+    if (bubble.closed) return;
+    if (!text) return bubble.setStatus("There's no text on this page to summarize.");
+    const to = settings.targetLanguage;
     const job = bubble.track(
       summarize(text, {
         kind,
@@ -49,7 +46,8 @@ async function show(
         to,
         title,
         onLoading: bubble.loading,
-        onPart: (index, count) => bubble.setStatus(`Reading part ${index} of ${count}…`, true),
+        // Only the first part is announced, so a long page doesn't announce one step every few seconds.
+        onPart: (index, count) => bubble.setStatus(`Reading part ${index} of ${count}…`, true, index === 1),
         onText: (sofar) => {
           if (sofar) bubble.setStatus(working, true);
           bubble.setText(sofar, to);
