@@ -10,7 +10,7 @@ import { type CheckedReply, checkedRequest, type Sender, usable } from "./checke
 import { generate } from "./host";
 import { languageName } from "./language";
 
-/** What is summarized: a selection gets a few sentences, a page a gist and bullet points. */
+/** What is summarized: a selection or a whole page, which the prompt names. */
 export type SummaryKind = "selection" | "page";
 
 /** Longest summary: a gist and five bullet points take about 200 tokens in English, more in other scripts. */
@@ -24,10 +24,9 @@ export const NOTES_TOKENS = 384;
  */
 export const MAX_PARTS = 8;
 
-const FORMAT: Record<SummaryKind, string> = {
-  selection: "Write two to four sentences.",
-  page: 'Start with one sentence that says what the page is about, then give up to five short bullet points with its main points, each on a line of its own starting with "• ".',
-};
+/** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
+const FORMAT =
+  'Start with one sentence that gives the gist. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
 const NOUN: Record<SummaryKind, string> = { selection: "text", page: "web page" };
 const PLAIN = "Use only what the text says. Reply in plain text without Markdown, and with no heading or introduction.";
 
@@ -47,7 +46,7 @@ export function summaryPrompt(text: string, { kind, to, title, fromNotes }: Summ
     ? `The user sends notes on a long ${noun}, made part by part, in order. Summarize the whole ${noun} in ${languageName(to)}.`
     : `Summarize the ${noun} the user sends in ${languageName(to)}.`;
   return [
-    { role: "system", content: `${task} ${FORMAT[kind]} ${PLAIN}` },
+    { role: "system", content: `${task} ${FORMAT} ${PLAIN}` },
     { role: "user", content: title ? `Title: ${title}\n\n${text}` : text },
   ];
 }

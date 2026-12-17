@@ -43,9 +43,12 @@ test("a text that fits is summarized in one request, with the title, streamed an
   expect(seen.at(-1)).toBe("The gist.\n• One\n• Two");
 });
 
-test("a selection asks for a few sentences, not bullet points", () => {
-  const [prompt] = summaryPrompt("Text", { kind: "selection", to: "fr" });
-  expect(prompt?.content).toContain("Summarize the text the user sends in French. Write two to four sentences.");
+test("a selection and a page ask for the same gist and bullet points", () => {
+  const [selection] = summaryPrompt("Text", { kind: "selection", to: "fr" });
+  const [page] = summaryPrompt("Text", { kind: "page", to: "fr" });
+  expect(selection?.content).toMatch(/^Summarize the text the user sends in French\. Start with one sentence/);
+  expect(page?.content).toMatch(/^Summarize the web page the user sends in French\. Start with one sentence/);
+  expect(selection?.content.replace("the text", "the web page")).toBe(page?.content);
 });
 
 test("a long text is read in parts, notes on each, then summarized from the notes", async () => {
