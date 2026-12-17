@@ -57,9 +57,10 @@ header {
   margin: var(--nook-space-1) 0 0;
   overflow-wrap: anywhere;
 }
-.lines p, .lines ul { margin: 0; }
-.lines > * + * { margin-block-start: var(--nook-space-1); }
+.lines > * { margin: 0; }
+.lines > * + * { margin-block-start: var(--nook-space-3); }
 .lines ul { padding-inline-start: 1.25em; }
+.lines li + li { margin-block-start: var(--nook-space-1); }
 .lines li::marker { color: var(--nook-lamp); }
 `;
 
