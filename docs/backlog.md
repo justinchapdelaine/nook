@@ -10,6 +10,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 - **Per-site auto-translate**, with an optional host permission asked for each site.
 - **Near-duplicate tabs**, beyond the exact matches Close duplicates finds today.
+- **Summaries, beyond the first version:** a copy button, showing a page's summary again without asking the model, summarizing a tab from the tab menu, and asking questions about the page. Summary quality is unmeasured; a bench round against reference summaries could measure it, and the part size if long pages feel slow.
 - **Frames and shadow roots.** Translate page covers only the top frame and doesn't reach a page's own shadow roots. The Translate selection shortcut also reads only the top frame, so a selection inside an embedded frame gets "Select some text to translate first." (the right-click menu works there).
 
 ## Translation quality
