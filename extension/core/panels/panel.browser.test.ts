@@ -116,3 +116,16 @@ test("a click elsewhere closes a bubble by a selection, but not a pinned one", a
   expect(closed).toEqual(["anchored"]);
   pinned.close();
 });
+
+test("lines starting with a bullet show as a list, and a growing last line only changes its text", () => {
+  const { view, panel } = openTestBubble(new DOMRect(16, 16, 0, 0));
+  const lines = panel.querySelector(".lines") as HTMLElement;
+  view.setLines("The gist.\n• One point");
+  const item = lines.querySelector("li")?.firstChild;
+  view.setLines("The gist.\n• One point that goes on");
+  expect(lines.querySelector("li")?.firstChild).toBe(item);
+  view.setLines("The gist.\n• One point that goes on\n\n• Two");
+  expect([...lines.children].map((child) => child.tagName)).toEqual(["P", "UL"]);
+  expect([...lines.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["One point that goes on", "Two"]);
+  view.close();
+});

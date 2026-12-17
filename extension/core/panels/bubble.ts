@@ -51,7 +51,16 @@ header {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.text:empty { display: none; }
+.text:empty, .lines:empty { display: none; }
+/* A reply in lines, such as a summary: "• " lines as a list, so wrapped lines line up after the bullet. */
+.lines {
+  margin: var(--nook-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.lines p, .lines ul { margin: 0; }
+.lines > * + * { margin-block-start: var(--nook-space-1); }
+.lines ul { padding-inline-start: 1.25em; }
+.lines li::marker { color: var(--nook-lamp); }
 `;
 
 /** Gap between the selection and the bubble, and the least space kept from the viewport's edges. */
@@ -62,6 +71,8 @@ export interface BubbleView {
   setStatus(text: string, working?: boolean, announce?: boolean): void;
   /** `lang` marks the text's language, for screen readers and fonts. */
   setText(text: string, lang?: string): void;
+  /** Like setText, for a reply in lines: each line a paragraph, and lines starting "• " a list. */
+  setLines(text: string, lang?: string): void;
   close(): void;
 }
 
@@ -82,7 +93,9 @@ export function openBubble(anchor: DOMRect | undefined, label: string, onClose: 
   const { panel: bubble } = view;
   const text = document.createElement("p");
   text.className = "text";
-  bubble.append(text);
+  const lines = document.createElement("div");
+  lines.className = "lines";
+  bubble.append(text, lines);
 
   // Escape closes the bubble unless the page used it, say to close its own menu, as the
   // browser's own popups decide. It listens first, so a page that stops the event doesn't
@@ -113,8 +126,62 @@ export function openBubble(anchor: DOMRect | undefined, label: string, onClose: 
       else body.data = value;
       if (lang) text.lang = lang;
     },
+    setLines(value, lang) {
+      renderLines(lines, value);
+      if (lang) lines.lang = lang;
+    },
     close: view.close,
   };
+}
+
+const BULLET = "• ";
+
+/** The blocks `renderLines` makes for one line, as it last made them. */
+interface Line {
+  text: Text;
+  bullet: boolean;
+}
+const rendered = new WeakMap<HTMLElement, Line[]>();
+
+/**
+ * Shows `value` in `box` one line a block, text in text nodes only: a "• "
+ * line as a list item (consecutive ones in one list), any other as a
+ * paragraph, and blank lines left out. A streamed reply mostly only grows
+ * its last line, so that changes just its text node; the blocks are made
+ * again only when a line starts or changes kind.
+ */
+function renderLines(box: HTMLElement, value: string): void {
+  const next = value
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => ({
+      bullet: line.startsWith(BULLET),
+      content: line.startsWith(BULLET) ? line.slice(BULLET.length) : line,
+    }));
+  const shown = rendered.get(box) ?? [];
+  if (next.length === shown.length && next.every((line, i) => line.bullet === shown[i]?.bullet)) {
+    next.forEach((line, i) => {
+      const node = shown[i]?.text;
+      if (node && node.data !== line.content) node.data = line.content;
+    });
+    return;
+  }
+  const blocks: Line[] = [];
+  let list: HTMLUListElement | undefined;
+  box.replaceChildren();
+  for (const line of next) {
+    const block = document.createElement(line.bullet ? "li" : "p");
+    const text = block.appendChild(document.createTextNode(line.content));
+    if (line.bullet) {
+      if (!list) list = box.appendChild(document.createElement("ul"));
+      list.append(block);
+    } else {
+      list = undefined;
+      box.append(block);
+    }
+    blocks.push({ text, bullet: line.bullet });
+  }
+  rendered.set(box, blocks);
 }
 
 /**

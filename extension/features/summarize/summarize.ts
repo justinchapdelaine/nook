@@ -50,12 +50,12 @@ async function show(
         onPart: (index, count) => bubble.setStatus(`Reading part ${index} of ${count}…`, true, index === 1),
         onText: (sofar) => {
           if (sofar) bubble.setStatus(working, true);
-          bubble.setText(sofar, to);
+          bubble.setLines(sofar, to);
         },
       }),
     );
     const summary = await job.result;
-    bubble.setText(summary.text, to);
+    bubble.setLines(summary.text, to);
     const done = kind === "page" ? "Summary of the page" : "Summary of the selection";
     bubble.setStatus(
       finishedStatus(
