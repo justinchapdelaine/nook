@@ -2,6 +2,7 @@
 // (tests/e2e/fake-engine.ts), whose summary is "Summary: " and the text's
 // first five words, upper-cased, and whose notes on a part name the part.
 import type { Page, Worker } from "@playwright/test";
+import type { SummarizeTarget } from "../../extension/core/messages";
 import { expect, nookTest as test } from "./fixtures";
 import { bubble, download, settings } from "./translate-helpers";
 
@@ -10,7 +11,7 @@ test.beforeEach(async ({ serviceWorker }) => {
 });
 
 /** Runs Summarize on the tab at `url`, through the test build's hook, as a menu or the shortcut would. */
-async function summarizeOn(serviceWorker: Worker, page: Page, target: "selection" | "page" | "either") {
+async function summarizeOn(serviceWorker: Worker, page: Page, target: SummarizeTarget) {
   await serviceWorker.evaluate(
     async ([url, target]) => {
       const [tab] = await chrome.tabs.query({ url });

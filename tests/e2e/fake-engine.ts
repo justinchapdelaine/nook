@@ -27,7 +27,7 @@
 //   "echo"      that text comes back as it was, untranslated; alone it is fine
 //   "slow"      the reply comes after 1 s
 //
-// A summary request (its system prompt starts "Summarize" or "The user sends")
+// A summary request (its system prompt starts "Summarize" or "The user sends notes")
 // gets "Summary: " and the first five words of the text, upper-cased, or of its
 // notes; notes on a part are "- NOTES ON PART n". "slow" streams slowly here too.
 //

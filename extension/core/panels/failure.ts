@@ -11,11 +11,7 @@ import { TaskError } from "../tasks/host";
  * nothing, since the user asked for it. `what` names the task in a failure
  * with no advice, as in "Translation failed: …".
  */
-export async function reportFailure(
-  error: unknown,
-  setStatus: (text: string) => void,
-  what = "Translation",
-): Promise<void> {
+export async function reportFailure(error: unknown, setStatus: (text: string) => void, what: string): Promise<void> {
   const reason = error instanceof TaskError ? error.reason : undefined;
   if (reason === "cancelled") return;
   if (reason === "not-downloaded") {

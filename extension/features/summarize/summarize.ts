@@ -1,82 +1,72 @@
 // Summarize selection and Summarize page: read the selected text or the
 // page's article, and stream its summary into a bubble, under the selection
 // or in the page's top corner.
-import type { BubbleView } from "../../core/panels/bubble";
-import { openBubble } from "../../core/panels/bubble";
+import type { SummarizeTarget } from "../../core/messages";
 import { reportFailure } from "../../core/panels/failure";
+import { finishedStatus, openTaskBubble } from "../../core/panels/task-bubble";
 import { readSelection } from "../../core/selection";
 import { getSettings } from "../../core/settings";
-import { type SummaryKind, summarize } from "../../core/tasks/summarize";
+import { summarize } from "../../core/tasks/summarize";
 import { readPage } from "./article";
 
 /** A selection shorter than this is about as short as its summary would be. */
-export const SHORT_CHARS = 250;
-
-/** What to summarize: "either" is the selection when there is one, otherwise the page. */
-export type SummarizeTarget = SummaryKind | "either";
-
-let current: BubbleView | undefined;
+const SHORT_CHARS = 250;
 
 /** `selectionText` is the browser's copy of the selection, from a context menu click. */
 export async function summarizeTarget(target: SummarizeTarget, selectionText = ""): Promise<void> {
-  current?.close();
   const selected = target === "page" ? undefined : readSelection(selectionText);
-  const kind: SummaryKind = target === "selection" || (target === "either" && selected?.text) ? "selection" : "page";
-
-  let cancel: (() => void) | undefined;
-  let closed = false;
-  const where = kind === "selection" ? (selected?.anchor ?? "corner") : "corner";
-  const bubble = openBubble(where, "Nook summary", () => {
-    closed = true;
-    cancel?.();
-    if (current === bubble) current = undefined;
-  });
-  current = bubble;
-
-  if (kind === "selection") {
-    const length = selected?.text.length ?? 0;
-    if (length === 0) return bubble.setStatus("Select some text to summarize first.");
-    if (length < SHORT_CHARS) return bubble.setStatus("This is short already.");
+  // "either" is the selection when there is one, otherwise the page.
+  if (selected && (target === "selection" || selected.text)) {
+    const bubble = openTaskBubble(selected.anchor, "Nook summary");
+    if (!selected.text) return bubble.setStatus("Select some text to summarize first.");
+    if (selected.text.length < SHORT_CHARS) return bubble.setStatus("This is short already.");
+    return show(bubble, "selection", selected.text);
   }
+  const bubble = openTaskBubble(undefined, "Nook summary");
+  bubble.setStatus("Summarizing…", true);
+  const { title, text } = readPage();
+  if (!text) return bubble.setStatus("There's no text on this page to summarize.");
+  return show(bubble, "page", text, title);
+}
 
+/** Streams the summary of `text` into `bubble`. */
+async function show(
+  bubble: ReturnType<typeof openTaskBubble>,
+  kind: "selection" | "page",
+  text: string,
+  title?: string,
+): Promise<void> {
   const working = "Summarizing…";
   bubble.setStatus(working, true);
   const settings = await getSettings();
-  if (closed) return;
-  const { title, text } = kind === "page" ? readPage() : { title: undefined, text: selected?.text ?? "" };
-  if (!text) return bubble.setStatus("There's no text on this page to summarize.");
-
+  if (bubble.closed) return;
   const to = settings.targetLanguage;
-  // The loading percentage is announced once, not at every step.
-  let loading = false;
   try {
-    const job = summarize(text, {
-      kind,
-      family: settings.model,
-      to,
-      title,
-      onLoading: (fraction) => {
-        bubble.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true, !loading);
-        loading = true;
-      },
-      onPart: (index, count) => bubble.setStatus(`Reading part ${index} of ${count}…`, true),
-      onText: (sofar) => {
-        if (sofar) bubble.setStatus(working, true);
-        bubble.setText(sofar, to);
-      },
-    });
-    cancel = job.cancel;
-    if (closed) job.cancel();
+    const job = bubble.track(
+      summarize(text, {
+        kind,
+        family: settings.model,
+        to,
+        title,
+        onLoading: bubble.loading,
+        onPart: (index, count) => bubble.setStatus(`Reading part ${index} of ${count}…`, true),
+        onText: (sofar) => {
+          if (sofar) bubble.setStatus(working, true);
+          bubble.setText(sofar, to);
+        },
+      }),
+    );
     const summary = await job.result;
     bubble.setText(summary.text, to);
-    const notes = [
-      summary.partial ? "of its start only: the page is very long" : "",
-      summary.cut === "repetition" ? "stopped early: the reply began repeating itself" : "",
-      summary.cut === "length" ? "stopped at the length limit" : "",
-      summary.unsure ? "it may not read right" : "",
-    ].filter(Boolean);
     const done = kind === "page" ? "Summary of the page" : "Summary of the selection";
-    bubble.setStatus(`${done}${notes.length ? ` (${notes.join("; ")})` : ""}`);
+    bubble.setStatus(
+      finishedStatus(
+        done,
+        summary.cut,
+        summary.partial === true && "of its start only: the page is very long",
+        summary.unsure === true && "it may not read right",
+      ),
+    );
   } catch (error) {
     await reportFailure(error, (status) => bubble.setStatus(status), "Summary");
   }

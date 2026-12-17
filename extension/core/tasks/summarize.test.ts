@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { GenerateRequest } from "../runtime/protocol";
-import { fitsContext, promptTokens } from "./budget";
+import { estimateTokens, fitsContext, promptTokens } from "./budget";
+import type { Sender } from "./checked";
 import type { Reply, ReplyHandlers } from "./host";
 import {
   cleanSummary,
@@ -8,7 +9,6 @@ import {
   NOTES_TOKENS,
   notesPrompt,
   partsOf,
-  type Sender,
   SUMMARY_TOKENS,
   summarize,
   summaryPrompt,
@@ -76,9 +76,9 @@ test("past the most parts, only the start is summarized, and the summary says so
   expect(summary.partial).toBe(true);
 });
 
-test("the notes on every part fit the summary request, even at their longest", () => {
-  // Two ASCII characters a token is the estimate's own rate, so this is the longest a note can look.
-  const notes = Array.from({ length: MAX_PARTS }, () => "a".repeat(NOTES_TOKENS * 2)).join("\n\n");
+test("the notes on every part fit the summary request, at English's usual length", () => {
+  // English runs about four characters a token, so a note at its token limit is about this long.
+  const notes = Array.from({ length: MAX_PARTS }, () => "a".repeat(NOTES_TOKENS * 4)).join("\n\n");
   const messages = summaryPrompt(notes, { kind: "page", to: "en", title: "t".repeat(200), fromNotes: true });
   expect(fitsContext(promptTokens(messages), SUMMARY_TOKENS)).toBe(true);
 });
@@ -102,13 +102,15 @@ test("a reply at the token limit says so", async () => {
 });
 
 test("parts keep paragraphs whole where they fit, and cut a long one at sentence ends", () => {
-  const fits = (part: string) => part.length <= 30;
-  expect(partsOf("One.\n\nTwo.\nThree.", fits)).toEqual(["One.\n\nTwo.\n\nThree."]);
-  expect(partsOf("First sentence here. Second sentence here.", fits)).toEqual([
+  // The estimate counts two ASCII characters a token, and one more for the blank line between units.
+  expect(partsOf("One.\n\nTwo.\nThree.", 15)).toEqual(["One.\n\nTwo.\n\nThree."]);
+  expect(partsOf("First sentence here. Second sentence here.", 15)).toEqual([
     "First sentence here.",
     "Second sentence here.",
   ]);
-  expect(partsOf("x".repeat(70), fits).every(fits)).toBe(true);
+  expect(partsOf("x".repeat(70), 15).every((part) => estimateTokens(part) <= 15)).toBe(true);
+  // Past the limit it stops, with one part more than the limit to show there is more.
+  expect(partsOf("One.\nTwo.\nThree.\nFour.", 3, 2)).toEqual(["One.", "Two.", "Three."]);
 });
 
 test("notes prompts number their part", () => {

@@ -4,10 +4,9 @@
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
 import { MAX_OUTPUT_TOKENS } from "./budget";
-import { generate, type ReplyHandlers, TaskError } from "./host";
+import { type CheckedReply, checkedRequest, guardedRequest, usable } from "./checked";
+import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { findRepetition } from "./repetition";
-import { inWrongScript } from "./scripts";
 import { hasTags, keepTags, stripTags } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
@@ -75,13 +74,8 @@ export interface TranslateOptions {
   checked?: boolean;
 }
 
-export interface Translation {
-  text: string;
-  /** Set when the reply was cut short: it began repeating itself, or reached the token limit. */
-  cut?: "repetition" | "length";
-  /** Set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see TranslateOptions.checked). */
-  unsure?: boolean;
-}
+/** `unsure` is set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see TranslateOptions.checked). */
+export type Translation = CheckedReply;
 
 /**
  * Tidies a reply for `source`. Small models wrap titles in Markdown emphasis
@@ -91,20 +85,6 @@ export interface Translation {
 export const cleanerFor = (source: string) =>
   source.includes("*") ? (reply: string) => reply.trim() : (reply: string) => reply.replaceAll("*", "").trim();
 
-/** One translation request, stopped and kept up to the loop when the reply starts repeating itself. */
-const guardedRequest = (
-  request: Omit<GenerateRequest, "temperature">,
-  source: string,
-  options: Pick<ReplyHandlers, "onReply" | "onLoading">,
-  temperature = 0,
-) => generate({ ...request, temperature }, { ...options, stopAt: (reply) => findRepetition(reply, source) });
-
-/** The temperature of a checked translation's second try: at 0 the same prompt gives the same reply. */
-const RETRY_TEMPERATURE = 0.5;
-
-/** Why a reply was cut short, as Translation tells it. */
-const CUTS = { stop: undefined, length: "length", stopped: "repetition" } as const;
-
 /** The request for one text, as translate() sends it (Nook Bench sends the same). */
 export const translateRequest = (text: string, from: string | undefined, to: string) => ({
   messages: translatePrompt(text, from, to),
@@ -112,38 +92,17 @@ export const translateRequest = (text: string, from: string | undefined, to: str
 });
 
 export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
-  const clean = cleanerFor(text);
-  let current: PendingRequest<unknown> | undefined;
-  let cancelled = false;
-  const request = {
-    family: options.family,
-    priority: options.priority,
-    ...translateRequest(text, options.from, options.to),
-  };
-  const handlers = { onLoading: options.onLoading, onReply: (reply: string) => options.onText?.(clean(reply)) };
-  const ask = async (temperature: number): Promise<Translation> => {
-    if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: options.family });
-    const pending = guardedRequest(request, text, handlers, temperature);
-    current = pending;
-    const { text: reply, finishReason } = await pending.result;
-    return { text: clean(reply), cut: CUTS[finishReason] };
-  };
-  const result = (async () => {
-    const first = await ask(0);
-    if (!options.checked || (await checksOut(first.text, text, options.from, options.to))) return first;
-    console.warn("Nook: a translation didn't check out; asking once more", first.text);
-    const second = await ask(RETRY_TEMPERATURE);
-    if (await checksOut(second.text, text, options.from, options.to)) return second;
-    // Neither checks out: an empty second reply says less than the first.
-    return { ...(second.text ? second : first), unsure: true };
-  })();
-  return {
-    result,
-    cancel: () => {
-      cancelled = true;
-      current?.cancel();
+  const { from, to } = options;
+  return checkedRequest(
+    { family: options.family, priority: options.priority, ...translateRequest(text, from, to) },
+    text,
+    {
+      clean: cleanerFor(text),
+      checksOut: options.checked ? (reply) => checksOut(reply, text, from, to) : undefined,
+      onText: options.onText,
+      onLoading: options.onLoading,
     },
-  };
+  );
 }
 
 /** Most texts one batch request takes (Nook Bench E6: 4 is about 15% faster per text than 1, with no loss). */
@@ -261,10 +220,6 @@ function lostNumbers(translation: string, text: string): boolean {
   const kept = numbersIn(written);
   return ![...numbers].some((n) => kept.has(n));
 }
-
-/** Whether one translation of `text` can be used at all: not empty, and in the target language's script. */
-const usable = (translation: string, text: string, to: string) =>
-  translation !== "" && !inWrongScript(translation, text, to);
 
 /** Whether a translation of `text` is usable and, when the source language is known, not still in it. */
 async function checksOut(translation: string, text: string, from: string | undefined, to: string): Promise<boolean> {

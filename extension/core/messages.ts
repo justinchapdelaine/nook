@@ -60,15 +60,17 @@ export interface TranslatePageMessage {
 
 /**
  * From the service worker to the in-page script it just injected into a
- * frame: summarize the selection, the page, or ("either") the selection when
- * there is one and otherwise the page. `selectionText` is as in
+ * frame: summarize the target. `selectionText` is as in
  * TranslateSelectionMessage. No reply.
  */
 export interface SummarizeMessage {
   type: "summarize";
-  target: "selection" | "page" | "either";
+  target: SummarizeTarget;
   selectionText?: string;
 }
+
+/** What Summarize reads: the selection, the page, or ("either") the selection when there is one and otherwise the page. */
+export type SummarizeTarget = "selection" | "page" | "either";
 
 /** What the service worker sends the in-page script. */
 export type InPageMessage = TranslateSelectionMessage | TranslatePageMessage | SummarizeMessage;

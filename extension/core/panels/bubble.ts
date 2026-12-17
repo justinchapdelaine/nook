@@ -17,7 +17,7 @@ const STYLE = `
   border-inline-start: 3px solid var(--nook-lamp);
   font: 15px/1.5 var(--nook-font-body);
 }
-/* For the whole page: in the top corner, clear of the page translation indicator in the bottom one, and there however the page scrolls. */
+/* Without a selection to sit by: in the top corner, clear of the page translation indicator in the bottom one, and there however the page scrolls. */
 .bubble.pinned {
   position: fixed;
   inset: 16px 16px auto auto;
@@ -68,12 +68,13 @@ export interface BubbleView {
 
 /**
  * Opens a bubble next to `anchor` (a rectangle in viewport coordinates), or
- * in the viewport's top corner for "corner". `label` names it for screen
- * readers. `onClose` runs once, however it closes.
+ * pinned to the viewport's top corner without one, as for a whole page or a
+ * selection in a form field. `label` names it for screen readers. `onClose`
+ * runs once, however it closes.
  */
-export function openBubble(anchor: DOMRect | "corner", label: string, onClose: () => void): BubbleView {
+export function openBubble(anchor: DOMRect | undefined, label: string, onClose: () => void): BubbleView {
   let resize: ResizeObserver | undefined;
-  const view = openPanel(anchor === "corner" ? "bubble pinned" : "bubble", label, STYLE, () => {
+  const view = openPanel(anchor ? "bubble" : "bubble pinned", label, STYLE, () => {
     resize?.disconnect();
     removeEventListener("keydown", onKey, true);
     document.removeEventListener("pointerdown", onPointer, true);
@@ -96,7 +97,7 @@ export function openBubble(anchor: DOMRect | "corner", label: string, onClose: (
   addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onPointer, true);
 
-  if (anchor !== "corner") resize = placeNext(bubble, anchor);
+  if (anchor) resize = placeNext(bubble, anchor);
 
   // A streamed reply calls these once per token, so leave the DOM alone when nothing
   // changed, and append to the text when it only grew.

@@ -222,7 +222,7 @@ class PageSession {
   /** Stops for good on a failure, and says why. */
   private fail(error: unknown): void {
     this.end("Translation stopped.");
-    void reportFailure(error, (status) => this.indicator?.setStatus(status));
+    void reportFailure(error, (status) => this.indicator?.setStatus(status), "Translation");
   }
 
   /** The indicator once work is over: `status`, with Show original when anything is translated. */
