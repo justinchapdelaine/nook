@@ -185,7 +185,7 @@ async function refreshModel(failure?: string): Promise<void> {
     failure ??
     (downloaded
       ? `${family.label} is downloaded and ready.`
-      : `${family.label} isn't downloaded yet. Translation needs it.`);
+      : `${family.label} isn't downloaded yet. Translation and summaries need it.`);
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
   downloadButton.hidden = downloaded && failure === undefined;
@@ -300,7 +300,7 @@ accessButton.addEventListener("click", () => {
 // Shortcuts
 
 /** Commands in the order the page lists them; the browser lists them alphabetically. */
-const COMMAND_ORDER = ["translate-selection", "translate-page", ...TAB_ACTIONS];
+const COMMAND_ORDER = ["translate-selection", "translate-page", "summarize", ...TAB_ACTIONS];
 
 async function showShortcuts(): Promise<void> {
   const commands = (await chrome.commands.getAll()).filter(

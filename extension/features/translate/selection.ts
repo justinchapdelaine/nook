@@ -1,12 +1,14 @@
 // Translate selection: reads the selected text, works out its language, and
 // streams its translation into a bubble under it.
+
+import type { BubbleView } from "../../core/panels/bubble";
+import { openBubble } from "../../core/panels/bubble";
+import { reportFailure } from "../../core/panels/failure";
+import { readSelection } from "../../core/selection";
 import { getSettings } from "../../core/settings";
 import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
-import type { BubbleView } from "./bubble";
-import { openBubble } from "./bubble";
 import { detectLanguage, sourceFor } from "./detect-language";
-import { reportFailure } from "./failure";
 import { languageLabel } from "./languages";
 import { joinPieces, paragraphs, piecesOf } from "./segments";
 
@@ -15,27 +17,15 @@ const MAX_SELECTION_CHARS = 4000;
 
 let current: BubbleView | undefined;
 
-/** Text selected inside a focused text field, which the document's selection doesn't include. */
-function fieldSelection(): string {
-  const field = document.activeElement;
-  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return "";
-  const { selectionStart: start, selectionEnd: end } = field;
-  // Inputs without text selection (such as checkboxes) report null.
-  return start !== null && end !== null ? field.value.slice(start, end) : "";
-}
-
 export async function translateSelection(fallbackText = ""): Promise<void> {
   current?.close();
-  const selection = getSelection();
-  const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined;
-  const text = (selection?.toString() || fieldSelection() || fallbackText).trim();
-  const anchor = range?.getBoundingClientRect();
+  const { text, anchor, near } = readSelection(fallbackText);
   // With nothing selected, or a selection inside a form field (which has no useful rectangle), show it near the top.
-  const where = anchor && (anchor.width > 0 || anchor.height > 0) ? anchor : new DOMRect(innerWidth - 16, 16, 0, 0);
+  const where = anchor ?? new DOMRect(innerWidth - 16, 16, 0, 0);
 
   let cancel: (() => void) | undefined;
   let closed = false;
-  const bubble = openBubble(where, () => {
+  const bubble = openBubble(where, "Nook translation", () => {
     closed = true;
     cancel?.();
     if (current === bubble) current = undefined;
@@ -48,8 +38,6 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
   }
 
   bubble.setStatus("Translating…", true);
-  const container = range?.commonAncestorContainer;
-  const near = container instanceof Element ? container : (container?.parentElement ?? null);
   const [settings, language] = await Promise.all([getSettings(), detectLanguage(text, near)]);
   const to = settings.targetLanguage;
   // Closed while the settings or the language were read: there is nothing to translate for.

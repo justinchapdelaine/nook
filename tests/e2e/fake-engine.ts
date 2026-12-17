@@ -27,6 +27,10 @@
 //   "echo"      that text comes back as it was, untranslated; alone it is fine
 //   "slow"      the reply comes after 1 s
 //
+// A summary request (its system prompt starts "Summarize" or "The user sends")
+// gets "Summary: " and the first five words of the text, upper-cased, or of its
+// notes; notes on a part are "- NOTES ON PART n". "slow" streams slowly here too.
+//
 // Any other request with a JSON schema is tab grouping: each numbered line goes in a
 // group named after the first word of its title, such as "Recipe".
 // Tab titles containing these words change the reply:
@@ -111,12 +115,24 @@ export function createEngine(): Engine {
         return { finishReason: "stop" };
       }
       if (task !== undefined) throw new Error(`The fake engine knows no task with a "${task}" reply`);
-      const looping = /\bloop\b/i.test(text);
+      const instructions = request.messages[0]?.content ?? "";
+      const part = instructions.match(/^The user sends part (\d+)/)?.[1];
+      const summary = part
+        ? `- NOTES ON PART ${part}`
+        : /^(Summarize|The user sends notes)/.test(instructions)
+          ? `Summary: ${text
+              .replace(/^Title: .*\n\n/, "")
+              .split(/\s+/)
+              .slice(0, 5)
+              .join(" ")
+              .toUpperCase()}`
+          : undefined;
+      const looping = !summary && /\bloop\b/i.test(text);
       const delay = /\bslow\b/i.test(text) ? 300 : 10;
       const merged = /\bmerge\b/i.test(text) ? upper(text).replace(/\s+/g, " ") : upper(text);
       const drifts = /\blost\b/i.test(text) || (/\bstray\b/i.test(text) && request.temperature === 0);
       const translated = (drifts ? "猫" : "") + merged;
-      const reply = /\bmarkdown\b/i.test(text) ? `*${translated}*` : translated;
+      const reply = summary ?? (/\bmarkdown\b/i.test(text) ? `*${translated}*` : translated);
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };
         if (i / 3 >= request.maxTokens) return { finishReason: "length" };

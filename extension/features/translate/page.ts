@@ -8,6 +8,8 @@
 // viewport, and is "user" work when one of them is on screen, so it goes
 // ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
+
+import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
 import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
@@ -15,7 +17,6 @@ import { fitsBatch, translateBatch } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
 import { detectLanguage, sourceFor } from "./detect-language";
-import { reportFailure } from "./failure";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
 import { languageLabel } from "./languages";

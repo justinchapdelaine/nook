@@ -1,6 +1,7 @@
-// The selection bubble: a small panel under the selected text that shows
-// the translation as it streams in. It is one of Nook's in-page panels
-// (panel.ts): a popover in a closed shadow root, with text in text nodes only.
+// The bubble: a small panel under the selected text, or pinned to the
+// viewport's top corner for the whole page, that shows a translation or a
+// summary as it streams in. It is one of Nook's in-page panels (panel.ts): a
+// popover in a closed shadow root, with text in text nodes only.
 import { openPanel } from "./panel";
 
 const STYLE = `
@@ -15,6 +16,13 @@ const STYLE = `
   /* A note in the margin: an amber rule. */
   border-inline-start: 3px solid var(--nook-lamp);
   font: 15px/1.5 var(--nook-font-body);
+}
+/* For the whole page: in the top corner, clear of the page translation indicator in the bottom one, and there however the page scrolls. */
+.bubble.pinned {
+  position: fixed;
+  inset: 16px 16px auto auto;
+  max-inline-size: min(30em, calc(100% - 32px));
+  max-block-size: calc(100vh - 32px);
 }
 header {
   font-size: 12px;
@@ -58,10 +66,14 @@ export interface BubbleView {
   close(): void;
 }
 
-/** Opens a bubble next to `anchor` (a rectangle in viewport coordinates). `onClose` runs once, however it closes. */
-export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
+/**
+ * Opens a bubble next to `anchor` (a rectangle in viewport coordinates), or
+ * in the viewport's top corner for "corner". `label` names it for screen
+ * readers. `onClose` runs once, however it closes.
+ */
+export function openBubble(anchor: DOMRect | "corner", label: string, onClose: () => void): BubbleView {
   let resize: ResizeObserver | undefined;
-  const view = openPanel("bubble", "Nook translation", STYLE, () => {
+  const view = openPanel(anchor === "corner" ? "bubble pinned" : "bubble", label, STYLE, () => {
     resize?.disconnect();
     removeEventListener("keydown", onKey, true);
     document.removeEventListener("pointerdown", onPointer, true);
@@ -84,6 +96,30 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onPointer, true);
 
+  if (anchor !== "corner") resize = placeNext(bubble, anchor);
+
+  // A streamed reply calls these once per token, so leave the DOM alone when nothing
+  // changed, and append to the text when it only grew.
+  const body = text.appendChild(document.createTextNode(""));
+  return {
+    setStatus(value, working = false, announce = true) {
+      view.setStatus(value, announce);
+      view.status.classList.toggle("working", working);
+    },
+    setText(value, lang) {
+      if (value.startsWith(body.data)) body.appendData(value.slice(body.data.length));
+      else body.data = value;
+      if (lang) text.lang = lang;
+    },
+    close: view.close,
+  };
+}
+
+/**
+ * Places the bubble under `anchor`, or above it when there is no room, and
+ * again as it grows. Returns the observer that does it, to disconnect on close.
+ */
+function placeNext(bubble: HTMLElement, anchor: DOMRect): ResizeObserver {
   // Top-layer elements with position: absolute are placed against the
   // document, so the bubble scrolls with the text it belongs to. Fix the
   // anchor in document coordinates now, so placing it again after the page
@@ -108,22 +144,7 @@ export function openBubble(anchor: DOMRect, onClose: () => void): BubbleView {
   };
   place();
   // Growing text can push the bubble past the bottom of the viewport; place it again as it grows.
-  resize = new ResizeObserver(place);
+  const resize = new ResizeObserver(place);
   resize.observe(bubble);
-
-  // A streamed reply calls these once per token, so leave the DOM alone when nothing
-  // changed, and append to the text when it only grew.
-  const body = text.appendChild(document.createTextNode(""));
-  return {
-    setStatus(value, working = false, announce = true) {
-      view.setStatus(value, announce);
-      view.status.classList.toggle("working", working);
-    },
-    setText(value, lang) {
-      if (value.startsWith(body.data)) body.appendData(value.slice(body.data.length));
-      else body.data = value;
-      if (lang) text.lang = lang;
-    },
-    close: view.close,
-  };
+  return resize;
 }

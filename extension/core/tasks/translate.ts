@@ -5,7 +5,7 @@ import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
 import { MAX_OUTPUT_TOKENS } from "./budget";
 import { generate, type ReplyHandlers, TaskError } from "./host";
-import { translated } from "./language";
+import { languageName, translated } from "./language";
 import { findRepetition } from "./repetition";
 import { inWrongScript } from "./scripts";
 import { hasTags, keepTags, stripTags } from "./tags";
@@ -30,9 +30,6 @@ function maxTokensFor(text: string): number {
  * it against CONTEXT_WINDOW).
  */
 export const MAX_INPUT_CHARS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_CHAR);
-
-const englishNames = new Intl.DisplayNames(["en"], { type: "language" });
-const languageName = (code: string) => englishNames.of(code) ?? code;
 
 /**
  * What the prompt says about tags (see tags.ts). Small models took "keep

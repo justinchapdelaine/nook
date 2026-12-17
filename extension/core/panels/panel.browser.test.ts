@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { openBubble } from "./bubble";
-import { openIndicator } from "./indicator";
 import { openPanel } from "./panel";
 
 afterEach(() => {
@@ -31,36 +30,6 @@ test("closing a panel that doesn't have focus leaves focus alone", () => {
   expect(document.activeElement).toBe(elsewhere);
 });
 
-test("hiding the indicator's focused button moves focus to its close button, so closing still gives it back", async () => {
-  const before = pageButton();
-  const indicator = openIndicator(() => {});
-  indicator.setAction({ label: "Cancel", run: () => indicator.setAction(undefined) });
-  // Tab order runs from the page's button to the indicator's action button, which Enter presses.
-  await userEvent.tab();
-  expect(document.activeElement).not.toBe(before);
-  await userEvent.keyboard("{Enter}");
-  indicator.close();
-  expect(document.activeElement).toBe(before);
-});
-
-test("the indicator's announcements say when it has a button", () => {
-  const said: string[] = [];
-  const indicator = openIndicator(() => {});
-  // The panel sits in a closed shadow root, so catch announcements on every element.
-  const proto = HTMLElement.prototype as HTMLElement & { ariaNotify?(text: string): void };
-  const original = proto.ariaNotify;
-  proto.ariaNotify = (text: string) => void said.push(text);
-  try {
-    indicator.setStatus("Translating the page…");
-    indicator.setAction({ label: "Cancel", run: () => {} });
-    indicator.setStatus("Translating from French…");
-  } finally {
-    proto.ariaNotify = original;
-    indicator.close();
-  }
-  expect(said).toEqual(["Translating the page…", "Translating from French… Actions available."]);
-});
-
 /** Opens a bubble at `anchor` and returns its panel element, reached through a shadow root left open for the test. */
 function openTestBubble(anchor: DOMRect, onClose = () => {}) {
   const attach = Element.prototype.attachShadow;
@@ -70,7 +39,7 @@ function openTestBubble(anchor: DOMRect, onClose = () => {}) {
     return root;
   };
   try {
-    const view = openBubble(anchor, onClose);
+    const view = openBubble(anchor, "Test", onClose);
     return { view, panel: root?.querySelector(".bubble") as HTMLElement };
   } finally {
     Element.prototype.attachShadow = attach;

@@ -1,0 +1,124 @@
+import { expect, test } from "vitest";
+import type { GenerateRequest } from "../runtime/protocol";
+import { fitsContext, promptTokens } from "./budget";
+import type { Reply, ReplyHandlers } from "./host";
+import {
+  cleanSummary,
+  MAX_PARTS,
+  NOTES_TOKENS,
+  notesPrompt,
+  partsOf,
+  type Sender,
+  SUMMARY_TOKENS,
+  summarize,
+  summaryPrompt,
+} from "./summarize";
+
+/** A sender that answers each request with `answer(request)`, streamed in one piece, and records the requests. */
+function scripted(answer: (request: GenerateRequest) => string | Reply) {
+  const requests: GenerateRequest[] = [];
+  const send: Sender = (request: GenerateRequest, handlers: ReplyHandlers) => {
+    requests.push(request);
+    const reply = answer(request);
+    const { text, finishReason } = typeof reply === "string" ? { text: reply, finishReason: "stop" as const } : reply;
+    handlers.onReply?.(text);
+    return { result: Promise.resolve({ text, finishReason }), cancel: () => {} };
+  };
+  return { send, requests };
+}
+
+const system = (request: GenerateRequest | undefined) => request?.messages[0]?.content ?? "";
+const user = (request: GenerateRequest | undefined) => request?.messages[1]?.content ?? "";
+const options = { kind: "page" as const, family: "Qwen3.5-2B", to: "en", title: "A page" };
+
+test("a text that fits is summarized in one request, with the title, streamed and cleaned", async () => {
+  const { send, requests } = scripted(() => "**The gist.**\n- One\n* Two");
+  const seen: string[] = [];
+  const summary = await summarize("Some text.", { ...options, onText: (text) => seen.push(text) }, send).result;
+  expect(summary).toEqual({ text: "The gist.\n• One\n• Two", cut: undefined });
+  expect(requests).toHaveLength(1);
+  expect(system(requests[0])).toMatch(/^Summarize the web page the user sends in English\./);
+  expect(user(requests[0])).toBe("Title: A page\n\nSome text.");
+  expect(requests[0]?.priority).toBe("user");
+  expect(seen.at(-1)).toBe("The gist.\n• One\n• Two");
+});
+
+test("a selection asks for a few sentences, not bullet points", () => {
+  const [prompt] = summaryPrompt("Text", { kind: "selection", to: "fr" });
+  expect(prompt?.content).toContain("Summarize the text the user sends in French. Write two to four sentences.");
+});
+
+test("a long text is read in parts, notes on each, then summarized from the notes", async () => {
+  const paragraph = "word ".repeat(1000).trim();
+  const text = Array.from({ length: 12 }, () => paragraph).join("\n\n");
+  const { send, requests } = scripted((request) =>
+    system(request).startsWith("The user sends part") ? "- a note" : "Summary.",
+  );
+  const parts: string[] = [];
+  const summary = await summarize(text, { ...options, onPart: (i, n) => parts.push(`${i}/${n}`) }, send).result;
+  expect(summary.text).toBe("Summary.");
+  expect(summary.partial).toBeUndefined();
+  const count = requests.length - 1;
+  expect(count).toBeGreaterThan(1);
+  expect(parts).toEqual(Array.from({ length: count }, (_, i) => `${i + 1}/${count}`));
+  expect(system(requests[0])).toContain(`part 1 of ${count}`);
+  // Whole paragraphs only: none is cut.
+  for (const request of requests.slice(0, -1)) for (const p of user(request).split("\n\n")) expect(p).toBe(paragraph);
+  expect(system(requests.at(-1))).toContain("notes on a long web page");
+  expect(user(requests.at(-1))).toBe(`Title: A page\n\n${Array(count).fill("• a note").join("\n\n")}`);
+});
+
+test("past the most parts, only the start is summarized, and the summary says so", async () => {
+  const text = Array.from({ length: 400 }, () => "word ".repeat(200)).join("\n");
+  const { send, requests } = scripted(() => "- note");
+  const summary = await summarize(text, options, send).result;
+  expect(requests).toHaveLength(MAX_PARTS + 1);
+  expect(summary.partial).toBe(true);
+});
+
+test("the notes on every part fit the summary request, even at their longest", () => {
+  // Two ASCII characters a token is the estimate's own rate, so this is the longest a note can look.
+  const notes = Array.from({ length: MAX_PARTS }, () => "a".repeat(NOTES_TOKENS * 2)).join("\n\n");
+  const messages = summaryPrompt(notes, { kind: "page", to: "en", title: "t".repeat(200), fromNotes: true });
+  expect(fitsContext(promptTokens(messages), SUMMARY_TOKENS)).toBe(true);
+});
+
+test("a reply in the wrong writing system is asked for once more, warmer", async () => {
+  const { send, requests } = scripted((request) => (request.temperature === 0 ? "这是一个摘要" : "A summary."));
+  const summary = await summarize("Some text.", options, send).result;
+  expect(summary.text).toBe("A summary.");
+  expect(requests.map((r) => r.temperature)).toEqual([0, 0.5]);
+});
+
+test("a reply that fails twice stays, marked unsure", async () => {
+  const { send } = scripted(() => "这是一个摘要");
+  const summary = await summarize("Some text.", options, send).result;
+  expect(summary).toMatchObject({ text: "这是一个摘要", unsure: true });
+});
+
+test("a reply at the token limit says so", async () => {
+  const { send } = scripted(() => ({ text: "Cut", finishReason: "length" }));
+  expect((await summarize("Some text.", options, send).result).cut).toBe("length");
+});
+
+test("parts keep paragraphs whole where they fit, and cut a long one at sentence ends", () => {
+  const fits = (part: string) => part.length <= 30;
+  expect(partsOf("One.\n\nTwo.\nThree.", fits)).toEqual(["One.\n\nTwo.\n\nThree."]);
+  expect(partsOf("First sentence here. Second sentence here.", fits)).toEqual([
+    "First sentence here.",
+    "Second sentence here.",
+  ]);
+  expect(partsOf("x".repeat(70), fits).every(fits)).toBe(true);
+});
+
+test("notes prompts number their part", () => {
+  expect(notesPrompt("Text", 2, 5, "de")[0]?.content).toMatch(
+    /^The user sends part 2 of 5 of a longer text\. Write short notes in German/,
+  );
+});
+
+test("cleaning drops Markdown and keeps numbered lists", () => {
+  expect(cleanSummary("## Heading\n__Bold__ text\n1. First\n\n\n\n- Point")).toBe(
+    "Heading\nBold text\n1. First\n\n• Point",
+  );
+});

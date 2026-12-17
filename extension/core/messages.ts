@@ -58,10 +58,22 @@ export interface TranslatePageMessage {
   type: "translate:page";
 }
 
-/** What the service worker sends the translator. */
-export type TranslatorMessage = TranslateSelectionMessage | TranslatePageMessage;
+/**
+ * From the service worker to the in-page script it just injected into a
+ * frame: summarize the selection, the page, or ("either") the selection when
+ * there is one and otherwise the page. `selectionText` is as in
+ * TranslateSelectionMessage. No reply.
+ */
+export interface SummarizeMessage {
+  type: "summarize";
+  target: "selection" | "page" | "either";
+  selectionText?: string;
+}
 
-/** From the translator: no model is downloaded, so open the settings page at the download step. No reply. */
+/** What the service worker sends the in-page script. */
+export type InPageMessage = TranslateSelectionMessage | TranslatePageMessage | SummarizeMessage;
+
+/** From the in-page script: no model is downloaded, so open the settings page at the download step. No reply. */
 export interface OpenSetupMessage {
   type: "setup:open";
 }
@@ -75,4 +87,13 @@ export interface TranslateActivePageMessage {
   type: "page:translate";
 }
 
-export type NookMessage = RunTabActionMessage | OpenSetupMessage | TranslateActivePageMessage;
+/** From the toolbar menu: summarize the page in the last focused window's active tab, as for TranslateActivePageMessage. No reply. */
+export interface SummarizeActivePageMessage {
+  type: "page:summarize";
+}
+
+export type NookMessage =
+  | RunTabActionMessage
+  | OpenSetupMessage
+  | TranslateActivePageMessage
+  | SummarizeActivePageMessage;

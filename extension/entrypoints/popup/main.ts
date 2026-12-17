@@ -1,5 +1,5 @@
 // The toolbar menu: what a left click on Nook's icon opens. It offers
-// Translate page and the tab actions and hands each to the service worker,
+// Translate page, Summarize page and the tab actions and hands each to the service worker,
 // which reports the result on the badge, as it does for the right-click menus.
 import { isTabAction, type NookMessage } from "../../core/messages";
 
@@ -11,6 +11,7 @@ function run(action: string | undefined): Promise<unknown> {
   if (isTabAction(action))
     return chrome.runtime.sendMessage({ type: "tabs:run", action, reply: "received" } satisfies NookMessage);
   if (action === "translate-page") return chrome.runtime.sendMessage({ type: "page:translate" } satisfies NookMessage);
+  if (action === "summarize") return chrome.runtime.sendMessage({ type: "page:summarize" } satisfies NookMessage);
   if (action === "settings") return chrome.runtime.openOptionsPage();
   return Promise.resolve();
 }

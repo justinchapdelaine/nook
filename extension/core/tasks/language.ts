@@ -5,6 +5,10 @@
 // lang attribute is only a fallback, chosen by the caller.
 import { primaryLanguage } from "../settings";
 
+const englishNames = new Intl.DisplayNames(["en"], { type: "language" });
+/** A language's English name, as prompts give it: "fr" gives "French". */
+export const languageName = (code: string) => englishNames.of(code) ?? code;
+
 /** Enough text for a reliable guess; detection gets slower, not better, past this. */
 export const SAMPLE_CHARS = 2000;
 

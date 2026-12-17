@@ -5,7 +5,7 @@
 // status line and a close button. All text goes into text nodes: model
 // output is never parsed as HTML. The look comes from Nook's design tokens
 // (core/theme/tokens.css), loaded into each shadow root.
-import TOKENS from "../../core/theme/tokens.css?inline";
+import TOKENS from "../theme/tokens.css?inline";
 
 const BASE_STYLE = `
 .panel {

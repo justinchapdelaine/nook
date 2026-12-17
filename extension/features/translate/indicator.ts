@@ -2,7 +2,7 @@
 // bar, and a button (Cancel while translating, Show original after). It is
 // one of Nook's in-page panels (panel.ts): a popover in a closed shadow
 // root, with text in text nodes only.
-import { openPanel } from "./panel";
+import { openPanel } from "../../core/panels/panel";
 
 const STYLE = `
 .indicator {
