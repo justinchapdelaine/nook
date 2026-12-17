@@ -1,5 +1,5 @@
 // The bubble: a small panel under the selected text, or pinned to the
-// viewport's top corner for the whole page, that shows a translation or a
+// viewport's bottom corner for the whole page, that shows a translation or a
 // summary as it streams in. It is one of Nook's in-page panels (panel.ts): a
 // popover in a closed shadow root, with text in text nodes only.
 import { openPanel } from "./panel";
@@ -17,10 +17,10 @@ const STYLE = `
   border-inline-start: 3px solid var(--nook-lamp);
   font: 15px/1.5 var(--nook-font-body);
 }
-/* Without a selection to sit by: in the top corner, clear of the page translation indicator in the bottom one, and there however the page scrolls. */
+/* Without a selection to sit by: in the bottom corner, stacked with the page translation indicator (core/panels/corner.ts), and there however the page scrolls. */
 .bubble.pinned {
   position: fixed;
-  inset: 16px 16px auto auto;
+  inset: auto 16px auto auto;
   max-inline-size: min(30em, calc(100% - 32px));
 }
 header {
@@ -79,18 +79,19 @@ export interface BubbleView {
 
 /**
  * Opens a bubble next to `anchor` (a rectangle in viewport coordinates), or
- * pinned to the viewport's top corner without one, as for a whole page or a
+ * pinned to the viewport's bottom corner without one, as for a whole page or a
  * selection in a form field. `label` names it for screen readers. `onClose`
  * runs once, however it closes.
  */
 export function openBubble(anchor: DOMRect | undefined, label: string, onClose: () => void): BubbleView {
   let resize: ResizeObserver | undefined;
-  const view = openPanel(anchor ? "bubble" : "bubble pinned", label, STYLE, () => {
+  const onClosed = () => {
     resize?.disconnect();
     removeEventListener("keydown", onKey, true);
     document.removeEventListener("pointerdown", onPointer, true);
     onClose();
-  });
+  };
+  const view = openPanel(anchor ? "bubble" : "bubble pinned", label, STYLE, onClosed, { inCorner: !anchor });
   const { panel: bubble } = view;
   const text = document.createElement("p");
   text.className = "text";

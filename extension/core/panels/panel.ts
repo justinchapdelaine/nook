@@ -6,6 +6,7 @@
 // output is never parsed as HTML. The look comes from Nook's design tokens
 // (core/theme/tokens.css), loaded into each shadow root.
 import TOKENS from "../theme/tokens.css?inline";
+import { joinCorner } from "./corner";
 
 const BASE_STYLE = `
 .panel {
@@ -73,8 +74,19 @@ export interface Panel {
   close(): void;
 }
 
-/** Opens a panel, styled by `style` on top of the shared look; `className` names it for the styles and tests. */
-export function openPanel(className: string, label: string, style: string, onClose: () => void): Panel {
+/**
+ * Opens a panel, styled by `style` on top of the shared look; `className`
+ * names it for the styles and tests. A panel opened `inCorner` sits in the
+ * page's bottom corner, stacked with Nook's other panels there (corner.ts),
+ * so `style` sets its right edge and not its bottom.
+ */
+export function openPanel(
+  className: string,
+  label: string,
+  style: string,
+  onClose: () => void,
+  { inCorner = false } = {},
+): Panel {
   const host = document.createElement("div");
   // Keep the page's styles off the host element itself; the shadow root shields the rest.
   host.style.setProperty("all", "initial", "important");
@@ -101,6 +113,7 @@ export function openPanel(className: string, label: string, style: string, onClo
   root.append(sheet, panel);
   document.documentElement.append(host);
   panel.showPopover();
+  const leaveCorner = inCorner ? joinCorner(panel) : undefined;
 
   // Where focus came from when it first moved into the panel, to go back to when the panel closes.
   let focusFrom: HTMLElement | undefined;
@@ -114,6 +127,7 @@ export function openPanel(className: string, label: string, style: string, onClo
     if (closed) return;
     closed = true;
     const hadFocus = root.activeElement !== null;
+    leaveCorner?.();
     host.remove();
     // Without preventScroll the page would jump back to that element, away from where the user has scrolled
     // to read; it still has focus, and the next key press brings it into view.

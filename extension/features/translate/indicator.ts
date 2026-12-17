@@ -7,7 +7,8 @@ import { openPanel } from "../../core/panels/panel";
 const STYLE = `
 .indicator {
   position: fixed;
-  inset: auto 16px 16px auto;
+  /* The bottom is set by the corner stack (core/panels/corner.ts). */
+  inset: auto 16px auto auto;
   /* em, not rem: rem follows the web page's root font size. 100% is the page's width without its scrollbar. */
   max-inline-size: min(27em, calc(100% - 32px));
   padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
@@ -43,7 +44,7 @@ export interface IndicatorView {
 
 /** Opens the indicator in the page's corner. `onClose` runs once, when the user closes it or close() is called. */
 export function openIndicator(onClose: () => void): IndicatorView {
-  const view = openPanel("indicator", "Nook page translation", STYLE, onClose);
+  const view = openPanel("indicator", "Nook page translation", STYLE, onClose, { inCorner: true });
   const action = document.createElement("button");
   action.type = "button";
   action.className = "action";

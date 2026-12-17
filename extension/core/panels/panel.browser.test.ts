@@ -129,3 +129,14 @@ test("lines starting with a bullet show as a list, and a growing last line only 
   expect([...lines.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["One point that goes on", "Two"]);
   view.close();
 });
+
+test("panels in the corner stack upward without covering each other, and move down when one closes", () => {
+  const style = ".test { position: fixed; inset: auto 16px auto auto; block-size: 40px; }";
+  const first = openPanel("test", "First", style, () => {}, { inCorner: true });
+  const second = openPanel("test", "Second", style, () => {}, { inCorner: true });
+  expect(first.panel.style.bottom).toBe("16px");
+  expect(second.panel.style.bottom).toBe(`${16 + first.panel.offsetHeight + 8}px`);
+  first.close();
+  expect(second.panel.style.bottom).toBe("16px");
+  second.close();
+});

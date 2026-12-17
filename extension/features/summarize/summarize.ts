@@ -1,6 +1,6 @@
 // Summarize selection and Summarize page: read the selected text or the
 // page's article, and stream its summary into a bubble, under the selection
-// or in the page's top corner.
+// or in the page's bottom corner.
 import type { SummarizeTarget } from "../../core/messages";
 import { reportFailure } from "../../core/panels/failure";
 import { closeTaskBubble, finishedStatus, openTaskBubble, type TaskBubble } from "../../core/panels/task-bubble";
