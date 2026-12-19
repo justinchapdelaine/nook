@@ -136,7 +136,10 @@ test("panels in the corner stack upward without covering each other, and move do
   const second = openPanel("test", "Second", style, () => {}, { inCorner: true });
   expect(first.panel.style.bottom).toBe("16px");
   expect(second.panel.style.bottom).toBe(`${16 + first.panel.offsetHeight + 8}px`);
+  // Stacked, they share one width; alone, a panel is as wide as its content.
+  expect(first.panel.offsetWidth).toBe(second.panel.offsetWidth);
   first.close();
   expect(second.panel.style.bottom).toBe("16px");
+  expect(second.panel.classList.contains("stacked")).toBe(false);
   second.close();
 });

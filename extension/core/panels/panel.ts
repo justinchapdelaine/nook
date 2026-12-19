@@ -27,18 +27,19 @@ const BASE_STYLE = `
   @starting-style { opacity: 0; }
 }
 /*
- * In the bottom corner: one width and right edge for every panel there, so
- * a summary and the page translation indicator stacked there line up; the
- * corner stack (corner.ts) sets the bottom. A fixed width, not max-content,
- * keeps a panel from changing width as its status changes. px, not em: the
- * panels have different text sizes but one width. 100% is the page's width
- * without its scrollbar.
+ * In the bottom corner: one right edge and widest width for every panel
+ * there; the corner stack (corner.ts) sets the bottom. A panel alone takes
+ * the width of its content, so a short status stays small; panels stacked
+ * there take one width, so a summary and the page translation indicator
+ * line up. px, not em: the panels have different text sizes but one width.
+ * 100% is the page's width without its scrollbar.
  */
 .panel.corner {
   position: fixed;
   inset: auto ${EDGE}px auto auto;
-  inline-size: min(400px, calc(100% - ${2 * EDGE}px));
+  max-inline-size: min(400px, calc(100% - ${2 * EDGE}px));
 }
+.panel.corner.stacked { inline-size: min(400px, calc(100% - ${2 * EDGE}px)); }
 /* With reduced motion the panel still fades in, which doesn't move; it only slides up without it. */
 @media (prefers-reduced-motion: no-preference) {
   .panel {
