@@ -5,12 +5,8 @@
 import { openPanel } from "../../core/panels/panel";
 
 const STYLE = `
+/* Its place, width and edges are the corner look (core/panels/panel.ts). */
 .indicator {
-  position: fixed;
-  /* The bottom is set by the corner stack (core/panels/corner.ts). */
-  inset: auto 16px auto auto;
-  /* em, not rem: rem follows the web page's root font size. 100% is the page's width without its scrollbar. */
-  max-inline-size: min(27em, calc(100% - 32px));
   padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   font: 13px/1.4 var(--nook-font-body);
 }

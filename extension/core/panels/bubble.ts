@@ -12,16 +12,11 @@ const STYLE = `
   max-inline-size: min(30em, calc(100% - 16px));
   max-block-size: 50vh;
   overflow: auto;
-  padding: var(--nook-space-2) var(--nook-space-3) var(--nook-space-3);
+  /* The text's own bottom margin adds the rest below it, so a bubble with only its status is as tall as the indicator. */
+  padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   /* A note in the margin: an amber rule. */
   border-inline-start: 3px solid var(--nook-lamp);
   font: 15px/1.5 var(--nook-font-body);
-}
-/* Without a selection to sit by: in the bottom corner, stacked with the page translation indicator (core/panels/corner.ts), and there however the page scrolls. */
-.bubble.pinned {
-  position: fixed;
-  inset: auto 16px auto auto;
-  max-inline-size: min(30em, calc(100% - 32px));
 }
 header {
   font-size: 12px;
@@ -46,15 +41,14 @@ header {
   .status.working::before { animation: pulse 1.2s ease-in-out infinite; }
 }
 @keyframes pulse { 50% { opacity: 0.25; } }
+.text, .lines { margin: var(--nook-space-1) 0 calc(var(--nook-space-3) - var(--nook-space-2)); }
 .text {
-  margin: var(--nook-space-1) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .text:empty, .lines:empty { display: none; }
 /* A reply in lines, such as a summary: "• " lines as a list, so wrapped lines line up after the bullet. */
 .lines {
-  margin: var(--nook-space-1) 0 0;
   overflow-wrap: anywhere;
 }
 .lines > * { margin: 0; }
@@ -91,7 +85,7 @@ export function openBubble(anchor: DOMRect | undefined, label: string, onClose: 
     document.removeEventListener("pointerdown", onPointer, true);
     onClose();
   };
-  const view = openPanel(anchor ? "bubble" : "bubble pinned", label, STYLE, onClosed, { inCorner: !anchor });
+  const view = openPanel("bubble", label, STYLE, onClosed, { inCorner: !anchor });
   const { panel: bubble } = view;
   const text = document.createElement("p");
   text.className = "text";

@@ -52,6 +52,25 @@ button:hover { background: var(--nook-accent-soft); color: var(--nook-text); }
 button:focus-visible { outline: 2px solid var(--nook-focus); outline-offset: 1px; }
 `;
 
+/**
+ * One look for every panel in the bottom corner, after the panel's own
+ * style so it wins: the same width, right edge, top padding and amber rule,
+ * so a summary and the page translation indicator stacked there line up.
+ * The corner stack (corner.ts) sets the bottom. A fixed width, not
+ * max-content, keeps a panel from changing width as its status changes.
+ */
+const CORNER_STYLE = `
+.panel.corner {
+  position: fixed;
+  inset: auto 16px auto auto;
+  /* px, not em: the panels in the corner have different text sizes but one width. 100% is the page's width without its scrollbar. */
+  inline-size: min(400px, calc(100% - 32px));
+  padding-block-start: var(--nook-space-2);
+  padding-inline: var(--nook-space-3) var(--nook-space-2);
+  border-inline-start: 3px solid var(--nook-lamp);
+}
+`;
+
 export interface Panel {
   /** The popover element, already showing. */
   panel: HTMLElement;
@@ -78,7 +97,7 @@ export interface Panel {
  * Opens a panel, styled by `style` on top of the shared look; `className`
  * names it for the styles and tests. A panel opened `inCorner` sits in the
  * page's bottom corner, stacked with Nook's other panels there (corner.ts),
- * so `style` sets its right edge and not its bottom.
+ * with their shared width, edges and amber rule (CORNER_STYLE).
  */
 export function openPanel(
   className: string,
@@ -92,10 +111,10 @@ export function openPanel(
   host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
   const sheet = document.createElement("style");
-  sheet.textContent = TOKENS + BASE_STYLE + style;
+  sheet.textContent = TOKENS + BASE_STYLE + style + (inCorner ? CORNER_STYLE : "");
 
   const panel = document.createElement("section");
-  panel.className = `panel ${className}`;
+  panel.className = `panel ${className}${inCorner ? " corner" : ""}`;
   panel.setAttribute("popover", "manual");
   panel.setAttribute("aria-label", label);
 
