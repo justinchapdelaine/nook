@@ -10,6 +10,15 @@ export interface PageText {
   text: string;
 }
 
+/**
+ * Lists of references and the marks that point to them: Wikipedia's (its
+ * reference lists and "[1]" marks), and any page's that marks them up for
+ * screen readers. On a long article they can be a third of its text, and
+ * they say nothing a summary needs.
+ */
+const REFERENCES =
+  '[role="doc-bibliography"], [role="doc-endnotes"], [role="doc-noteref"], .reflist, .mw-references-wrap, ol.references, sup.reference';
+
 /** Elements that start a line of their own. */
 const BLOCK =
   /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DETAILS|DIV|DL|DT|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|SUMMARY|TABLE|TD|TH|TR|UL)$/;
@@ -47,7 +56,9 @@ export function readPage(doc: Document = document): PageText {
   const title = doc.title.trim();
   if (isProbablyReaderable(doc)) {
     // Readability changes the document it reads, so it gets a copy. The serializer hands back the element itself.
-    const article = new Readability(doc.cloneNode(true) as Document, { serializer: (node) => node }).parse();
+    const copy = doc.cloneNode(true) as Document;
+    for (const element of copy.querySelectorAll(REFERENCES)) element.remove();
+    const article = new Readability(copy, { serializer: (node) => node }).parse();
     const text = article?.content ? textOf(article.content) : "";
     if (text) return { title: article?.title?.trim() || title, text };
   }
