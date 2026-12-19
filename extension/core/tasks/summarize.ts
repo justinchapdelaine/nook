@@ -177,7 +177,7 @@ export interface SummarizeOptions {
 
 /** `unsure` is set when the summary, or notes it was made from, still came back empty or in the wrong writing system when asked twice. */
 export interface Summary extends CheckedReply {
-  /** Set when the text was longer than MAX_PARTS parts, and only its start was summarized. */
+  /** Set when only the text's start was summarized: it was longer than MAX_PARTS parts, or its notes couldn't be made short enough. */
   partial?: boolean;
 }
 
@@ -251,11 +251,14 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       if (estimateTokens(shorter) >= estimateTokens(notes)) break;
       notes = shorter;
     }
+    // Notes that stopped shrinking still too long: the summary is of the notes that fit, and says so.
+    const fit = estimateTokens(notes) <= notesRoom;
+    if (!fit) notes = partsOf(notes, notesRoom)[0] ?? "";
     const summary = await summaryOf(notes, true);
     return {
       ...summary,
       unsure: summary.unsure || unsure || undefined,
-      partial: parts.length > MAX_PARTS || undefined,
+      partial: parts.length > MAX_PARTS || !fit || undefined,
     };
   })();
   return {

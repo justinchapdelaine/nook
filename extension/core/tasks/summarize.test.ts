@@ -215,6 +215,8 @@ test("combining notes stops when a round doesn't make them shorter", async () =>
     system(request).startsWith("The user sends part") ? user(request) : "Summary.",
   );
   const summary = await summarize(text, options, send).result;
-  expect(summary.text).toBe("Summary.");
-  expect(system(requests.at(-1))).toContain("notes on a long web page");
+  expect(summary).toMatchObject({ text: "Summary.", partial: true });
+  const last = requests.at(-1);
+  expect(system(last)).toContain("notes on a long web page");
+  expect(fitsContext(promptTokens(last?.messages ?? []), last?.maxTokens ?? 0)).toBe(true);
 });
