@@ -68,6 +68,12 @@ export interface SummaryPromptOptions {
   fromNotes?: boolean;
 }
 
+/**
+ * Most of a page's title the prompt takes: a title is a line, but a page can
+ * set any, and one too long would leave no room for the notes on its parts.
+ */
+const TITLE_CHARS = 300;
+
 export function summaryPrompt(text: string, { kind, to, title, fromNotes }: SummaryPromptOptions): ChatMessage[] {
   const noun = NOUN[kind];
   const task = fromNotes
@@ -75,7 +81,7 @@ export function summaryPrompt(text: string, { kind, to, title, fromNotes }: Summ
     : `Summarize the ${noun} the user sends in ${languageName(to)}.`;
   return [
     { role: "system", content: `${task} ${FORMAT} ${PLAIN}` },
-    { role: "user", content: title ? `Title: ${title}\n\n${text}` : text },
+    { role: "user", content: title ? `Title: ${title.slice(0, TITLE_CHARS)}\n\n${text}` : text },
   ];
 }
 

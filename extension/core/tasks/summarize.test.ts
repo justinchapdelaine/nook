@@ -202,3 +202,8 @@ test("notes end at their sixth line, with no room for a gist", async () => {
   expect(ends.length).toBeGreaterThan(1);
   for (const end of ends) expect(end).toBe("- a\n- b\n- c\n- d\n- e\n".length);
 });
+
+test("a page's title is cut short in the prompt, so it can't crowd out the notes", () => {
+  const [, message] = summaryPrompt("Text", { kind: "page", to: "en", title: "t".repeat(20_000) });
+  expect(message?.content).toBe(`Title: ${"t".repeat(300)}\n\nText`);
+});
