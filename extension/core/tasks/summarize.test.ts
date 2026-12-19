@@ -101,15 +101,19 @@ test("notes too long for one request are combined in groups until they fit", asy
   for (const request of requests) expect(fitsContext(promptTokens(request.messages), request.maxTokens)).toBe(true);
 });
 
-test("a reply in the wrong writing system is asked for once more, warmer", async () => {
-  const { send, requests } = scripted((request) => (request.temperature === 0 ? "这是一个摘要" : "A summary."));
+test("a reply in the wrong writing system is asked for once more, sampled as the model recommends", async () => {
+  let tries = 0;
+  const { send, requests } = scripted(() => (tries++ === 0 ? "这是一个摘要" : "A summary."));
   const summary = await summarize("Some text.", options, send).result;
   expect(summary.text).toBe("A summary.");
-  expect(requests.map((r) => r.temperature)).toEqual([0, 0.5]);
+  const sampling = { temperature: 0.7, topP: 0.8, presencePenalty: 1.5 };
+  expect(requests).toHaveLength(2);
+  for (const request of requests) expect(request).toMatchObject(sampling);
 });
 
 test("a summary in the text's language, not the user's, is asked for once more", async () => {
-  const { send, requests } = scripted((request) => (request.temperature === 0 ? "Un résumé." : "A summary."));
+  let tries = 0;
+  const { send, requests } = scripted(() => (tries++ === 0 ? "Un résumé." : "A summary."));
   const detectIn = async (text: string) => (text.startsWith("Un") ? "fr" : "en");
   const summary = await summarize("Du texte.", { ...options, detectIn }, send).result;
   expect(summary).toEqual({ text: "A summary.", cut: undefined });

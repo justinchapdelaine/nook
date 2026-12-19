@@ -3,6 +3,7 @@
 // long for one request is cut into parts; each part is turned into short
 // notes, and the notes, in order, into the summary. Features call this and
 // never see the model or the host.
+import { samplingOf } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage } from "../runtime/protocol";
 import { estimateTokens, promptTokens, roomLeft } from "./budget";
@@ -176,6 +177,8 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
         clean: cleanSummary,
         checksOut: async (reply) => usable(reply, source, to) && (await inLanguage(reply, to, options.detectIn)),
         endAt: pastLastPoint,
+        // A summary's wording may vary, so it is sampled as the model's maker recommends, not greedily.
+        sampling: samplingOf(family),
         onText,
         onLoading: options.onLoading,
       },

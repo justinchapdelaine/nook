@@ -2,6 +2,7 @@
 // repeating itself, tidied, and, when a check is given and fails, asked for
 // once more a little less strictly. Translate selection and summaries both
 // ask this way.
+import type { Sampling } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { GenerateRequest } from "../runtime/protocol";
 import { generate, type Reply, type ReplyHandlers, TaskError } from "./host";
@@ -65,6 +66,12 @@ export interface CheckedOptions {
   /** Called while the model loads, with a fraction from 0 to 1. */
   onLoading?(fraction: number): void;
   /**
+   * The model's recommended sampling, for a reply whose wording may vary:
+   * both tries use it, the second being just another draw. Without it, the
+   * first try is at temperature 0 and the second at RETRY_TEMPERATURE.
+   */
+  sampling?: Sampling;
+  /**
    * Where the reply so far has said all it should, or -1: the reply ends
    * there, as if the model had stopped, and isn't marked as cut.
    */
@@ -92,18 +99,21 @@ export function checkedRequest(
     onReply: (reply: string) => options.onText?.(options.clean(reply)),
     endAt: options.endAt,
   };
-  const ask = async (temperature: number): Promise<CheckedReply> => {
+  const { sampling } = options;
+  const sampled = sampling && { ...request, topP: sampling.topP, presencePenalty: sampling.presencePenalty };
+  const ask = async (retry: boolean): Promise<CheckedReply> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: request.family });
-    const pending = guardedRequest(request, source, handlers, temperature, send);
+    const temperature = sampling?.temperature ?? (retry ? RETRY_TEMPERATURE : 0);
+    const pending = guardedRequest(sampled ?? request, source, handlers, temperature, send);
     current = pending;
     const { text, finishReason } = await pending.result;
     return { text: options.clean(text), cut: CUTS[finishReason] };
   };
   const result = (async () => {
-    const first = await ask(0);
+    const first = await ask(false);
     if (!options.checksOut || (await options.checksOut(first.text))) return first;
     console.warn("Nook: a reply didn't check out; asking once more", first.text);
-    const second = await ask(RETRY_TEMPERATURE);
+    const second = await ask(true);
     if (await options.checksOut(second.text)) return second;
     // Neither checks out: an empty second reply says less than the first.
     return { ...(second.text ? second : first), unsure: true };
