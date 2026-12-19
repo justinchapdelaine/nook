@@ -10,11 +10,13 @@ const stack: HTMLElement[] = [];
 let resize: ResizeObserver | undefined;
 
 function layout(): void {
+  // All heights first, then all writes, so the browser lays the page out once and not once a panel.
+  const heights = stack.map((panel) => panel.offsetHeight);
   let bottom = EDGE;
-  for (const panel of stack) {
+  stack.forEach((panel, i) => {
     panel.style.bottom = `${bottom}px`;
-    bottom += panel.offsetHeight + GAP;
-  }
+    bottom += (heights[i] ?? 0) + GAP;
+  });
 }
 
 /** Puts `panel` in the corner, above those already there. Returns what takes it out again. */
