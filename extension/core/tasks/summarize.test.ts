@@ -203,7 +203,18 @@ test("notes end at their sixth line, with no room for a gist", async () => {
   for (const end of ends) expect(end).toBe("- a\n- b\n- c\n- d\n- e\n".length);
 });
 
-test("a page's title is cut short in the prompt, so it can't crowd out the notes", () => {
-  const [, message] = summaryPrompt("Text", { kind: "page", to: "en", title: "t".repeat(20_000) });
-  expect(message?.content).toBe(`Title: ${"t".repeat(300)}\n\nText`);
+test("a page's title goes in the prompt on one line, cut short so it can't crowd out the text", () => {
+  const [, message] = summaryPrompt("Text", { kind: "page", to: "en", title: `A\n title ${"t".repeat(20_000)}` });
+  expect(message?.content).toBe(`Title: ${`A title ${"t".repeat(20_000)}`.slice(0, 299)}…\n\nText`);
+});
+
+test("combining notes stops when a round doesn't make them shorter", async () => {
+  const text = Array.from({ length: 30 }, () => "word ".repeat(1000).trim()).join("\n\n");
+  // Notes as long as what they are on never shrink.
+  const { send, requests } = scripted((request) =>
+    system(request).startsWith("The user sends part") ? user(request) : "Summary.",
+  );
+  const summary = await summarize(text, options, send).result;
+  expect(summary.text).toBe("Summary.");
+  expect(system(requests.at(-1))).toContain("notes on a long web page");
 });

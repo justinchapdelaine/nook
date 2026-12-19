@@ -6,7 +6,7 @@
 import { findFamily } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage } from "../runtime/protocol";
-import { estimateTokens, promptTokens, roomLeft } from "./budget";
+import { estimateTokens, oneLine, promptTokens, roomLeft } from "./budget";
 import { type CheckedOptions, type CheckedReply, checkedRequest, type Sender, usable } from "./checked";
 import { generate } from "./host";
 import { inLanguage, languageName } from "./language";
@@ -69,8 +69,8 @@ export interface SummaryPromptOptions {
 }
 
 /**
- * Most of a page's title the prompt takes: a title is a line, but a page can
- * set any, and one too long would leave no room for the notes on its parts.
+ * Most of a page's title the prompt takes, on one line: a page can set any
+ * title, and one too long would crowd out the text.
  */
 const TITLE_CHARS = 300;
 
@@ -81,7 +81,7 @@ export function summaryPrompt(text: string, { kind, to, title, fromNotes }: Summ
     : `Summarize the ${noun} the user sends in ${languageName(to)}.`;
   return [
     { role: "system", content: `${task} ${FORMAT} ${PLAIN}` },
-    { role: "user", content: title ? `Title: ${title.slice(0, TITLE_CHARS)}\n\n${text}` : text },
+    { role: "user", content: title ? `Title: ${oneLine(title, TITLE_CHARS)}\n\n${text}` : text },
   ];
 }
 
@@ -243,9 +243,14 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
     };
     let notes = await notesOn(parts.slice(0, MAX_PARTS), options.onPart);
     // Notes on many parts can be too long for one request: then notes on groups of them, again until they fit.
-    // Each group holds many notes, so every round cuts their length several times over.
+    // Each group holds many notes, so every round cuts their length several times over; a round
+    // that doesn't (too little room for even the notes on one group) stops, so the work always ends.
     const notesRoom = room(summaryPrompt("", { kind, to, title, fromNotes: true }), SUMMARY_TOKENS);
-    while (estimateTokens(notes) > notesRoom) notes = await notesOn(partsOf(notes, partRoom), options.onCombine);
+    while (estimateTokens(notes) > notesRoom) {
+      const shorter = await notesOn(partsOf(notes, partRoom), options.onCombine);
+      if (estimateTokens(shorter) >= estimateTokens(notes)) break;
+      notes = shorter;
+    }
     const summary = await summaryOf(notes, true);
     return {
       ...summary,
