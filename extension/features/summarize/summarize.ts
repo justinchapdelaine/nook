@@ -49,6 +49,7 @@ async function show(
         onLoading: bubble.loading,
         // Only the first part is announced, so a long page doesn't announce one step every few seconds.
         onPart: (index, count) => bubble.setStatus(`Reading part ${index} of ${count}…`, true, index === 1),
+        onCombine: (index, count) => bubble.setStatus(`Combining notes, ${index} of ${count}…`, true, index === 1),
         onText: (sofar) => {
           if (sofar) bubble.setStatus(working, true);
           bubble.setLines(sofar, to);

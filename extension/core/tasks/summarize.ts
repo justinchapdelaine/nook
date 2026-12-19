@@ -14,15 +14,15 @@ import { inLanguage, languageName } from "./language";
 export type SummaryKind = "selection" | "page";
 
 /** Longest summary: a gist and five bullet points take about 200 tokens in English, more in other scripts. */
-export const SUMMARY_TOKENS = 512;
+const SUMMARY_TOKENS = 512;
 /** Longest notes on one part: five short lines. */
 export const NOTES_TOKENS = 384;
 /**
- * Most parts read, about 110,000 characters of English, so a very long page
- * still answers in well under a minute; past it, the start is summarized.
- * The notes on that many parts fit one request (summarize.test.ts checks it).
+ * Most parts read, about 400,000 characters of English: a safety cap, past
+ * any article, so a giant page can't keep the GPU busy for many minutes.
+ * Past it, the start is summarized, and the summary says so.
  */
-export const MAX_PARTS = 8;
+export const MAX_PARTS = 30;
 
 /** Most bullet points in a summary, and lines in the notes on a part; the prompts say "five". */
 const MAX_POINTS = 5;
@@ -148,6 +148,8 @@ export interface SummarizeOptions {
   onLoading?(fraction: number): void;
   /** For a text in parts: called as part `index` (from 1) of `count` is read. */
   onPart?(index: number, count: number): void;
+  /** When the notes on the parts are too long for one request: called as group `index` (from 1) of `count` of them is combined. */
+  onCombine?(index: number, count: number): void;
   /** Detects a reply's language, the browser's way unless a test passes its own. */
   detectIn?(text: string): Promise<string | undefined>;
 }
@@ -192,24 +194,30 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
     if (roomLeft(promptTokens(whole), SUMMARY_TOKENS) >= 0) return summaryOf(text, false);
 
     // Cut to fit the notes prompt of the last part, the longest one.
-    const parts = partsOf(text, room(notesPrompt("", MAX_PARTS, MAX_PARTS, to), NOTES_TOKENS), MAX_PARTS);
-    const read = parts.slice(0, MAX_PARTS);
-    const notes: string[] = [];
+    const partRoom = room(notesPrompt("", MAX_PARTS, MAX_PARTS, to), NOTES_TOKENS);
+    const parts = partsOf(text, partRoom, MAX_PARTS);
     let unsure = false;
-    for (const [i, part] of read.entries()) {
-      options.onPart?.(i + 1, read.length);
-      const note = await ask(notesPrompt(part, i + 1, read.length, to), NOTES_TOKENS, part);
-      unsure ||= note.unsure === true;
-      notes.push(note.text);
-    }
-    // The notes fit one request unless they ran far longer than English usually does; then the summary is made from those that fit.
+    /** Notes on each of `texts`, in order, with `onEach` called as each is begun. */
+    const notesOn = async (texts: string[], onEach?: (index: number, count: number) => void) => {
+      const notes: string[] = [];
+      for (const [i, part] of texts.entries()) {
+        onEach?.(i + 1, texts.length);
+        const note = await ask(notesPrompt(part, i + 1, texts.length, to), NOTES_TOKENS, part);
+        unsure ||= note.unsure === true;
+        notes.push(note.text);
+      }
+      return notes.join("\n\n");
+    };
+    let notes = await notesOn(parts.slice(0, MAX_PARTS), options.onPart);
+    // Notes on many parts can be too long for one request: then notes on groups of them, again until they fit.
+    // Each group holds many notes, so every round cuts their length several times over.
     const notesRoom = room(summaryPrompt("", { kind, to, title, fromNotes: true }), SUMMARY_TOKENS);
-    const [kept = "", more] = partsOf(notes.join("\n\n"), notesRoom, 1);
-    const summary = await summaryOf(kept, true);
+    while (estimateTokens(notes) > notesRoom) notes = await notesOn(partsOf(notes, partRoom), options.onCombine);
+    const summary = await summaryOf(notes, true);
     return {
       ...summary,
       unsure: summary.unsure || unsure || undefined,
-      partial: parts.length > MAX_PARTS || more !== undefined || undefined,
+      partial: parts.length > MAX_PARTS || undefined,
     };
   })();
   return {

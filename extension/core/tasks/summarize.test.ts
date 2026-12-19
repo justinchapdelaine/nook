@@ -10,7 +10,6 @@ import {
   notesPrompt,
   partsOf,
   pastLastPoint,
-  SUMMARY_TOKENS,
   summarize,
   summaryPrompt,
 } from "./summarize";
@@ -79,18 +78,27 @@ test("a long text is read in parts, notes on each, then summarized from the note
 });
 
 test("past the most parts, only the start is summarized, and the summary says so", async () => {
-  const text = Array.from({ length: 400 }, () => "word ".repeat(200)).join("\n");
+  const text = Array.from({ length: 1000 }, () => "word ".repeat(200)).join("\n");
   const { send, requests } = scripted(() => "- note");
   const summary = await summarize(text, options, send).result;
-  expect(requests).toHaveLength(MAX_PARTS + 1);
+  expect(requests.filter((r) => system(r).includes(`of ${MAX_PARTS} of a longer text`))).toHaveLength(MAX_PARTS);
   expect(summary.partial).toBe(true);
 });
 
-test("the notes on every part fit the summary request, at English's usual length", () => {
-  // English runs about four characters a token, so a note at its token limit is about this long.
-  const notes = Array.from({ length: MAX_PARTS }, () => "a".repeat(NOTES_TOKENS * 4)).join("\n\n");
-  const messages = summaryPrompt(notes, { kind: "page", to: "en", title: "t".repeat(200), fromNotes: true });
-  expect(fitsContext(promptTokens(messages), SUMMARY_TOKENS)).toBe(true);
+test("notes too long for one request are combined in groups until they fit", async () => {
+  const paragraph = "word ".repeat(1000).trim();
+  const text = Array.from({ length: 40 }, () => paragraph).join("\n\n");
+  // Every note at its limit, by the estimate.
+  const note = `- ${"a".repeat(NOTES_TOKENS * 2 - 4)}`;
+  const { send, requests } = scripted((request) =>
+    system(request).startsWith("The user sends part") ? note : "Summary.",
+  );
+  const combined: string[] = [];
+  const summary = await summarize(text, { ...options, onCombine: (i, n) => combined.push(`${i}/${n}`) }, send).result;
+  expect(summary).toMatchObject({ text: "Summary.", partial: undefined });
+  expect(combined.length).toBeGreaterThan(1);
+  expect(combined.at(-1)).toBe(`${combined.length}/${combined.length}`);
+  for (const request of requests) expect(fitsContext(promptTokens(request.messages), request.maxTokens)).toBe(true);
 });
 
 test("a reply in the wrong writing system is asked for once more, warmer", async () => {
