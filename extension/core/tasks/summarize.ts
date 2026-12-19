@@ -8,7 +8,7 @@ import type { ChatMessage } from "../runtime/protocol";
 import { estimateTokens, promptTokens, roomLeft } from "./budget";
 import { type CheckedReply, checkedRequest, type Sender, usable } from "./checked";
 import { generate } from "./host";
-import { languageName } from "./language";
+import { inLanguage, languageName } from "./language";
 
 /** What is summarized: a selection or a whole page, which the prompt names. */
 export type SummaryKind = "selection" | "page";
@@ -148,6 +148,8 @@ export interface SummarizeOptions {
   onLoading?(fraction: number): void;
   /** For a text in parts: called as part `index` (from 1) of `count` is read. */
   onPart?(index: number, count: number): void;
+  /** Detects a reply's language, the browser's way unless a test passes its own. */
+  detectIn?(text: string): Promise<string | undefined>;
 }
 
 /** `unsure` is set when the summary, or notes it was made from, still came back empty or in the wrong writing system when asked twice. */
@@ -168,7 +170,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       source,
       {
         clean: cleanSummary,
-        checksOut: (reply) => usable(reply, source, to),
+        checksOut: async (reply) => usable(reply, source, to) && (await inLanguage(reply, to, options.detectIn)),
         endAt: pastLastPoint,
         onText,
         onLoading: options.onLoading,

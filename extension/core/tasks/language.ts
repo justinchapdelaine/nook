@@ -57,6 +57,19 @@ export function sameLanguage(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+/**
+ * Whether `text` reads as `to`, or can't reliably be told: a summary that a
+ * small model wrote in its source's language, not the user's, fails.
+ */
+export async function inLanguage(
+  text: string,
+  to: string,
+  detectIn: (text: string) => Promise<string | undefined> = detectReliably,
+): Promise<boolean> {
+  const lang = await detectIn(text);
+  return !lang || sameLanguage(lang, to);
+}
+
 /** A text's words, as written. */
 const wordsOf = (text: string) => text.match(/\p{L}+/gu) ?? [];
 

@@ -30,7 +30,13 @@ function scripted(answer: (request: GenerateRequest) => string | Reply) {
 
 const system = (request: GenerateRequest | undefined) => request?.messages[0]?.content ?? "";
 const user = (request: GenerateRequest | undefined) => request?.messages[1]?.content ?? "";
-const options = { kind: "page" as const, family: "Qwen3.5-2B", to: "en", title: "A page" };
+const options = {
+  kind: "page" as const,
+  family: "Qwen3.5-2B",
+  to: "en",
+  title: "A page",
+  detectIn: async () => undefined,
+};
 
 test("a text that fits is summarized in one request, with the title, streamed and cleaned", async () => {
   const { send, requests } = scripted(() => "**The gist.**\n- One\n* Two");
@@ -92,6 +98,14 @@ test("a reply in the wrong writing system is asked for once more, warmer", async
   const summary = await summarize("Some text.", options, send).result;
   expect(summary.text).toBe("A summary.");
   expect(requests.map((r) => r.temperature)).toEqual([0, 0.5]);
+});
+
+test("a summary in the text's language, not the user's, is asked for once more", async () => {
+  const { send, requests } = scripted((request) => (request.temperature === 0 ? "Un résumé." : "A summary."));
+  const detectIn = async (text: string) => (text.startsWith("Un") ? "fr" : "en");
+  const summary = await summarize("Du texte.", { ...options, detectIn }, send).result;
+  expect(summary).toEqual({ text: "A summary.", cut: undefined });
+  expect(requests).toHaveLength(2);
 });
 
 test("a reply that fails twice stays, marked unsure", async () => {

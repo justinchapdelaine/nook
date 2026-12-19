@@ -67,9 +67,18 @@ test("Summarize page reads only the article, in parts, and summarizes their note
     .toEqual({ status: "Summary of the page", text: "Summary: • NOTES ON PART 1" });
 });
 
-test("the shortcut summarizes the page when nothing is selected", async ({ page, extensionId, serviceWorker }) => {
+test("the shortcut summarizes the page when nothing, or only a word, is selected", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
   await download(page, extensionId);
   await page.goto("http://example.com/english");
+  await summarizeOn(serviceWorker, page, "either");
+  await expect
+    .poll(() => bubble(page))
+    .toEqual({ status: "Summary of the page", text: "Summary: THE CAT HAS BEEN ASLEEP" });
+  await page.getByText("cat", { exact: false }).first().dblclick();
   await summarizeOn(serviceWorker, page, "either");
   await expect
     .poll(() => bubble(page))

@@ -16,8 +16,9 @@ const SHORT_CHARS = 250;
 export async function summarizeTarget(target: SummarizeTarget, selectionText = ""): Promise<void> {
   closeTaskBubble();
   const selected = target === "page" ? undefined : readSelection(selectionText);
-  // "either" is the selection when there is one, otherwise the page.
-  if (selected && (target === "selection" || selected.text)) {
+  // "either" is the selection when it is long enough to summarize, otherwise the page, so a word
+  // left selected doesn't stand in the way of the page.
+  if (selected && (target === "selection" || selected.text.length >= SHORT_CHARS)) {
     const bubble = openTaskBubble(selected.anchor, "Nook summary");
     if (!selected.text) return bubble.setStatus("Select some text to summarize first.");
     if (selected.text.length < SHORT_CHARS) return bubble.setStatus("This is short already.");
