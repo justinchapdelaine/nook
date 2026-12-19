@@ -24,8 +24,11 @@ export const NOTES_TOKENS = 384;
  */
 export const MAX_PARTS = 8;
 
-/** Most bullet points in a summary, and lines in the notes on a part. */
-export const MAX_POINTS = 5;
+/** Most bullet points in a summary, and lines in the notes on a part; the prompts say "five". */
+const MAX_POINTS = 5;
+
+/** A bullet line as the model writes it: "-", "*" or "•" and a space. */
+const BULLET_LINE = /^[ \t]*[-*•][ \t]+/gm;
 
 /**
  * Where a reply's bullet point past MAX_POINTS starts, or -1. The prompt
@@ -34,7 +37,7 @@ export const MAX_POINTS = 5;
  * ends there instead.
  */
 export function pastLastPoint(reply: string): number {
-  return [...reply.matchAll(/^[ \t]*[-*•][ \t]/gm)][MAX_POINTS]?.index ?? -1;
+  return [...reply.matchAll(BULLET_LINE)][MAX_POINTS]?.index ?? -1;
 }
 
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
@@ -127,7 +130,7 @@ export function cleanSummary(reply: string): string {
   return reply
     .replace(/\*\*|__/g, "")
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
-    .replace(/^[ \t]*[-*•][ \t]+/gm, "• ")
+    .replace(BULLET_LINE, "• ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

@@ -6,7 +6,7 @@ import { reportFailure } from "../../core/panels/failure";
 import { closeTaskBubble, finishedStatus, openTaskBubble, type TaskBubble } from "../../core/panels/task-bubble";
 import { readSelection } from "../../core/selection";
 import { getSettings } from "../../core/settings";
-import { summarize } from "../../core/tasks/summarize";
+import { type SummaryKind, summarize } from "../../core/tasks/summarize";
 import { readPage } from "./article";
 
 /** A selection shorter than this is about as short as its summary would be. */
@@ -29,7 +29,7 @@ export async function summarizeTarget(target: SummarizeTarget, selectionText = "
 /** Reads the text with `read` and streams its summary into `bubble`. */
 async function show(
   bubble: TaskBubble,
-  kind: "selection" | "page",
+  kind: SummaryKind,
   read: () => { text: string; title?: string },
 ): Promise<void> {
   const working = "Summarizing…";

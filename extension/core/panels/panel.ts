@@ -6,7 +6,7 @@
 // output is never parsed as HTML. The look comes from Nook's design tokens
 // (core/theme/tokens.css), loaded into each shadow root.
 import TOKENS from "../theme/tokens.css?inline";
-import { joinCorner } from "./corner";
+import { EDGE, joinCorner } from "./corner";
 
 const BASE_STYLE = `
 .panel {
@@ -19,9 +19,25 @@ const BASE_STYLE = `
   background: var(--nook-surface);
   color: var(--nook-text);
   box-shadow: var(--nook-shadow);
+  /* A note in the margin: an amber rule. */
+  border-inline-start: 3px solid var(--nook-lamp);
+  padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   text-align: start;
   transition: opacity var(--nook-duration) var(--nook-ease);
   @starting-style { opacity: 0; }
+}
+/*
+ * In the bottom corner: one width and right edge for every panel there, so
+ * a summary and the page translation indicator stacked there line up; the
+ * corner stack (corner.ts) sets the bottom. A fixed width, not max-content,
+ * keeps a panel from changing width as its status changes. px, not em: the
+ * panels have different text sizes but one width. 100% is the page's width
+ * without its scrollbar.
+ */
+.panel.corner {
+  position: fixed;
+  inset: auto ${EDGE}px auto auto;
+  inline-size: min(400px, calc(100% - ${2 * EDGE}px));
 }
 /* With reduced motion the panel still fades in, which doesn't move; it only slides up without it. */
 @media (prefers-reduced-motion: no-preference) {
@@ -52,25 +68,6 @@ button:hover { background: var(--nook-accent-soft); color: var(--nook-text); }
 button:focus-visible { outline: 2px solid var(--nook-focus); outline-offset: 1px; }
 `;
 
-/**
- * One look for every panel in the bottom corner, after the panel's own
- * style so it wins: the same width, right edge, top padding and amber rule,
- * so a summary and the page translation indicator stacked there line up.
- * The corner stack (corner.ts) sets the bottom. A fixed width, not
- * max-content, keeps a panel from changing width as its status changes.
- */
-const CORNER_STYLE = `
-.panel.corner {
-  position: fixed;
-  inset: auto 16px auto auto;
-  /* px, not em: the panels in the corner have different text sizes but one width. 100% is the page's width without its scrollbar. */
-  inline-size: min(400px, calc(100% - 32px));
-  padding-block-start: var(--nook-space-2);
-  padding-inline: var(--nook-space-3) var(--nook-space-2);
-  border-inline-start: 3px solid var(--nook-lamp);
-}
-`;
-
 export interface Panel {
   /** The popover element, already showing. */
   panel: HTMLElement;
@@ -97,7 +94,7 @@ export interface Panel {
  * Opens a panel, styled by `style` on top of the shared look; `className`
  * names it for the styles and tests. A panel opened `inCorner` sits in the
  * page's bottom corner, stacked with Nook's other panels there (corner.ts),
- * with their shared width, edges and amber rule (CORNER_STYLE).
+ * with their shared width and right edge.
  */
 export function openPanel(
   className: string,
@@ -111,7 +108,7 @@ export function openPanel(
   host.style.setProperty("all", "initial", "important");
   const root = host.attachShadow({ mode: "closed" });
   const sheet = document.createElement("style");
-  sheet.textContent = TOKENS + BASE_STYLE + style + (inCorner ? CORNER_STYLE : "");
+  sheet.textContent = TOKENS + BASE_STYLE + style;
 
   const panel = document.createElement("section");
   panel.className = `panel ${className}${inCorner ? " corner" : ""}`;

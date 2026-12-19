@@ -5,9 +5,8 @@
 import { openPanel } from "../../core/panels/panel";
 
 const STYLE = `
-/* Its place, width and edges are the corner look (core/panels/panel.ts). */
+/* Its place and width are the corner's (core/panels/panel.ts). */
 .indicator {
-  padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   font: 13px/1.4 var(--nook-font-body);
 }
 progress {

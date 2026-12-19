@@ -3,7 +3,7 @@
 // another, and move down again as one closes or shrinks.
 
 /** Space from the viewport's edge, and between two panels. */
-const EDGE = 16;
+export const EDGE = 16;
 const GAP = 8;
 
 const stack: HTMLElement[] = [];
@@ -24,9 +24,7 @@ export function joinCorner(panel: HTMLElement): () => void {
   resize.observe(panel);
   layout();
   return () => {
-    const at = stack.indexOf(panel);
-    if (at < 0) return;
-    stack.splice(at, 1);
+    stack.splice(stack.indexOf(panel), 1);
     resize?.unobserve(panel);
     layout();
   };

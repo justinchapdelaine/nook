@@ -11,24 +11,35 @@ import { inWrongScript } from "./scripts";
 /** Sends one request and streams its reply; generate() unless a test passes its own. */
 export type Sender = (request: GenerateRequest, handlers: ReplyHandlers) => PendingRequest<Reply>;
 
-/** One request, stopped and kept up to the loop when the reply starts repeating itself (`source` may have runs of its own). */
-export const guardedRequest = (
+/**
+ * One request, stopped and kept up to the loop when the reply starts
+ * repeating itself (`source` may have runs of its own). Where `endAt` says
+ * the reply has said all it should, it ends there as if the model had
+ * stopped.
+ */
+export function guardedRequest(
   request: Omit<GenerateRequest, "temperature">,
   source: string,
-  handlers: Pick<ReplyHandlers, "onReply" | "onLoading"> & Pick<CheckedOptions, "endAt">,
+  handlers: Pick<ReplyHandlers, "onReply" | "onLoading"> & { endAt?(reply: string): number },
   temperature = 0,
   send: Sender = generate,
-) =>
-  send(
+): PendingRequest<Reply> {
+  let ended = false;
+  const pending = send(
     { ...request, temperature },
     {
       ...handlers,
       stopAt: (reply) => {
         const loop = findRepetition(reply, source);
-        return loop >= 0 ? loop : (handlers.endAt?.(reply) ?? -1);
+        if (loop >= 0) return loop;
+        const end = handlers.endAt?.(reply) ?? -1;
+        ended = end >= 0;
+        return end;
       },
     },
   );
+  return { ...pending, result: pending.result.then((reply) => (ended ? { ...reply, finishReason: "stop" } : reply)) };
+}
 
 /** The temperature of the second try: at 0 the same prompt gives the same reply. */
 const RETRY_TEMPERATURE = 0.5;
@@ -76,26 +87,17 @@ export function checkedRequest(
 ): PendingRequest<CheckedReply> {
   let current: PendingRequest<Reply> | undefined;
   let cancelled = false;
+  const handlers = {
+    onLoading: options.onLoading,
+    onReply: (reply: string) => options.onText?.(options.clean(reply)),
+    endAt: options.endAt,
+  };
   const ask = async (temperature: number): Promise<CheckedReply> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: request.family });
-    // Whether endAt, and not the repetition guard, stopped the reply.
-    let ended = false;
-    const { endAt } = options;
-    const handlers = {
-      onLoading: options.onLoading,
-      onReply: (reply: string) => options.onText?.(options.clean(reply)),
-      endAt:
-        endAt &&
-        ((reply: string) => {
-          const at = endAt(reply);
-          ended = at >= 0;
-          return at;
-        }),
-    };
     const pending = guardedRequest(request, source, handlers, temperature, send);
     current = pending;
     const { text, finishReason } = await pending.result;
-    return { text: options.clean(text), cut: ended ? undefined : CUTS[finishReason] };
+    return { text: options.clean(text), cut: CUTS[finishReason] };
   };
   const result = (async () => {
     const first = await ask(0);
