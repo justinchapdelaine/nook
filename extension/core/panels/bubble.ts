@@ -76,7 +76,6 @@ export function openBubble(anchor: DOMRect | undefined, label: string, onClose: 
   const onClosed = () => {
     resize?.disconnect();
     removeEventListener("keydown", onKey, true);
-    document.removeEventListener("pointerdown", onPointer, true);
     onClose();
   };
   const view = openPanel("bubble", label, STYLE, onClosed, { inCorner: !anchor });
@@ -94,13 +93,10 @@ export function openBubble(anchor: DOMRect | undefined, label: string, onClose: 
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Escape") setTimeout(() => event.defaultPrevented || view.close());
   };
-  const onPointer = (event: PointerEvent) => {
-    if (!view.isInside(event)) view.close();
-  };
   addEventListener("keydown", onKey, true);
-  // A click elsewhere closes a bubble by a selection, as a new selection starts there. A pinned
-  // one stays while the user reads and scrolls the page, which may take a long summary's while.
-  if (anchor) document.addEventListener("pointerdown", onPointer, true);
+  // A click elsewhere leaves the bubble open, by a selection or pinned alike: closing it stops
+  // the reply, and the user may click to scroll or read while a long one is made. A new
+  // translation or summary replaces it (task-bubble.ts).
 
   if (anchor) resize = placeNext(bubble, anchor);
 

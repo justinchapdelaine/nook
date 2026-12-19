@@ -88,8 +88,6 @@ export interface Panel {
    * is announced in place of the text.
    */
   setStatus(text: string, announce?: boolean | string): void;
-  /** Whether an event happened inside the panel. Outside the closed shadow root, events inside it seem to come from its host. */
-  isInside(event: Event): boolean;
   /** Removes the panel, and gives focus back to where it was if it was in the panel; `onClose` runs once, however it closes. */
   close(): void;
 }
@@ -167,7 +165,6 @@ export function openPanel(
       if (announce === false) return;
       (panel as HTMLElement & { ariaNotify?(text: string): void }).ariaNotify?.(announce === true ? text : announce);
     },
-    isInside: (event) => event.composedPath().includes(host),
     close,
   };
 }

@@ -105,15 +105,13 @@ test("Escape closes the bubble, unless the page used it first", async () => {
   }
 });
 
-test("a click elsewhere closes a bubble by a selection, but not a pinned one", async () => {
+test("a click elsewhere leaves a bubble open, by a selection or pinned", async () => {
   const closed: string[] = [];
   const anchored = openTestBubble(new DOMRect(16, 16, 0, 0), () => closed.push("anchored"));
-  await userEvent.click(document.body, { position: { x: 300, y: 300 } });
-  expect(closed).toEqual(["anchored"]);
-  anchored.view.close();
   const pinned = openBubble(undefined, "Test", () => closed.push("pinned"));
   await userEvent.click(document.body, { position: { x: 300, y: 300 } });
-  expect(closed).toEqual(["anchored"]);
+  expect(closed).toEqual([]);
+  anchored.view.close();
   pinned.close();
 });
 
