@@ -38,12 +38,15 @@ const BULLET_LINE = /^[ \t]*[-*•][ \t]+/gm;
  * ends there instead.
  */
 export function pastLastPoint(reply: string): number {
-  return [...reply.matchAll(BULLET_LINE)][MAX_POINTS]?.index ?? -1;
+  const points = [...reply.matchAll(BULLET_LINE)];
+  // A gist written as a bullet point anyway is still the gist (cleanSummary takes its bullet off).
+  const gist = points[0]?.index === 0 ? 1 : 0;
+  return points[MAX_POINTS + gist]?.index ?? -1;
 }
 
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
-  'Start with one sentence that gives the gist. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
+  'Start with one sentence that gives the gist, on a line of its own without a bullet. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
 const NOUN: Record<SummaryKind, string> = { selection: "text", page: "web page" };
 /** Citations left after the page's reference lists are taken out (article.ts) are left out of the summary too. */
 const PLAIN =
@@ -125,11 +128,11 @@ export function partsOf(text: string, room: number, limit = Number.POSITIVE_INFI
 }
 
 /**
- * Tidies a reply for plain text. Small models write Markdown even when asked
- * not to: emphasis is dropped, headings lose their marks, and "-" or "*"
- * bullets become "•".
+ * Tidies a reply for plain text. Small models write Markdown even when
+ * asked not to: emphasis is dropped, headings lose their marks, and "-" or
+ * "*" bullets become "•".
  */
-export function cleanSummary(reply: string): string {
+function tidy(reply: string): string {
   return reply
     .replace(/\*\*|__/g, "")
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
@@ -137,6 +140,9 @@ export function cleanSummary(reply: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/** Tidies a summary as tidy() does. Its gist comes first, without a bullet, and loses one a small model gave it anyway. */
+export const cleanSummary = (reply: string) => tidy(reply).replace(/^• /, "");
 
 export interface SummarizeOptions {
   kind: SummaryKind;
@@ -169,12 +175,18 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   let cancelled = false;
 
   /** One request, made from `source`, asked once more when its reply is empty or in the wrong script. */
-  const ask = (messages: ChatMessage[], maxTokens: number, source: string, onText?: (text: string) => void) => {
+  const ask = (
+    messages: ChatMessage[],
+    maxTokens: number,
+    source: string,
+    clean: (reply: string) => string,
+    onText?: (text: string) => void,
+  ) => {
     const pending = checkedRequest(
       { family, priority: "user", messages, maxTokens },
       source,
       {
-        clean: cleanSummary,
+        clean,
         checksOut: async (reply) => usable(reply, source, to) && (await inLanguage(reply, to, options.detectIn)),
         endAt: pastLastPoint,
         // A summary's wording may vary, so it is sampled as the model's maker recommends, not greedily.
@@ -190,7 +202,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
     return pending.result;
   };
   const summaryOf = (joined: string, fromNotes: boolean) =>
-    ask(summaryPrompt(joined, { kind, to, title, fromNotes }), SUMMARY_TOKENS, joined, options.onText);
+    ask(summaryPrompt(joined, { kind, to, title, fromNotes }), SUMMARY_TOKENS, joined, cleanSummary, options.onText);
   /** Room for the text in a prompt made by `prompt`, around an empty text, beside a reply of `maxTokens`. */
   const room = (prompt: ChatMessage[], maxTokens: number) => roomLeft(promptTokens(prompt), maxTokens);
 
@@ -207,7 +219,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       const notes: string[] = [];
       for (const [i, part] of texts.entries()) {
         onEach?.(i + 1, texts.length);
-        const note = await ask(notesPrompt(part, i + 1, texts.length, to), NOTES_TOKENS, part);
+        const note = await ask(notesPrompt(part, i + 1, texts.length, to), NOTES_TOKENS, part, tidy);
         unsure ||= note.unsure === true;
         notes.push(note.text);
       }

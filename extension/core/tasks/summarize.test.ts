@@ -182,3 +182,10 @@ test("pastLastPoint finds the sixth bullet of any kind, and not emphasis", () =>
   expect(pastLastPoint("Gist.\n• a\n- b\n* c\n• d\n• e\n• f")).toBe("Gist.\n• a\n- b\n* c\n• d\n• e\n".length);
   expect(pastLastPoint("**Gist.**\n• a\n• b\n• c\n• d\n• e\n**More**")).toBe(-1);
 });
+
+test("a gist written as a bullet point loses its bullet, and still leaves room for five more", () => {
+  expect(cleanSummary("- The gist.\n- One\n- Two")).toBe("The gist.\n• One\n• Two");
+  const six = "- Gist\n- a\n- b\n- c\n- d\n- e";
+  expect(pastLastPoint(six)).toBe(-1);
+  expect(pastLastPoint(`${six}\n- f`)).toBe(six.length + 1);
+});
