@@ -8,6 +8,9 @@
 import TOKENS from "../theme/tokens.css?inline";
 import { EDGE, joinCorner } from "./corner";
 
+/** Widest a corner panel gets: 400px, or the viewport less its edges. Stacked panels all take it. */
+const CORNER_WIDTH = `min(400px, calc(100% - ${2 * EDGE}px))`;
+
 const BASE_STYLE = `
 .panel {
   color-scheme: light dark;
@@ -37,9 +40,9 @@ const BASE_STYLE = `
 .panel.corner {
   position: fixed;
   inset: auto ${EDGE}px auto auto;
-  max-inline-size: min(400px, calc(100% - ${2 * EDGE}px));
+  max-inline-size: ${CORNER_WIDTH};
 }
-.panel.corner.stacked { inline-size: min(400px, calc(100% - ${2 * EDGE}px)); }
+.panel.corner.stacked { inline-size: ${CORNER_WIDTH}; }
 /* With reduced motion the panel still fades in, which doesn't move; it only slides up without it. */
 @media (prefers-reduced-motion: no-preference) {
   .panel {

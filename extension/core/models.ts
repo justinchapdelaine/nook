@@ -6,8 +6,6 @@ import config from "../../models/models.json";
 
 export type ModelFamily = (typeof config.families)[number];
 export type ModelBuild = ModelFamily["builds"][number];
-/** A model maker's recommended sampling for direct answers (see models.json). */
-export type Sampling = ModelFamily["sampling"];
 
 /** One context window for every task; changing it means reloading the model. */
 export const CONTEXT_WINDOW: number = config.contextWindow;
@@ -24,9 +22,6 @@ export const DEFAULT_FAMILY = (FAMILIES[0] as ModelFamily).id;
 export function findFamily(id: string): ModelFamily | undefined {
   return FAMILIES.find((f) => f.id === id);
 }
-
-/** A family's recommended sampling, or undefined for a family that isn't listed. */
-export const samplingOf = (id: string): Sampling | undefined => findFamily(id)?.sampling;
 
 /** The most GPU memory any build of the family needs, in MB. */
 export const vramOf = (family: ModelFamily) => Math.max(...family.builds.map((b) => b.vramMB));

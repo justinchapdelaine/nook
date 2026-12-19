@@ -189,3 +189,16 @@ test("a gist written as a bullet point loses its bullet, and still leaves room f
   expect(pastLastPoint(six)).toBe(-1);
   expect(pastLastPoint(`${six}\n- f`)).toBe(six.length + 1);
 });
+
+test("notes end at their sixth line, with no room for a gist", async () => {
+  const text = Array.from({ length: 12 }, () => "word ".repeat(1000).trim()).join("\n\n");
+  const ends: number[] = [];
+  const send: Sender = (request, handlers) => {
+    if (system(request).startsWith("The user sends part"))
+      ends.push(handlers.stopAt?.("- a\n- b\n- c\n- d\n- e\n- f") ?? -1);
+    return { result: Promise.resolve({ text: "- a note", finishReason: "stop" as const }), cancel: () => {} };
+  };
+  await summarize(text, options, send).result;
+  expect(ends.length).toBeGreaterThan(1);
+  for (const end of ends) expect(end).toBe("- a\n- b\n- c\n- d\n- e\n".length);
+});

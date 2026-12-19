@@ -3,11 +3,11 @@
 // long for one request is cut into parts; each part is turned into short
 // notes, and the notes, in order, into the summary. Features call this and
 // never see the model or the host.
-import { samplingOf } from "../models";
+import { findFamily } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage } from "../runtime/protocol";
 import { estimateTokens, promptTokens, roomLeft } from "./budget";
-import { type CheckedReply, checkedRequest, type Sender, usable } from "./checked";
+import { type CheckedOptions, type CheckedReply, checkedRequest, type Sender, usable } from "./checked";
 import { generate } from "./host";
 import { inLanguage, languageName } from "./language";
 
@@ -31,18 +31,24 @@ const MAX_POINTS = 5;
 /** A bullet line as the model writes it: "-", "*" or "•" and a space. */
 const BULLET_LINE = /^[ \t]*[-*•][ \t]+/gm;
 
+/** Where each bullet line of a reply starts. */
+const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].map((match) => match.index);
+
 /**
- * Where a reply's bullet point past MAX_POINTS starts, or -1. The prompt
+ * Where a summary's bullet point past MAX_POINTS starts, or -1. The prompt
  * asks for five at most, but a small model can run on, one point per part
  * of a long page, until the token limit cuts it off mid-sentence; the reply
  * ends there instead.
  */
 export function pastLastPoint(reply: string): number {
-  const points = [...reply.matchAll(BULLET_LINE)];
+  const points = pointStarts(reply);
   // A gist written as a bullet point anyway is still the gist (cleanSummary takes its bullet off).
-  const gist = points[0]?.index === 0 ? 1 : 0;
-  return points[MAX_POINTS + gist]?.index ?? -1;
+  const gist = points[0] === 0 ? 1 : 0;
+  return points[MAX_POINTS + gist] ?? -1;
 }
+
+/** Where a note's line past MAX_POINTS starts, or -1; notes have no gist. */
+const pastLastNote = (reply: string) => pointStarts(reply)[MAX_POINTS] ?? -1;
 
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
@@ -177,21 +183,17 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   /** One request, made from `source`, asked once more when its reply is empty or in the wrong script. */
   const ask = (
     messages: ChatMessage[],
-    maxTokens: number,
     source: string,
-    clean: (reply: string) => string,
-    onText?: (text: string) => void,
+    reply: Pick<CheckedOptions, "clean" | "endAt" | "onText"> & { maxTokens: number },
   ) => {
+    const { maxTokens, ...handlers } = reply;
     const pending = checkedRequest(
-      { family, priority: "user", messages, maxTokens },
+      // A summary's wording may vary, so it is sampled as the model's maker recommends, not greedily.
+      { family, priority: "user", messages, maxTokens, ...findFamily(family)?.sampling },
       source,
       {
-        clean,
-        checksOut: async (reply) => usable(reply, source, to) && (await inLanguage(reply, to, options.detectIn)),
-        endAt: pastLastPoint,
-        // A summary's wording may vary, so it is sampled as the model's maker recommends, not greedily.
-        sampling: samplingOf(family),
-        onText,
+        ...handlers,
+        checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
         onLoading: options.onLoading,
       },
       send,
@@ -202,13 +204,17 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
     return pending.result;
   };
   const summaryOf = (joined: string, fromNotes: boolean) =>
-    ask(summaryPrompt(joined, { kind, to, title, fromNotes }), SUMMARY_TOKENS, joined, cleanSummary, options.onText);
-  /** Room for the text in a prompt made by `prompt`, around an empty text, beside a reply of `maxTokens`. */
+    ask(summaryPrompt(joined, { kind, to, title, fromNotes }), joined, {
+      maxTokens: SUMMARY_TOKENS,
+      clean: cleanSummary,
+      endAt: pastLastPoint,
+      onText: options.onText,
+    });
+  /** Room left in prompt `prompt` beside a reply of `maxTokens`: for the text, when the prompt is made around an empty one. */
   const room = (prompt: ChatMessage[], maxTokens: number) => roomLeft(promptTokens(prompt), maxTokens);
 
   const result = (async (): Promise<Summary> => {
-    const whole = summaryPrompt(text, { kind, to, title });
-    if (roomLeft(promptTokens(whole), SUMMARY_TOKENS) >= 0) return summaryOf(text, false);
+    if (room(summaryPrompt(text, { kind, to, title }), SUMMARY_TOKENS) >= 0) return summaryOf(text, false);
 
     // Cut to fit the notes prompt of the last part, the longest one.
     const partRoom = room(notesPrompt("", MAX_PARTS, MAX_PARTS, to), NOTES_TOKENS);
@@ -219,7 +225,11 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       const notes: string[] = [];
       for (const [i, part] of texts.entries()) {
         onEach?.(i + 1, texts.length);
-        const note = await ask(notesPrompt(part, i + 1, texts.length, to), NOTES_TOKENS, part, tidy);
+        const note = await ask(notesPrompt(part, i + 1, texts.length, to), part, {
+          maxTokens: NOTES_TOKENS,
+          clean: tidy,
+          endAt: pastLastNote,
+        });
         unsure ||= note.unsure === true;
         notes.push(note.text);
       }
