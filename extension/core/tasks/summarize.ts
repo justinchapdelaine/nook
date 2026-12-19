@@ -44,7 +44,9 @@ export function pastLastPoint(reply: string): number {
 const FORMAT =
   'Start with one sentence that gives the gist. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
 const NOUN: Record<SummaryKind, string> = { selection: "text", page: "web page" };
-const PLAIN = "Use only what the text says. Reply in plain text without Markdown, and with no heading or introduction.";
+/** Citations left after the page's reference lists are taken out (article.ts) are left out of the summary too. */
+const PLAIN =
+  "Use only what the text says, and leave out its citations, references and links to further reading. Reply in plain text without Markdown, and with no heading or introduction.";
 
 export interface SummaryPromptOptions {
   kind: SummaryKind;
