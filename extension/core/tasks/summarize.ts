@@ -24,6 +24,19 @@ export const NOTES_TOKENS = 384;
  */
 export const MAX_PARTS = 8;
 
+/** Most bullet points in a summary, and lines in the notes on a part. */
+export const MAX_POINTS = 5;
+
+/**
+ * Where a reply's bullet point past MAX_POINTS starts, or -1. The prompt
+ * asks for five at most, but a small model can run on, one point per part
+ * of a long page, until the token limit cuts it off mid-sentence; the reply
+ * ends there instead.
+ */
+export function pastLastPoint(reply: string): number {
+  return [...reply.matchAll(/^[ \t]*[-*•][ \t]/gm)][MAX_POINTS]?.index ?? -1;
+}
+
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
   'Start with one sentence that gives the gist. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
@@ -43,7 +56,7 @@ export interface SummaryPromptOptions {
 export function summaryPrompt(text: string, { kind, to, title, fromNotes }: SummaryPromptOptions): ChatMessage[] {
   const noun = NOUN[kind];
   const task = fromNotes
-    ? `The user sends notes on a long ${noun}, made part by part, in order. Summarize the whole ${noun} in ${languageName(to)}.`
+    ? `The user sends notes on a long ${noun}, made part by part, in order. Summarize the whole ${noun} in ${languageName(to)}, keeping only its most important points.`
     : `Summarize the ${noun} the user sends in ${languageName(to)}.`;
   return [
     { role: "system", content: `${task} ${FORMAT} ${PLAIN}` },
@@ -153,6 +166,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       {
         clean: cleanSummary,
         checksOut: (reply) => usable(reply, source, to),
+        endAt: pastLastPoint,
         onText,
         onLoading: options.onLoading,
       },

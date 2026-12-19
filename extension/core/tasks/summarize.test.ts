@@ -9,6 +9,7 @@ import {
   NOTES_TOKENS,
   notesPrompt,
   partsOf,
+  pastLastPoint,
   SUMMARY_TOKENS,
   summarize,
   summaryPrompt,
@@ -126,4 +127,32 @@ test("cleaning drops Markdown and keeps numbered lists", () => {
   expect(cleanSummary("## Heading\n__Bold__ text\n1. First\n\n\n\n- Point")).toBe(
     "Heading\nBold text\n1. First\n\n• Point",
   );
+});
+
+test("a reply ends where a sixth bullet point starts, and isn't marked as cut", async () => {
+  const lines = ["The gist.", ...Array.from({ length: 9 }, (_, i) => `- Point ${i + 1}`)];
+  // Streams the reply a line at a time and stops where stopAt says, as the host does.
+  const send: Sender = (_request, handlers) => {
+    let reply = "";
+    for (const line of lines) {
+      reply += `${reply ? "\n" : ""}${line}`;
+      const at = handlers.stopAt?.(reply) ?? -1;
+      if (at >= 0) {
+        reply = reply.slice(0, at);
+        handlers.onReply?.(reply);
+        return { result: Promise.resolve({ text: reply, finishReason: "stopped" as const }), cancel: () => {} };
+      }
+      handlers.onReply?.(reply);
+    }
+    return { result: Promise.resolve({ text: reply, finishReason: "stop" as const }), cancel: () => {} };
+  };
+  const summary = await summarize("Some text.", options, send).result;
+  expect(summary.text).toBe("The gist.\n• Point 1\n• Point 2\n• Point 3\n• Point 4\n• Point 5");
+  expect(summary.cut).toBeUndefined();
+});
+
+test("pastLastPoint finds the sixth bullet of any kind, and not emphasis", () => {
+  expect(pastLastPoint("Gist.\n• a\n- b\n* c\n• d\n• e")).toBe(-1);
+  expect(pastLastPoint("Gist.\n• a\n- b\n* c\n• d\n• e\n• f")).toBe("Gist.\n• a\n- b\n* c\n• d\n• e\n".length);
+  expect(pastLastPoint("**Gist.**\n• a\n• b\n• c\n• d\n• e\n**More**")).toBe(-1);
 });

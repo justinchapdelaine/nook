@@ -15,10 +15,20 @@ export type Sender = (request: GenerateRequest, handlers: ReplyHandlers) => Pend
 export const guardedRequest = (
   request: Omit<GenerateRequest, "temperature">,
   source: string,
-  handlers: Pick<ReplyHandlers, "onReply" | "onLoading">,
+  handlers: Pick<ReplyHandlers, "onReply" | "onLoading"> & Pick<CheckedOptions, "endAt">,
   temperature = 0,
   send: Sender = generate,
-) => send({ ...request, temperature }, { ...handlers, stopAt: (reply) => findRepetition(reply, source) });
+) =>
+  send(
+    { ...request, temperature },
+    {
+      ...handlers,
+      stopAt: (reply) => {
+        const loop = findRepetition(reply, source);
+        return loop >= 0 ? loop : (handlers.endAt?.(reply) ?? -1);
+      },
+    },
+  );
 
 /** The temperature of the second try: at 0 the same prompt gives the same reply. */
 const RETRY_TEMPERATURE = 0.5;
@@ -43,6 +53,11 @@ export interface CheckedOptions {
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1. */
   onLoading?(fraction: number): void;
+  /**
+   * Where the reply so far has said all it should, or -1: the reply ends
+   * there, as if the model had stopped, and isn't marked as cut.
+   */
+  endAt?(reply: string): number;
 }
 
 /** Whether a reply can be used at all: not empty, and in a script that `to` or `source` allows. */
@@ -61,13 +76,26 @@ export function checkedRequest(
 ): PendingRequest<CheckedReply> {
   let current: PendingRequest<Reply> | undefined;
   let cancelled = false;
-  const handlers = { onLoading: options.onLoading, onReply: (reply: string) => options.onText?.(options.clean(reply)) };
   const ask = async (temperature: number): Promise<CheckedReply> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: request.family });
+    // Whether endAt, and not the repetition guard, stopped the reply.
+    let ended = false;
+    const { endAt } = options;
+    const handlers = {
+      onLoading: options.onLoading,
+      onReply: (reply: string) => options.onText?.(options.clean(reply)),
+      endAt:
+        endAt &&
+        ((reply: string) => {
+          const at = endAt(reply);
+          ended = at >= 0;
+          return at;
+        }),
+    };
     const pending = guardedRequest(request, source, handlers, temperature, send);
     current = pending;
     const { text, finishReason } = await pending.result;
-    return { text: options.clean(text), cut: CUTS[finishReason] };
+    return { text: options.clean(text), cut: ended ? undefined : CUTS[finishReason] };
   };
   const result = (async () => {
     const first = await ask(0);
