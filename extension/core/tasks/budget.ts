@@ -39,3 +39,9 @@ export function estimateTokens(text: string): number {
 /** The estimated tokens of a prompt's messages together. */
 export const promptTokens = (messages: readonly ChatMessage[]) =>
   messages.reduce((sum, message) => sum + estimateTokens(message.content), 0);
+
+/** Text on one line, cut to `max` characters (counted by code point, so an emoji is never split), for a short field in a prompt. */
+export const oneLine = (text: string, max: number) => {
+  const chars = [...text.replace(/\s+/g, " ").trim()];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
+};
