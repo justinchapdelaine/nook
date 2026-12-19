@@ -11,9 +11,12 @@ export const MAX_OUTPUT_TOKENS = 3072;
 /** Room left in the window for the chat template and the estimate being low. */
 const CONTEXT_MARGIN = 512;
 
+/** Tokens (estimated) left in the context window beside a prompt of `promptTokens` and a reply of up to `maxTokens`; below 0 when they don't fit. */
+export const roomLeft = (promptTokens: number, maxTokens: number) =>
+  CONTEXT_WINDOW - CONTEXT_MARGIN - promptTokens - maxTokens;
+
 /** Whether a prompt of `promptTokens` (estimated) and a reply of up to `maxTokens` fit the context window. */
-export const fitsContext = (promptTokens: number, maxTokens: number) =>
-  promptTokens + maxTokens <= CONTEXT_WINDOW - CONTEXT_MARGIN;
+export const fitsContext = (promptTokens: number, maxTokens: number) => roomLeft(promptTokens, maxTokens) >= 0;
 
 /**
  * A cautious guess at a text's token count: a token for every two ASCII

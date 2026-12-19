@@ -2,15 +2,11 @@
 // bar, and a button (Cancel while translating, Show original after). It is
 // one of Nook's in-page panels (panel.ts): a popover in a closed shadow
 // root, with text in text nodes only.
-import { openPanel } from "./panel";
+import { openPanel } from "../../core/panels/panel";
 
 const STYLE = `
+/* Its place and width are the corner's (core/panels/panel.ts). */
 .indicator {
-  position: fixed;
-  inset: auto 16px 16px auto;
-  /* em, not rem: rem follows the web page's root font size. 100% is the page's width without its scrollbar. */
-  max-inline-size: min(27em, calc(100% - 32px));
-  padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   font: 13px/1.4 var(--nook-font-body);
 }
 progress {
@@ -43,7 +39,7 @@ export interface IndicatorView {
 
 /** Opens the indicator in the page's corner. `onClose` runs once, when the user closes it or close() is called. */
 export function openIndicator(onClose: () => void): IndicatorView {
-  const view = openPanel("indicator", "Nook page translation", STYLE, onClose);
+  const view = openPanel("indicator", "Nook page translation", STYLE, onClose, { inCorner: true });
   const action = document.createElement("button");
   action.type = "button";
   action.className = "action";

@@ -1,13 +1,13 @@
 # Nook privacy policy
 
-Last updated: 2026-12-09
+Last updated: 2026-12-17
 
-Nook is a browser extension with tab tools and translation that run on your own device. It does not collect, sell or share any data about you, and it has no accounts, analytics, advertising or error reporting.
+Nook is a browser extension with tab tools, translation and summaries that run on your own device. It does not collect, sell or share any data about you, and it has no accounts, analytics, advertising or error reporting.
 
 ## What Nook reads, and when
 
 - **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Grouping by topic gives the titles and addresses to the language model running on your device.
-- **The text you select, or the text of the page**, when you pick Translate selection or Translate page, or press its shortcut, on that page. Nook translates it on your device and shows the translation on the page. Nook has no access to pages otherwise.
+- **The text you select, or the text of the page**, when you pick Translate selection, Translate page, Summarize selection or Summarize page, or press a shortcut, on that page. Nook translates or summarizes it on your device and shows the result on the page. Nook has no access to pages otherwise.
 
 None of this is sent anywhere.
 
@@ -19,7 +19,7 @@ Everything Nook keeps stays in your browser on this device:
 - **The last tab change** (which tabs were grouped or closed, and where they were), so Undo last change can put them back. It is cleared when the browser closes.
 - **The language model's files**, downloaded when you agree on the settings page. You can delete them there.
 
-Translations are kept only while the translated page is open. Removing Nook removes everything it kept.
+Translations are kept only while the translated page is open, and a summary only while it shows. Removing Nook removes everything it kept.
 
 ## Network use
 

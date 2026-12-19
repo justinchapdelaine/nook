@@ -5,7 +5,8 @@
 // status line and a close button. All text goes into text nodes: model
 // output is never parsed as HTML. The look comes from Nook's design tokens
 // (core/theme/tokens.css), loaded into each shadow root.
-import TOKENS from "../../core/theme/tokens.css?inline";
+import TOKENS from "../theme/tokens.css?inline";
+import { EDGE, joinCorner } from "./corner";
 
 const BASE_STYLE = `
 .panel {
@@ -18,9 +19,25 @@ const BASE_STYLE = `
   background: var(--nook-surface);
   color: var(--nook-text);
   box-shadow: var(--nook-shadow);
+  /* A note in the margin: an amber rule. */
+  border-inline-start: 3px solid var(--nook-lamp);
+  padding: var(--nook-space-2) var(--nook-space-2) var(--nook-space-2) var(--nook-space-3);
   text-align: start;
   transition: opacity var(--nook-duration) var(--nook-ease);
   @starting-style { opacity: 0; }
+}
+/*
+ * In the bottom corner: one width and right edge for every panel there, so
+ * a summary and the page translation indicator stacked there line up; the
+ * corner stack (corner.ts) sets the bottom. A fixed width, not max-content,
+ * keeps a panel from changing width as its status changes. px, not em: the
+ * panels have different text sizes but one width. 100% is the page's width
+ * without its scrollbar.
+ */
+.panel.corner {
+  position: fixed;
+  inset: auto ${EDGE}px auto auto;
+  inline-size: min(400px, calc(100% - ${2 * EDGE}px));
 }
 /* With reduced motion the panel still fades in, which doesn't move; it only slides up without it. */
 @media (prefers-reduced-motion: no-preference) {
@@ -73,8 +90,19 @@ export interface Panel {
   close(): void;
 }
 
-/** Opens a panel, styled by `style` on top of the shared look; `className` names it for the styles and tests. */
-export function openPanel(className: string, label: string, style: string, onClose: () => void): Panel {
+/**
+ * Opens a panel, styled by `style` on top of the shared look; `className`
+ * names it for the styles and tests. A panel opened `inCorner` sits in the
+ * page's bottom corner, stacked with Nook's other panels there (corner.ts),
+ * with their shared width and right edge.
+ */
+export function openPanel(
+  className: string,
+  label: string,
+  style: string,
+  onClose: () => void,
+  { inCorner = false } = {},
+): Panel {
   const host = document.createElement("div");
   // Keep the page's styles off the host element itself; the shadow root shields the rest.
   host.style.setProperty("all", "initial", "important");
@@ -83,7 +111,7 @@ export function openPanel(className: string, label: string, style: string, onClo
   sheet.textContent = TOKENS + BASE_STYLE + style;
 
   const panel = document.createElement("section");
-  panel.className = `panel ${className}`;
+  panel.className = `panel ${className}${inCorner ? " corner" : ""}`;
   panel.setAttribute("popover", "manual");
   panel.setAttribute("aria-label", label);
 
@@ -101,6 +129,7 @@ export function openPanel(className: string, label: string, style: string, onClo
   root.append(sheet, panel);
   document.documentElement.append(host);
   panel.showPopover();
+  const leaveCorner = inCorner ? joinCorner(panel) : undefined;
 
   // Where focus came from when it first moved into the panel, to go back to when the panel closes.
   let focusFrom: HTMLElement | undefined;
@@ -114,6 +143,7 @@ export function openPanel(className: string, label: string, style: string, onClo
     if (closed) return;
     closed = true;
     const hadFocus = root.activeElement !== null;
+    leaveCorner?.();
     host.remove();
     // Without preventScroll the page would jump back to that element, away from where the user has scrolled
     // to read; it still has focus, and the next key press brings it into view.

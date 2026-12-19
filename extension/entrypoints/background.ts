@@ -1,6 +1,6 @@
 // Service worker: wires the right-click menus, keyboard shortcuts and
 // messages (the toolbar menu's buttons among them) to the tab tools and the
-// translator, reports results on the toolbar badge, and opens and closes the
+// in-page script (translation and summaries), reports results on the toolbar badge, and opens and closes the
 // offscreen document that hosts the model.
 import { defineBackground } from "wxt/utils/define-background";
 
@@ -8,7 +8,7 @@ import { defineBackground } from "wxt/utils/define-background";
 declare const __NOOK_TEST_BUILD__: boolean;
 
 import { clearBadge, flashBadge, showBadge } from "../core/badge";
-import type { NookMessage, TabAction, TabActionResult, TranslatorMessage } from "../core/messages";
+import type { InPageMessage, NookMessage, SummarizeTarget, TabAction, TabActionResult } from "../core/messages";
 import { isTabAction } from "../core/messages";
 import { closeOffscreen, ensureOffscreen } from "../core/offscreen";
 import { TABS_PERMISSION } from "../core/permissions";
@@ -24,6 +24,10 @@ const TAB_MENUS: { id: TabAction; title: string }[] = [
 ];
 const TRANSLATE_SELECTION = "translate-selection";
 const TRANSLATE_PAGE = "translate-page";
+const SUMMARIZE_SELECTION = "summarize-selection";
+const SUMMARIZE_PAGE = "summarize-page";
+/** The shortcut: the selection when there is one, otherwise the page. */
+const SUMMARIZE = "summarize";
 
 const showAsking = () =>
   void showBadge("…", "grouping tabs by topic…").catch((error: unknown) =>
@@ -108,46 +112,76 @@ function report({ action, count, error, by }: TabActionResult): Promise<void> {
 }
 
 /**
- * Injects the translator into a frame and sends it `message`. The menu
+ * Injects the in-page script into a frame and sends it `message`. The menu
  * click or shortcut that leads here grants activeTab, which is what lets
- * Nook into the page; nothing is injected otherwise.
+ * Nook into the page; nothing is injected otherwise. `verb` names what
+ * couldn't be done when the page can't be scripted.
  */
-async function sendTranslator(
-  tab: chrome.tabs.Tab | undefined,
-  message: TranslatorMessage,
-  frameId = 0,
-  frameUrl?: string,
-) {
-  if (tab?.id === undefined) return;
+async function sendInPage(tab: chrome.tabs.Tab, message: InPageMessage, frameId: number, verb: string) {
+  if (tab.id === undefined) return;
   try {
-    const { excludedSites } = await getSettings();
-    // Both the page and the frame holding the selection count, so an excluded site stays
-    // off when it is embedded in another page.
-    const hostnames = [tab.url, frameUrl].map((url) => (url ? URL.parse(url)?.hostname : undefined));
-    const hostname = hostnames.find((name) => name && isExcluded(name, excludedSites));
-    if (hostname) {
-      await flashBadge("off", `translation is off on ${hostname}`, "info");
-      return;
-    }
     const [injected] = await chrome.scripting.executeScript({
       target: { tabId: tab.id, frameIds: [frameId] },
-      files: ["/translate.js"],
+      files: ["/in-page.js"],
     });
-    // The translator declines a document that isn't a web page, such as an SVG file.
+    // The in-page script declines a document that isn't a web page, such as an SVG file.
     if (injected?.result === false) throw new Error("Not an HTML document");
     await chrome.tabs.sendMessage(tab.id, message, { frameId });
   } catch (error) {
     // Browser pages, the web store and some frames can't be scripted.
-    console.warn("Nook: can't translate in this page", error);
-    await flashBadge("!", "can't translate on this page", "error").catch(() => {});
+    console.warn(`Nook: can't ${verb} in this page`, error);
+    await flashBadge("!", `can't ${verb} on this page`, "error").catch(() => {});
   }
 }
 
+/**
+ * Translates in a frame of `tab`, unless the page, or the frame holding the
+ * selection, is on a site where translation is off, so an excluded site stays
+ * off when it is embedded in another page.
+ */
+async function sendTranslation(
+  tab: chrome.tabs.Tab | undefined,
+  message: InPageMessage,
+  frameId = 0,
+  frameUrl?: string,
+) {
+  if (!tab) return;
+  let excluded: string | undefined;
+  try {
+    const { excludedSites } = await getSettings();
+    const hostnames = [tab.url, frameUrl].map((url) => (url ? URL.parse(url)?.hostname : undefined));
+    excluded = hostnames.find((name) => name && isExcluded(name, excludedSites));
+  } catch (error) {
+    // Without the list, Nook can't tell whether translation is off here, so it doesn't translate.
+    console.error("Nook: reading the excluded sites failed", error);
+    await flashBadge("!", "can't translate on this page", "error").catch(() => {});
+    return;
+  }
+  if (excluded) await flashBadge("off", `translation is off on ${excluded}`, "info");
+  else await sendInPage(tab, message, frameId, "translate");
+}
+
 const translateSelection = (tab: chrome.tabs.Tab | undefined, frameId = 0, selectionText?: string, frameUrl?: string) =>
-  sendTranslator(tab, { type: "translate:selection", selectionText }, frameId, frameUrl);
+  sendTranslation(tab, { type: "translate:selection", selectionText }, frameId, frameUrl);
 
 /** The whole page is the top frame; frames inside it are left as they are. */
-const translatePage = (tab: chrome.tabs.Tab | undefined) => sendTranslator(tab, { type: "translate:page" });
+const translatePage = (tab: chrome.tabs.Tab | undefined) => sendTranslation(tab, { type: "translate:page" });
+
+/** Summaries don't follow the sites where translation is off. A page summary reads the top frame. */
+async function summarize(
+  tab: chrome.tabs.Tab | undefined,
+  target: SummarizeTarget,
+  frameId = 0,
+  selectionText?: string,
+) {
+  if (tab) await sendInPage(tab, { type: "summarize", target, selectionText }, frameId, "summarize");
+}
+
+/** Runs `action` on the last focused window's active tab. */
+async function onActiveTab(action: (tab: chrome.tabs.Tab | undefined) => Promise<void>): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  await action(tab);
+}
 
 /**
  * The settings tab openSetup opened last. The extension's own pages are
@@ -214,6 +248,9 @@ export default defineBackground({
       chrome.contextMenus.create({ id: TRANSLATE_SELECTION, title: "Translate selection", contexts: ["selection"] });
       // Picked again on a translated page, it shows the original.
       chrome.contextMenus.create({ id: TRANSLATE_PAGE, title: "Translate page", contexts: ["page"] });
+      // With two items in one menu, the browser puts them in a submenu named Nook.
+      chrome.contextMenus.create({ id: SUMMARIZE_SELECTION, title: "Summarize selection", contexts: ["selection"] });
+      chrome.contextMenus.create({ id: SUMMARIZE_PAGE, title: "Summarize page", contexts: ["page"] });
     });
 
     chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -221,12 +258,16 @@ export default defineBackground({
       else if (info.menuItemId === TRANSLATE_SELECTION)
         void translateSelection(tab, info.frameId, info.selectionText, info.frameUrl);
       else if (info.menuItemId === TRANSLATE_PAGE) void translatePage(tab);
+      else if (info.menuItemId === SUMMARIZE_SELECTION)
+        void summarize(tab, "selection", info.frameId, info.selectionText);
+      else if (info.menuItemId === SUMMARIZE_PAGE) void summarize(tab, "page");
     });
 
     chrome.commands.onCommand.addListener((command, tab) => {
       if (isTabAction(command)) void runTabAction(command, tab?.windowId);
       else if (command === TRANSLATE_SELECTION) void translateSelection(tab);
       else if (command === TRANSLATE_PAGE) void translatePage(tab);
+      else if (command === SUMMARIZE) void summarize(tab, "either");
     });
 
     chrome.runtime.onMessage.addListener((message: NookMessage | OffscreenMessage, sender, sendResponse) => {
@@ -249,15 +290,19 @@ export default defineBackground({
         openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
         return false;
       }
-      // Only the toolbar menu sends this, so the page is the active tab of
+      // Only the toolbar menu sends these, so the page is the active tab of
       // the window it was opened from. The reply only says the message
       // arrived: the page shows its own progress.
       if (message?.type === "page:translate") {
         sendResponse();
-        void (async () => {
-          const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-          await translatePage(tab);
-        })().catch((error: unknown) => console.error("Nook: translating the page failed", error));
+        onActiveTab(translatePage).catch((error: unknown) => console.error("Nook: translating the page failed", error));
+        return false;
+      }
+      if (message?.type === "page:summarize") {
+        sendResponse();
+        onActiveTab((tab) => summarize(tab, "page")).catch((error: unknown) =>
+          console.error("Nook: summarizing the page failed", error),
+        );
         return false;
       }
       if (message?.type !== "tabs:run" || !isTabAction(message.action)) return false;
@@ -274,7 +319,11 @@ export default defineBackground({
     // The end-to-end tests can't click a page menu or press a browser
     // shortcut, so their builds expose the menu's action. Store builds don't.
     if (__NOOK_TEST_BUILD__) {
-      Object.assign(globalThis, { nookTranslateSelection: translateSelection, nookTranslatePage: translatePage });
+      Object.assign(globalThis, {
+        nookTranslateSelection: translateSelection,
+        nookTranslatePage: translatePage,
+        nookSummarize: summarize,
+      });
     }
   },
 });

@@ -1,6 +1,6 @@
 {
   "name": "nook",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,7 +20,8 @@
     "wxt": "^0.21.5"
   },
   "dependencies": {
-    "@mlc-ai/web-llm": "0.2.89"
+    "@mlc-ai/web-llm": "0.2.89",
+    "@mozilla/readability": "0.6.0"
   },
   "scripts": {
     "fetch:libs": "node scripts/fetch-model-libs.ts extension/public/model-libs models/models.json",

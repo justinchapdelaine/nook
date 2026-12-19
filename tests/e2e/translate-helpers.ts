@@ -63,7 +63,10 @@ async function callOn(cdp: CDPSession, node: Node, fn: string) {
 /** The bubble's status line and text. */
 export async function bubble(page: Page): Promise<{ status: string; text: string } | null> {
   const found = await panel(page, "bubble");
-  return found ? { status: textOf(find(found, "status")), text: textOf(find(found, "text")) } : null;
+  // A translation is in .text; a summary, in lines, in .lines.
+  return found
+    ? { status: textOf(find(found, "status")), text: textOf(find(found, "text")) || textOf(find(found, "lines")) }
+    : null;
 }
 
 /** The page translation indicator's status line and the label of its button, if one shows. */

@@ -26,7 +26,9 @@ test("the settings page downloads and deletes the model, and says the download i
 }) => {
   await openSettings(page, extensionId);
   await expect(page.locator("#model")).toContainText("That download is the only time Nook uses the network");
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B isn't downloaded yet. Translation needs it.");
+  await expect(page.locator("#model-status")).toHaveText(
+    "Qwen3.5 2B isn't downloaded yet. Translation and summaries need it.",
+  );
   await expect(page.getByRole("radio", { name: /Qwen3\.5 2B/ })).toBeChecked();
   await expect(page.getByText(/Qwen3\.5 0\.8B.*translates noticeably worse/)).toBeVisible();
   await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
@@ -36,7 +38,9 @@ test("the settings page downloads and deletes the model, and says the download i
   await page.reload();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   await page.getByRole("button", { name: "Delete Qwen3.5 2B" }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B isn't downloaded yet. Translation needs it.");
+  await expect(page.locator("#model-status")).toHaveText(
+    "Qwen3.5 2B isn't downloaded yet. Translation and summaries need it.",
+  );
 });
 
 test("translating before the model is downloaded opens the download step", async ({ context, page, serviceWorker }) => {
@@ -177,7 +181,9 @@ test("with no model loaded, the model host closes well before the idle time", as
 }) => {
   // Checking the models opens the host, and with none downloaded it loads nothing.
   await openSettings(page, extensionId);
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B isn't downloaded yet. Translation needs it.");
+  await expect(page.locator("#model-status")).toHaveText(
+    "Qwen3.5 2B isn't downloaded yet. Translation and summaries need it.",
+  );
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   await page.goto("about:blank");
   // The idle time stays at its 10-minute default.

@@ -15,13 +15,15 @@ test("the settings page lists the shortcuts and shows tab access", async ({ cont
   await expect(page.locator("#shortcuts dd")).toHaveText([
     "Translate the selected text",
     "Translate the page, or show the original",
+    "Summarize the selected text, or the page",
     "Group tabs by topic or site",
     "Close duplicate tabs",
     "Undo the last tab change",
   ]);
-  // Every suggested key was accepted; the browser leaves a key it refuses unset. Translate page has none to suggest.
+  // Every suggested key was accepted; the browser leaves a key it refuses unset. Translate page and Summarize have none to suggest.
   await expect(page.locator("#shortcuts dt")).toHaveText([
     "Alt+Shift+L",
+    "Not set",
     "Not set",
     "Alt+Shift+G",
     "Alt+Shift+D",
@@ -292,16 +294,18 @@ test("the toolbar menu runs a tab action and shows each action's shortcut", asyn
   // The menu opens as a popup on a real click; here it is opened as a page in the same window.
   const menu = await context.newPage();
   await menu.goto(`chrome-extension://${extensionId}/popup.html`);
-  await expect(menu.locator("button kbd")).toHaveText(["", "Alt+Shift+G", "Alt+Shift+D", "Alt+Shift+U"]);
+  await expect(menu.locator("button kbd")).toHaveText(["", "", "Alt+Shift+G", "Alt+Shift+D", "Alt+Shift+U"]);
 
   // A menu to screen readers, which arrow keys move through, skipping the rules between groups.
   const cdp = await context.newCDPSession(menu);
   const { nodes } = (await cdp.send("Accessibility.getFullAXTree")) as { nodes: { role?: { value: string } }[] };
   const roles = nodes.map((node) => node.role?.value);
   expect(roles.filter((role) => role === "menu")).toHaveLength(1);
-  expect(roles.filter((role) => role === "menuitem")).toHaveLength(5);
+  expect(roles.filter((role) => role === "menuitem")).toHaveLength(6);
   await menu.keyboard.press("Tab");
   await expect(menu.getByRole("button", { name: /Translate page/ })).toBeFocused();
+  await menu.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("button", { name: /Summarize page/ })).toBeFocused();
   await menu.keyboard.press("ArrowDown");
   await expect(menu.getByRole("button", { name: /Group tabs/ })).toBeFocused();
   await menu.keyboard.press("End");
