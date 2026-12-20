@@ -15,7 +15,7 @@ export function loadAdvice(
   where = "in Nook's settings",
 ): string | undefined {
   if (reason === "no-webgpu")
-    return "Translation and grouping by topic need WebGPU, which this browser or graphics card doesn't offer.";
+    return "Translation, summaries and grouping by topic need WebGPU, which this browser or graphics card doesn't offer.";
   if (reason === "gpu-memory") {
     const lighter = family === undefined ? undefined : lighterFamily(family);
     return (

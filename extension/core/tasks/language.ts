@@ -5,6 +5,10 @@
 // lang attribute is only a fallback, chosen by the caller.
 import { primaryLanguage } from "../settings";
 
+const englishNames = new Intl.DisplayNames(["en"], { type: "language" });
+/** A language's English name, as prompts give it: "fr" gives "French". */
+export const languageName = (code: string) => englishNames.of(code) ?? code;
+
 /** Enough text for a reliable guess; detection gets slower, not better, past this. */
 export const SAMPLE_CHARS = 2000;
 
@@ -51,6 +55,19 @@ export const detectReliably = async (text: string) => chooseLanguage(await detec
 export function sameLanguage(a: string, b: string): boolean {
   const norm = (code: string) => (code === "tl" ? "fil" : code);
   return norm(a) === norm(b);
+}
+
+/**
+ * Whether `text` reads as `to`, or can't reliably be told: a summary that a
+ * small model wrote in its source's language, not the user's, fails.
+ */
+export async function inLanguage(
+  text: string,
+  to: string,
+  detectIn: (text: string) => Promise<string | undefined> = detectReliably,
+): Promise<boolean> {
+  const lang = await detectIn(text);
+  return !lang || sameLanguage(lang, to);
 }
 
 /** A text's words, as written. */

@@ -1,5 +1,5 @@
 {
-  "$comment": "The models Nook ships, shared by the extension and the bench. model_lib files ship in each package (fetched by scripts/fetch-model-libs.ts and checked against sha256); only weights are downloaded, from the weights URL. Each family is what the user picks; its builds are the GPU variants (q4f16 needs shader-f16, q4f32 doesn't). Build records follow WebLLM 0.2.89's catalogue, including its overrides. downloadMB is the size of the weights on Hugging Face. contextWindow is the one window the extension loads every model with, for every task; changing it means reloading the model.",
+  "$comment": "The models Nook ships, shared by the extension and the bench. model_lib files ship in each package (fetched by scripts/fetch-model-libs.ts and checked against sha256); only weights are downloaded, from the weights URL. Each family is what the user picks; its builds are the GPU variants (q4f16 needs shader-f16, q4f32 doesn't). Build records follow WebLLM 0.2.89's catalogue, including its overrides. downloadMB is the size of the weights on Hugging Face. contextWindow is the one window the extension loads every model with, for every task; changing it means reloading the model. sampling is the model maker's recommended sampling for direct answers (no thinking), used where varied wording is fine, such as summaries; translation stays at temperature 0. For Qwen3.5 it is the setting Qwen's model card reports its non-thinking benchmarks with (its text-task advice, temperature 1.0 with top_k 20, needs top_k, which WebLLM doesn't offer).",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
   "contextWindow": 8192,
   "families": [
@@ -7,6 +7,7 @@
       "id": "Qwen3.5-2B",
       "label": "Qwen3.5 2B",
       "note": "Recommended.",
+      "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
       "builds": [
         {
           "id": "Qwen3.5-2B-q4f16_1-MLC",
@@ -48,6 +49,7 @@
       "id": "Qwen3.5-0.8B",
       "label": "Qwen3.5 0.8B",
       "note": "Lighter option for graphics cards with little memory. It translates noticeably worse.",
+      "sampling": { "temperature": 0.7, "topP": 0.8, "presencePenalty": 1.5 },
       "builds": [
         {
           "id": "Qwen3.5-0.8B-q4f16_1-MLC",

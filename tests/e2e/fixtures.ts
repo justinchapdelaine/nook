@@ -44,6 +44,15 @@ const PAGES: Record<string, string> = {
     <p id="far">Le chat se réveille enfin quand le soleil se couche sur la ville.</p>`,
   "/english": `<!doctype html><html lang="en"><title>Article</title>
     <p id="text">The cat has been asleep on the sofa since this morning, and nobody wants to wake it.</p>`,
+  // A long English article with a menu around it: Summarize page reads only the article, in two parts.
+  "/long": `<!doctype html><html lang="en"><title>Lighthouses</title>
+    <nav><a href="/">Home</a> <a href="/menu-item">Menu item</a></nav>
+    <article><h1>Lighthouse keepers</h1>${Array.from(
+      { length: 24 },
+      (_, i) =>
+        `<p>Keepers paragraph ${i + 1}. ${"The keepers of the northern lighthouses spent long winters alone, guiding ships home through fog and storm. ".repeat(7)}</p>`,
+    ).join("")}</article>
+    <footer>Footer text</footer>`,
   // An image with text, opened in a tab of its own: a document, but not a web page.
   "/drawing.svg": `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50"><text x="10" y="30">Le chat dort</text></svg>`,
 };

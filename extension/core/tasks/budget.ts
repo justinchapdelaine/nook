@@ -11,9 +11,12 @@ export const MAX_OUTPUT_TOKENS = 3072;
 /** Room left in the window for the chat template and the estimate being low. */
 const CONTEXT_MARGIN = 512;
 
+/** Tokens (estimated) left in the context window beside a prompt of `promptTokens` and a reply of up to `maxTokens`; below 0 when they don't fit. */
+export const roomLeft = (promptTokens: number, maxTokens: number) =>
+  CONTEXT_WINDOW - CONTEXT_MARGIN - promptTokens - maxTokens;
+
 /** Whether a prompt of `promptTokens` (estimated) and a reply of up to `maxTokens` fit the context window. */
-export const fitsContext = (promptTokens: number, maxTokens: number) =>
-  promptTokens + maxTokens <= CONTEXT_WINDOW - CONTEXT_MARGIN;
+export const fitsContext = (promptTokens: number, maxTokens: number) => roomLeft(promptTokens, maxTokens) >= 0;
 
 /**
  * A cautious guess at a text's token count: a token for every two ASCII
@@ -36,3 +39,9 @@ export function estimateTokens(text: string): number {
 /** The estimated tokens of a prompt's messages together. */
 export const promptTokens = (messages: readonly ChatMessage[]) =>
   messages.reduce((sum, message) => sum + estimateTokens(message.content), 0);
+
+/** Text on one line, cut to `max` characters (counted by code point, so an emoji is never split), for a short field in a prompt. */
+export const oneLine = (text: string, max: number) => {
+  const chars = [...text.replace(/\s+/g, " ").trim()];
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
+};

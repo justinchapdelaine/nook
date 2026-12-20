@@ -2,7 +2,7 @@
 // the reply held to a JSON schema, and checks the answer. Features call this
 // and never see the model, the prompt or the host.
 import type { ChatMessage } from "../runtime/protocol";
-import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS, promptTokens } from "./budget";
+import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS, oneLine, promptTokens } from "./budget";
 import { generate, TaskError } from "./host";
 
 /** One line of the prompt: one tab. */
@@ -32,12 +32,6 @@ export const MAX_ITEMS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TO
 const MAX_TITLE_CHARS = 80;
 const MAX_ADDRESS_CHARS = 80;
 export const MAX_NAME_CHARS = 40;
-
-/** Text on one line, cut to `max` characters (counted by code point, so an emoji is never split). */
-const oneLine = (text: string, max: number) => {
-  const chars = [...text.replace(/\s+/g, " ").trim()];
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
-};
 
 /** A group name as the prompt shows it and a reply's names come back: on one line, cut to MAX_NAME_CHARS. */
 const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);

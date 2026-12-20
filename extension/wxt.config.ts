@@ -59,7 +59,7 @@ export default defineConfig({
       name: "Nook",
       // One version for the package and the extension, set in package.json.
       version: pkg.version,
-      description: "Tab tools and translation that run only on your device.",
+      description: "Tab tools, translation and summaries that run only on your device.",
       minimum_chrome_version: MINIMUM_CHROME,
       // Each permission's reason is in CHROMEWEBSTORE.md.
       permissions: [
@@ -86,6 +86,7 @@ export default defineConfig({
         },
         // Chrome takes at most four suggested keys, and the other commands have them, so the user picks this one.
         "translate-page": { description: "Translate the page, or show the original" },
+        summarize: { description: "Summarize the selected text, or the page" },
       },
       content_security_policy: {
         // WebLLM compiles its model library, WebAssembly, at runtime.

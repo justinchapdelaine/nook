@@ -10,6 +10,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 - **Per-site auto-translate**, with an optional host permission asked for each site.
 - **Near-duplicate tabs**, beyond the exact matches Close duplicates finds today.
+- **Summaries, beyond the first version:** a copy button, showing a page's summary again without asking the model, summarizing a tab from the tab menu, and asking questions about the page. A page's reference lists are left out only where they are marked up (Wikipedia's, and the bibliography and endnote roles); dropping sections headed "References", "External links" and the like would reach more sites, at the risk of cutting real content such as a recipe's notes. A summary bench round would give repeatable checks: fixed saved texts (a long Wikipedia article, a news story, a blog post, a French page, selections), the format and language checked in code, time per page and note rounds, and greedy against the recommended sampling side by side over a few runs to judge quality and made-up facts. Summary quality is unmeasured; a bench round against reference summaries could measure it, and the part size if long pages feel slow.
 - **Frames and shadow roots.** Translate page covers only the top frame and doesn't reach a page's own shadow roots. The Translate selection shortcut also reads only the top frame, so a selection inside an embedded frame gets "Select some text to translate first." (the right-click menu works there).
 
 ## Translation quality
