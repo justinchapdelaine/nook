@@ -243,3 +243,27 @@ Why only 9 load early: a model library holds several GPU program modules, and We
 - **Every later load and reply was smooth.** Across 18 loads, no gap passed 133 ms, and no reply stalled or built a program. Warm loads compiled all 154 in about 60 ms, since the browser keeps them.
 - **The cost is a cold load about 5 s longer** (7.2 s against about 2 s warm), once per browser session, spent in the background with the page still drawing. It compiles more programs than one reply needs (154 against 89), which is harmless.
 - **Pacing still doesn't help.** One at a time matched all at once; a pause after each made every load 8 s longer.
+
+## Newer models against 2B (bench 0.1.22)
+
+Run 2026-12-20 on the same machine in Helium, with the `q4f16` builds of Qwen3.5-2B, Gemma 4 E2B and LFM3 1.7B, the two newer models WebLLM offered then. How the candidates run is in [bench/README.md](../bench/README.md#candidate-models). E2, E3, E5 (10 sentences per pair), E8 (3 runs per window), E9 and E11 ran; GPU memory was not read, so the memory figures are WebLLM's estimates. LFM3 1.7B is LiquidAI's agent model, which thinks by default; its general chat model without reasoning, LFM3-Omni-2B, had no WebLLM build yet.
+
+| | Qwen3.5-2B | Gemma 4 E2B | LFM3 1.7B |
+| --- | --- | --- | --- |
+| Download, GPU memory (estimate) | 1.1 GB, 2.2 GB | 2.8 GB, 3.4 GB | 1.0 GB, 2.3 GB |
+| Load (warm) | 2.1 s | 4.5 s | 1.9 s |
+| Decode, prefill (tokens/s) | 83, 1307 | 54, 510 | 97, 1775 |
+| First word on a long prompt | 0.6 s | 1.6 s | 0.6 s |
+| One screen of page text, paragraph by paragraph (E2) | 4.7 s | 6.9 s | 5.8 s |
+| Translation chrF, mean of 20 pairs (E5) | 45.2 | **55.6** | 43.8 |
+| Grouping pair F1, shipped prompt (E8) | 0.45 | **0.58** | 0.38 |
+| Grouping agreement between runs (E8) | 0.26 | **0.54** | 0.26 |
+| Sentences keeping their tags, shipped rule (E9) | **60 of 120** | 21 of 120 | 10 of 120 |
+| Thinking-off replies with reasoning (E3) | 0 of 50 | 0 of 50 | 20 of 50 |
+
+- **Gemma 4 E2B translates much better.** It beats 2B in 19 of 20 pairs, most of all where 2B is weakest: English to Tagalog 67 against 37, to Swahili 62 against 15, to Japanese 41 against 31, to Ukrainian 57 against 43. English to Chinese is the exception (28 against 31). E9's chrF agrees: French 70 against 61, Japanese 42 against 28.
+- **It groups tabs better and more steadily.** Precision 0.91 against 0.66: it rarely puts unrelated tabs together, and names fewer groups after a site. Recall is no better (0.45 against 0.43), so it splits topics as often. All 15 replies checked out. Without the schema (E3) it wraps every reply in a Markdown code fence; Nook always sends the schema.
+- **Its summaries are closer to the text.** In E11 they kept to the facts, used all five points where the text had them and stayed in the asked language. 2B's Japanese gist drifted from the article and its French summary left an English word.
+- **But it drops formatting tags far more often.** With the shipped tag rule, Gemma usually translates the sentence well and leaves out every tag, so a page loses its links and bold text there. Putting lost links back afterwards recovers 67 of its 198 lost tags (2B: 19 of 110), but overall more formatting is lost than with 2B. A tag rule that works for both is untested.
+- **It costs speed and size.** About 1.5 times slower to translate a screen, 2.5 times slower to read a long prompt, a 2.8 GB download and about 1.2 GB more GPU memory than 2B.
+- **LFM3 1.7B is not suitable.** With thinking off it still wrote reasoning in 20 of 50 replies, every grouping reply without the schema failed, it kept the fewest tags, and one Japanese summary came back in English.
