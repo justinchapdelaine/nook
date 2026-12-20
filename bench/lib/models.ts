@@ -24,6 +24,7 @@ export const MODELS: BenchModel[] = [...shared.families, ...extra.families].flat
     ...build,
     family: family.id,
     sampling: "sampling" in family ? (family.sampling as Sampling) : undefined,
+    emptyThinkBlock: "emptyThinkBlock" in family ? family.emptyThinkBlock : undefined,
   })),
 );
 

@@ -28,6 +28,7 @@
         "temperature": 1.0,
         "topP": 0.95
       },
+      "emptyThinkBlock": false,
       "builds": [
         {
           "id": "gemma-4-E2B-it-q4f16_1-MLC",
@@ -39,7 +40,6 @@
           "vramMB": 3388,
           "manifest": "mlc-model-manifest.json",
           "bufferBytes": 201326592,
-          "emptyThinkBlock": false,
           "overrides": {
             "context_window_size": 4096
           },
@@ -55,7 +55,6 @@
           "vramMB": 3863,
           "manifest": "mlc-model-manifest.json",
           "bufferBytes": 201326592,
-          "emptyThinkBlock": false,
           "overrides": {
             "context_window_size": 4096
           },

@@ -2,8 +2,10 @@
 // screens, into English and into French and Japanese, for 2B and the
 // candidate models. Records each summary with its time and Nook's checks,
 // for reading side by side; summary quality has no score here.
+
+import { findFamily } from "../../extension/core/models";
 import type { Reply } from "../../extension/core/tasks/host";
-import { type Summary, type SummaryKind, summarize } from "../../extension/core/tasks/summarize";
+import { pointStarts, type Summary, type SummaryKind, summarize } from "../../extension/core/tasks/summarize";
 import shared from "../../models/models.json";
 import { SCREENS } from "../lib/fixtures";
 import type { BenchModel } from "../lib/models";
@@ -31,12 +33,10 @@ const JOBS: Job[] = [
   { name: "selection to en", kind: "selection", to: "en", text: second?.paragraphs.slice(0, 2).join("\n\n") ?? "" },
 ];
 
-/** Lines of a summary that start with a bullet; the first line is the gist. */
-const bullets = (text: string) => text.split("\n").filter((line) => line.startsWith("• ")).length;
-
 /**
  * Runs one summary through the offscreen host. Every request is sampled as
- * the model's maker recommends (bench/models.json, or Nook's own for Qwen).
+ * the model's maker recommends: summarize() adds Nook's own for a family
+ * Nook ships, and a candidate's comes from bench/models.json.
  * The bench host replies whole rather than streaming, so a reply is cut where
  * Nook would have stopped it once it is back, which gives the same text, and
  * its time counts only the share of decoding before the cut.
@@ -48,27 +48,27 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
   let stopped = 0;
   const summary: Summary = await summarize(
     job.text,
-    // Nook's settings name a family; a candidate's isn't in Nook's list, and its sampling comes from the bench's.
     { kind: job.kind, family: model.family, to: job.to, title: job.title },
     (req, handlers) => ({
       result: (async (): Promise<Reply> => {
-        const sampling = model.sampling ?? { temperature: req.temperature, topP: req.topP };
+        const { temperature, topP, presencePenalty } = findFamily(model.family) ? req : { ...req, ...model.sampling };
         const reply = await ctx.offscreen.request(
-          request(req.messages, req.maxTokens, {
-            temperature: sampling.temperature,
-            topP: sampling.topP,
-            presencePenalty: model.sampling ? model.sampling.presencePenalty : req.presencePenalty,
-          }),
+          request(req.messages, req.maxTokens, { temperature, topP, presencePenalty }),
         );
         requests++;
-        const stop = handlers.stopAt?.(reply.text) ?? -1;
-        // Nook stops streaming at the cutoff; time only the share of the reply it would have waited for.
-        const decodeMs = reply.totalMs - (reply.ttftMs ?? 0);
-        ms += stop >= 0 ? reply.totalMs - decodeMs * (1 - stop / reply.text.length) : reply.totalMs;
-        stopped += stop >= 0 ? 1 : 0;
-        const text = stop >= 0 ? reply.text.slice(0, stop) : reply.text;
+        let { text, totalMs } = reply;
+        let finishReason: Reply["finishReason"] = reply.finishReason === "length" ? "length" : "stop";
+        const stop = handlers.stopAt?.(text) ?? -1;
+        if (stop >= 0) {
+          // Nook stops streaming at the cutoff; time only the share of decoding it would have waited for.
+          totalMs -= (totalMs - (reply.ttftMs ?? 0)) * (1 - stop / text.length);
+          text = text.slice(0, stop);
+          finishReason = "stopped";
+          stopped++;
+        }
+        ms += totalMs;
         handlers.onReply?.(text);
-        return { text, finishReason: stop >= 0 ? "stopped" : reply.finishReason === "length" ? "length" : "stop" };
+        return { text, finishReason };
       })(),
       cancel: () => {},
     }),
@@ -77,7 +77,8 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
     seconds: ms / 1000,
     requests,
     stopped,
-    bullets: bullets(summary.text),
+    // The gist comes first without a bullet.
+    bullets: pointStarts(summary.text).length,
     unsure: summary.unsure ?? false,
     cut: summary.cut ?? false,
     text: summary.text,
