@@ -6,10 +6,30 @@ import shared from "../../models/models.json";
 import extra from "../models.json";
 
 type Family = (typeof shared.families)[number] | (typeof extra.families)[number];
-/** A build, with the id of its family. */
-export type BenchModel = Family["builds"][number] & { family: string };
+type Build = Family["builds"][number];
+type Sampling = { temperature: number; topP?: number; presencePenalty?: number };
+
+/** A build, with the id of its family and the fields only some builds and families have (see bench/models.json). */
+export type BenchModel = Build & {
+  family: string;
+  /** The maker's recommended sampling, where the family gives one. */
+  sampling?: Sampling;
+  manifest?: string;
+  bufferBytes?: number;
+  emptyThinkBlock?: boolean;
+};
+
 export const MODELS: BenchModel[] = [...shared.families, ...extra.families].flatMap((family: Family) =>
-  family.builds.map((build) => ({ ...build, family: family.id })),
+  family.builds.map((build) => ({
+    ...build,
+    family: family.id,
+    sampling: "sampling" in family ? (family.sampling as Sampling) : undefined,
+  })),
+);
+
+/** Families a few experiments can also run, to compare them with the ones Nook ships (bench/models.json). */
+export const CANDIDATES: string[] = extra.families.flatMap((family) =>
+  "candidate" in family && family.candidate ? [family.id] : [],
 );
 
 export function findModel(id: string): BenchModel {
@@ -27,6 +47,8 @@ export function appConfig(origin: string): AppConfig {
       model: m.weights,
       model_id: m.id,
       model_lib: libUrl(origin, m.lib),
+      model_manifest: m.manifest,
+      buffer_size_required_bytes: m.bufferBytes,
       vram_required_MB: m.vramMB,
       required_features: m.needsF16 ? ["shader-f16"] : undefined,
       overrides: m.overrides as ChatOptions,

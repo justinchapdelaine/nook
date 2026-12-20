@@ -7,7 +7,7 @@ import type { BenchModel } from "../lib/models";
 import { MODELS } from "../lib/models";
 import { translatePlain } from "../lib/prompts";
 import type { RunContext } from "./context";
-import { clip, median, preferredVariant, request, usable, withModel } from "./context";
+import { clip, median, preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
 const DECODE = request([{ role: "user", content: "Write about 250 words on the history of the bicycle." }], 320);
 const LONG_TEXT = SCREENS.flatMap((s) => s.paragraphs).join("\n\n");
@@ -15,7 +15,7 @@ const PREFILL = request([{ role: "user", content: `${LONG_TEXT}\n\nSummarise the
 const SCREEN_TARGETS: Lang[] = ["fra", "jpn"];
 
 function modelsToTest(ctx: RunContext): BenchModel[] {
-  const list = [preferredVariant(ctx, "Qwen3.5-2B"), preferredVariant(ctx, "Qwen3.5-0.8B")];
+  const list = withCandidates(ctx, "e2Candidates", ["Qwen3.5-2B", "Qwen3.5-0.8B"]).map((f) => preferredVariant(ctx, f));
   // With shader-f16, also time 2B in q4f32, the fallback for GPUs without it.
   if (ctx.shaderF16)
     list.splice(

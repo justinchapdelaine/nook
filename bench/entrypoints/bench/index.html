@@ -16,7 +16,7 @@
         button below.
       </p>
       <ol>
-        <li>Download the models you want to test (2B and 0.8B at least; Qwen3 1.7B for the stability baseline).</li>
+        <li>Download the models you want to test (2B and 0.8B at least; Qwen3 1.7B for the stability baseline; Gemma 4 E2B and LFM3 1.7B to compare them with 2B).</li>
         <li>Run the experiments, one at a time, top to bottom. Keep this tab open and the computer awake.</li>
         <li>Press <strong>Copy results</strong> at the bottom and paste the block back into the chat.</li>
       </ol>
@@ -72,6 +72,7 @@
           Decode and prefill tokens per second, and the time to translate three screens of article text into French and
           Japanese, paragraph by paragraph. Tests 2B, 2B in q4f32 when your GPU also supports q4f16, and 0.8B.
         </p>
+        <label class="toggle"><input type="checkbox" name="e2Candidates" checked /> Also run the candidate models (Gemma 4 E2B, LFM3 1.7B) that are downloaded</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>
         <details><summary>Log</summary><pre class="log"></pre></details>
@@ -109,6 +110,7 @@
         </p>
         <label>Sentences per language pair <select name="e5Count"><option>5</option><option selected>10</option><option>24</option></select></label>
         <label class="toggle"><input type="checkbox" name="e5All" /> Include every output in the results (long)</label>
+        <label class="toggle"><input type="checkbox" name="e5Candidates" checked /> Also run the candidate models (Gemma 4 E2B, LFM3 1.7B) that are downloaded</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>
         <details><summary>Log</summary><pre class="log"></pre></details>
@@ -167,6 +169,7 @@
         </p>
         <label>Runs per window <select name="e8Runs"><option selected>3</option><option>5</option></select></label>
         <label class="toggle"><input type="checkbox" name="e8Small" /> Also run 0.8B</label>
+        <label class="toggle"><input type="checkbox" name="e8Candidates" checked /> Also run the candidate models (Gemma 4 E2B, LFM3 1.7B) that are downloaded</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>
         <details><summary>Log</summary><pre class="log"></pre></details>
@@ -180,6 +183,7 @@
           repair step can fix, and those a second request as separate pieces can fix. Runs 2B.
         </p>
         <label class="toggle"><input type="checkbox" name="e9Small" /> Also run 0.8B</label>
+        <label class="toggle"><input type="checkbox" name="e9Candidates" checked /> Also run the candidate models (Gemma 4 E2B, LFM3 1.7B) that are downloaded</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>
         <details><summary>Log</summary><pre class="log"></pre></details>
@@ -198,6 +202,19 @@
         <label>Rounds <select name="e10Rounds"><option selected>3</option><option>6</option></select></label>
         <label class="toggle"><input type="checkbox" name="e10Small" checked /> Also run 0.8B</label>
         <label class="toggle"><input type="checkbox" name="e10PreloadAll" /> Compile every GPU program while loading (patched WebLLM)</label>
+        <button type="button" data-run>Run</button>
+        <p class="status" role="status"></p>
+        <details><summary>Log</summary><pre class="log"></pre></details>
+      </section>
+
+      <section class="exp" data-exp="e11" aria-labelledby="e11-title">
+        <h2 id="e11-title">E11 · Summaries <span class="time">about 2 minutes per model</span></h2>
+        <p>
+          Summarizes the three article screens from E2 with Nook's own summary code: each into English, the first into
+          French and Japanese too, and part of one as a selection. Each model samples as its maker recommends. Keeps
+          every summary with its time and Nook's checks, to read side by side. Runs 2B.
+        </p>
+        <label class="toggle"><input type="checkbox" name="e11Candidates" checked /> Also run the candidate models (Gemma 4 E2B, LFM3 1.7B) that are downloaded</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>
         <details><summary>Log</summary><pre class="log"></pre></details>

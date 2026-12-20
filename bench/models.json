@@ -1,5 +1,5 @@
 {
-  "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format.",
+  "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format, plus: candidate marks a model some experiments can also run, to compare it with the shipped ones; manifest and bufferBytes are WebLLM's model_manifest and buffer_size_required_bytes, which newer models need; emptyThinkBlock false is for models without Qwen's think tags, where WebLLM's enable_thinking false would put an empty think block into the prompt as plain text. sampling is the maker's recommendation, less top_k, which WebLLM doesn't offer.",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
   "families": [
     {
@@ -17,6 +17,87 @@
           "overrides": {
             "context_window_size": 4096
           }
+        }
+      ]
+    },
+    {
+      "id": "Gemma-4-E2B",
+      "label": "Gemma 4 E2B",
+      "candidate": true,
+      "sampling": {
+        "temperature": 1.0,
+        "topP": 0.95
+      },
+      "builds": [
+        {
+          "id": "gemma-4-E2B-it-q4f16_1-MLC",
+          "label": "Gemma 4 E2B (q4f16)",
+          "weights": "https://huggingface.co/mlc-ai/gemma-4-E2B-it-q4f16_1-MLC",
+          "lib": "gemma-4-E2B-it-q4f16_1_cs512-webgpu.wasm",
+          "sha256": "6e9cdce823ca2872184146c9b650f0dcfcd3fb114d79c2e34afa4c20f73ce4d2",
+          "needsF16": true,
+          "vramMB": 3388,
+          "manifest": "mlc-model-manifest.json",
+          "bufferBytes": 201326592,
+          "emptyThinkBlock": false,
+          "overrides": {
+            "context_window_size": 4096
+          },
+          "downloadMB": 2831
+        },
+        {
+          "id": "gemma-4-E2B-it-q4f32_1-MLC",
+          "label": "Gemma 4 E2B (q4f32)",
+          "weights": "https://huggingface.co/mlc-ai/gemma-4-E2B-it-q4f32_1-MLC",
+          "lib": "gemma-4-E2B-it-q4f32_1_cs512-webgpu.wasm",
+          "sha256": "c0634183179a711487a5995c96bb5ff8491e70faf65aebad99d766a33a4ca139",
+          "needsF16": false,
+          "vramMB": 3863,
+          "manifest": "mlc-model-manifest.json",
+          "bufferBytes": 201326592,
+          "emptyThinkBlock": false,
+          "overrides": {
+            "context_window_size": 4096
+          },
+          "downloadMB": 2831
+        }
+      ]
+    },
+    {
+      "id": "LFM3-1.7B",
+      "label": "LFM3 1.7B",
+      "candidate": true,
+      "sampling": {
+        "temperature": 0.1
+      },
+      "builds": [
+        {
+          "id": "LFM3-1.7B-q4f16_1-MLC",
+          "label": "LFM3 1.7B (q4f16)",
+          "weights": "https://huggingface.co/mlc-ai/LFM3-1.7B-q4f16_1-MLC",
+          "lib": "LFM3-1.7B-q4f16_1_cs256-webgpu.wasm",
+          "sha256": "97a2ed8f6112d3cbdec08b2e82fc69aae53a7e0db4c3e906540f3d3c01fd84a4",
+          "needsF16": true,
+          "vramMB": 2304,
+          "overrides": {
+            "context_window_size": 4096,
+            "max_history_size": 1
+          },
+          "downloadMB": 991
+        },
+        {
+          "id": "LFM3-1.7B-q4f32_1-MLC",
+          "label": "LFM3 1.7B (q4f32)",
+          "weights": "https://huggingface.co/mlc-ai/LFM3-1.7B-q4f32_1-MLC",
+          "lib": "LFM3-1.7B-q4f32_1_cs256-webgpu.wasm",
+          "sha256": "c0422611faeb21d3aa0e3b99531de754931b8caa1249db1d75301c81f4380ccd",
+          "needsF16": false,
+          "vramMB": 2560,
+          "overrides": {
+            "context_window_size": 4096,
+            "max_history_size": 1
+          },
+          "downloadMB": 991
         }
       ]
     }

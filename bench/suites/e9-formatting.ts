@@ -13,7 +13,7 @@ import type { FormattingItem } from "../lib/formatting-quality";
 import { scoreFormatting } from "../lib/formatting-quality";
 import { renderTagged } from "../lib/markers";
 import type { RunContext } from "./context";
-import { preferredVariant, request, usable, withModel } from "./context";
+import { preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
 /** Target languages, as the bench's fixtures name them and as Nook does. */
 const TARGETS: [Lang, string][] = [
@@ -62,7 +62,10 @@ function items(): Omit<FormattingItem, "reference">[] {
 export async function runFormatting(ctx: RunContext) {
   // Collected up front, so a fixture Nook would collect differently stops the run before any model loads.
   const fixtures = items();
-  const families = ["Qwen3.5-2B", ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : [])];
+  const families = withCandidates(ctx, "e9Candidates", [
+    "Qwen3.5-2B",
+    ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : []),
+  ]);
   const results: Record<string, unknown> = {};
   for (const family of families) {
     const model = usable(ctx, preferredVariant(ctx, family), family);

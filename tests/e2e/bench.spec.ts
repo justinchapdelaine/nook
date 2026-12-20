@@ -19,7 +19,7 @@ test("the page loads without touching the network for models", async ({ context,
     if (!request.url().startsWith("chrome-extension://")) remote.push(request.url());
   });
   await openBench(page, extensionId);
-  await expect(page.locator("#models tr")).toHaveCount(5);
+  await expect(page.locator("#models tr")).toHaveCount(9);
   await expect(page.locator("#models button", { hasText: "Download" }).first()).toBeVisible();
   const block = await results(page);
   expect(block.schema).toBe("nook-bench/1");
@@ -36,7 +36,7 @@ test("E0: both hosts see WebGPU and compile every packaged model library", async
   expect(e0.error).toBeUndefined();
   for (const host of ["offscreen", "sw"]) {
     expect(e0.hosts[host].gpu.available).toBe(true);
-    expect(e0.hosts[host].libs).toHaveLength(5);
+    expect(e0.hosts[host].libs).toHaveLength(9);
     for (const lib of e0.hosts[host].libs) {
       expect(lib.error).toBeUndefined();
       expect(lib.sha256Ok).toBe(true);
@@ -164,4 +164,19 @@ test("E10: the load freeze run skips models not downloaded", async ({ page, exte
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 0.8B");
   await expect.poll(async () => (await results(page)).e10?.models).toEqual({});
   expect((await results(page)).e10.modes.stock).toBe("all at once");
+});
+
+test("E11: the summary run also tries the candidate models, skipping those not downloaded", async ({
+  page,
+  extensionId,
+}) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e11"]');
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
+  await expect(card.locator(".log")).toContainText("Skipping Gemma 4 E2B");
+  await expect(card.locator(".log")).toContainText("Skipping LFM3 1.7B");
+  await expect.poll(async () => (await results(page)).e11?.models).toEqual({});
+  expect((await results(page)).e11.jobs).toHaveLength(6);
 });
