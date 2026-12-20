@@ -38,11 +38,14 @@ const bullets = (text: string) => text.split("\n").filter((line) => line.startsW
  * Runs one summary through the offscreen host. Every request is sampled as
  * the model's maker recommends (bench/models.json, or Nook's own for Qwen).
  * The bench host replies whole rather than streaming, so a reply is cut where
- * Nook would have stopped it once it is back, which gives the same text.
+ * Nook would have stopped it once it is back, which gives the same text, and
+ * its time counts only the share of decoding before the cut.
  */
 async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
   let ms = 0;
   let requests = 0;
+  /** Replies Nook would have stopped early: past the fifth bullet, or repeating. */
+  let stopped = 0;
   const summary: Summary = await summarize(
     job.text,
     // Nook's settings name a family; a candidate's isn't in Nook's list, and its sampling comes from the bench's.
@@ -57,9 +60,12 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
             presencePenalty: model.sampling ? model.sampling.presencePenalty : req.presencePenalty,
           }),
         );
-        ms += reply.totalMs;
         requests++;
         const stop = handlers.stopAt?.(reply.text) ?? -1;
+        // Nook stops streaming at the cutoff; time only the share of the reply it would have waited for.
+        const decodeMs = reply.totalMs - (reply.ttftMs ?? 0);
+        ms += stop >= 0 ? reply.totalMs - decodeMs * (1 - stop / reply.text.length) : reply.totalMs;
+        stopped += stop >= 0 ? 1 : 0;
         const text = stop >= 0 ? reply.text.slice(0, stop) : reply.text;
         handlers.onReply?.(text);
         return { text, finishReason: stop >= 0 ? "stopped" : reply.finishReason === "length" ? "length" : "stop" };
@@ -70,6 +76,7 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
   return {
     seconds: ms / 1000,
     requests,
+    stopped,
     bullets: bullets(summary.text),
     unsure: summary.unsure ?? false,
     cut: summary.cut ?? false,
