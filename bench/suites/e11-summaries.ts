@@ -33,6 +33,24 @@ const JOBS: Job[] = [
   { name: "selection to en", kind: "selection", to: "en", text: second?.paragraphs.slice(0, 2).join("\n\n") ?? "" },
 ];
 
+/** How far apart, in characters, the reply is checked as if it were still streaming. */
+const STREAM_STEP = 8;
+
+/**
+ * Where Nook would have stopped a reply it checks as it streams: the first
+ * stop `stopAt` finds in the reply's growing starts, or -1. A check of the
+ * whole reply alone could miss a loop the model later left, or find a later
+ * stop first.
+ */
+export function firstStop(reply: string, stopAt?: (reply: string) => number): number {
+  if (!stopAt) return -1;
+  for (let end = STREAM_STEP; end < reply.length + STREAM_STEP; end += STREAM_STEP) {
+    const stop = stopAt(reply.slice(0, Math.min(end, reply.length)));
+    if (stop >= 0) return stop;
+  }
+  return -1;
+}
+
 /**
  * Runs one summary through the offscreen host. Every request is sampled as
  * the model's maker recommends: summarize() adds Nook's own for a family
@@ -58,7 +76,7 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
         requests++;
         let { text, totalMs } = reply;
         let finishReason: Reply["finishReason"] = reply.finishReason === "length" ? "length" : "stop";
-        const stop = handlers.stopAt?.(text) ?? -1;
+        const stop = firstStop(text, handlers.stopAt);
         if (stop >= 0) {
           // Nook stops streaming at the cutoff; time only the share of decoding it would have waited for.
           totalMs -= (totalMs - (reply.ttftMs ?? 0)) * (1 - stop / text.length);
