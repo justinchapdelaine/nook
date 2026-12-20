@@ -1,6 +1,6 @@
 # Nook Bench
 
-A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E10, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8 and E9 import its shipped code, but the rest need not follow it.
+A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E11, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8 and E9 import its shipped code, but the rest need not follow it.
 
 ## Install in Helium
 
@@ -11,7 +11,7 @@ A test harness, not the Nook extension. It measures what [docs/discovery.md](../
 
 Then follow the steps at the top of the page: download models, run the experiments top to bottom, and press **Copy results**. The page keeps results across reloads; **Clear results** starts over.
 
-Downloads: Qwen3.5 2B and 0.8B (preferably both quantizations your GPU supports) and Qwen3 1.7B for the E3 baseline. Weights come from huggingface.co and are stored in the extension's own storage; **Delete** removes them. Nothing else uses the network.
+Downloads: Qwen3.5 2B and 0.8B (preferably both quantizations your GPU supports) and Qwen3 1.7B for the E3 baseline. To compare newer models with 2B, also Gemma 4 E2B (2.8 GB) and LFM3 1.7B (1.0 GB); see [Candidate models](#candidate-models). Weights come from huggingface.co and are stored in the extension's own storage; **Delete** removes them. Nothing else uses the network.
 
 GPU memory can't be read from JavaScript, so with the toggle on, the page pauses after each model load and asks for the **Dedicated GPU memory** shown in Task Manager (Performance, GPU). Skip any reading you can't take.
 
@@ -30,6 +30,7 @@ GPU memory can't be read from JavaScript, so with the toggle on, the page pauses
 | E8 | offscreen | Tab grouping quality: Nook's shipped grouping prompt and four variants on five made-up windows, several runs each. Scores agreement with an answer key, replies that check out, agreement between runs, group names and time per reply. See [Tab grouping quality](#tab-grouping-quality-e8). |
 | E9 | offscreen | Inline formatting: 24 sentences with a link and bold text, through Nook's shipped page translation requests, into five languages. Compares wordings of the prompt's tag rule: tags kept, repaired and lost, texts sent again, words inside tags left untranslated, and chrF against plain translation. See [Inline formatting](#inline-formatting-e9). |
 | E10 | offscreen | The first-load freeze: how long the browser stops drawing while a model loads, split by load step (weights to the GPU, compiling GPU programs, first and second reply), with WebLLM's own compiling and two paced ways. See [First-load freeze](#first-load-freeze-e10). |
+| E11 | offscreen | Summaries: Nook's own summary code on the three E2 screens, into English, French and Japanese, and a selection. Keeps each summary with its time, bullet count and Nook's checks, to read side by side; no score. |
 
 All generation uses temperature 0 unless the results say otherwise. The q4f16 models run only on GPUs with `shader-f16`; the page picks q4f32 otherwise.
 
@@ -44,6 +45,15 @@ Three things learned while building it, which Nook's own model host builds on:
 - `chrome.offscreen.createDocument` can resolve before the document's script has added its `runtime.onConnect` listener, and a port opened in that gap never reaches it. The document now sends a ready message and the service worker waits for it.
 - A port opened with `runtime.connect` reaches every extension context with a listener, including the service worker. If the service worker disconnects a port meant for the offscreen document, the port closes for everyone, so it must ignore it instead. That also means a client gets no disconnect when the offscreen document closes, so it checks `runtime.getContexts` before reusing a port.
 - For the same reason, a client gets no disconnect when Chrome stops the service worker in the middle of a request (seen in Helium during E1). Each host sends an "alive" message every 5 seconds per open request, and the client fails its requests after 60 seconds of silence. The heartbeat shows the host is alive, not that a request is moving: a generation stuck inside a live host would still wait forever, which has not been seen so far.
+
+## Candidate models
+
+[models.json](models.json) lists newer models to compare with the ones Nook ships, marked `candidate`: Gemma 4 E2B and LFM3 1.7B. E2 (speed), E5 (translation quality), E8 (grouping), E9 (inline formatting) and E11 (summaries) each have a toggle, on by default, that also runs whichever of them are downloaded. A candidate runs exactly as the shipped models do, through the same prompts and Nook's own task code, with two differences it needs:
+
+- **Thinking.** Nook turns Qwen's thinking off with WebLLM's `enable_thinking: false`, which puts an empty `<think></think>` block at the start of the reply. Gemma 4 has no think tags and answers directly, so for it (`emptyThinkBlock: false`) the switch is left out: the block would only be stray text in its prompt. LFM3 uses the same tags as Qwen and thinks unless told not to, so it keeps the switch.
+- **Sampling.** Where a task samples rather than answering greedily (summaries), each model uses its maker's recommendation: Gemma temperature 1.0 and top_p 0.95, LFM3 temperature 0.1. Both also recommend a top_k, which WebLLM doesn't offer, and LFM3 a repetition penalty of 1.1, left out to keep the request the same as Nook's.
+
+LFM3 is in WebLLM's model list only after 0.2.89, the release Nook uses, but its model library is published beside the others and 0.2.89 loads it. Gemma 4 needs WebLLM's `model_manifest` and `buffer_size_required_bytes` fields, which the bench passes on (`manifest`, `bufferBytes`); Nook's own model host doesn't yet.
 
 ## Tab grouping quality (E8)
 
