@@ -123,10 +123,15 @@ test("a closing tag the reply didn't open stays as text, so the text goes again 
   expect(keepTags("Read <a1>the guide</a1>", reply)).toBeUndefined();
 });
 
-test("page text that looks like HTML tags is never sent with tags", () => {
-  for (const text of ["Use <b> for bold", "Close it with </a>", "<a href=x>", "Write <A1>"])
-    expect(looksLikeTags(text)).toBe(true);
-  for (const text of ["a <br> b", "x < y", "<abbr>"]) expect(looksLikeTags(text)).toBe(false);
+test("page text that a reply's tags could be read as is never sent with tags", () => {
+  for (const text of ["Close it with </a>", "<b id=2>", "Write <A1>"]) expect(looksLikeTags(text)).toBe(true);
+  // Other HTML written out as text can't be read as tags, so the block keeps its links and bold.
+  for (const text of ["Use <b> for bold", "<a href=x>", "a <br> b", "x < y", "<abbr>"])
+    expect(looksLikeTags(text)).toBe(false);
+});
+
+test("a closing tag left in a reply to text without tags is stripped", () => {
+  expect(keepTags("The cat sleeps", "Le chat</a> dort")).toBe("Le chat dort");
 });
 
 test("the small helpers", () => {

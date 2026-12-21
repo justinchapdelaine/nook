@@ -31,11 +31,16 @@ export function openTags(text: string): number {
  */
 const LOOSE_TAG = /<\s*(\/?)\s*([ab])\s*([1-9]\d*)\s*>/gi;
 
-/** An HTML link or bold tag of any shape, as the model sees tags (see toWire): "<a id=1>", "</b>", "<a href=…>". */
-const HTML_TAG = /<\s*\/?\s*[ab](?:\s[^<>]*)?>/i;
+/** A tag as the model writes it back (see toWire), in any case and spacing, with or without quotes around the id. */
+const WIRE_TAG = /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi;
 
-/** Whether text has anything a reply's tags could be read as, in any spelling: such page text is never sent with tags. */
-export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0 || HTML_TAG.test(text);
+/**
+ * Whether text has anything a reply's tags could be read as, in Nook's
+ * spelling or as the model sees them (see toWire): such page text is never
+ * sent with tags. Other HTML written out as text ("<a href=…>", "<b>") can't
+ * be, so it doesn't count.
+ */
+export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0 || text.search(WIRE_TAG) >= 0;
 
 /** The text with every tag taken out, however the model spelled it. */
 export const stripTags = (text: string) => text.replace(LOOSE_TAG, "");
@@ -59,9 +64,6 @@ export const tidyTags = (text: string) =>
  */
 export const toWire = (text: string) =>
   text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`));
-
-/** A tag as the model writes it back (see toWire), in any case and spacing, with or without quotes around the id. */
-const WIRE_TAG = /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi;
 
 /**
  * A reply written with toWire's tags, in Nook's own: a closing tag closes
@@ -251,7 +253,8 @@ export function droppedWords(source: string, translation: string): boolean {
  */
 export function keepTags(source: string, translation: string): string | undefined {
   // Text that looks like tags in a source sent without any is the page's own, and stays.
-  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation);
+  // Stripped too: a closing tag the reply wrote with nothing to close, left as written by fromWire.
+  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation).replace(WIRE_TAG, "");
   const tidied = tidyTags(translation);
   const check = checkTags(source, tidied);
   if (!check.ok && check.problem === "source") return translation;
