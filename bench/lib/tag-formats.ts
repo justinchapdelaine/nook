@@ -5,7 +5,7 @@
 // Nook's checks, repair and fallbacks run on the reply unchanged. Pure, so
 // the unit tests run it in Node.
 
-import { TAG, type TagKind } from "../../extension/core/tasks/tags";
+import { TAG, type TagKind, tag } from "../../extension/core/tasks/tags";
 
 export interface TagFormat {
   /** A text with Nook's tags, written in this format. */
@@ -31,21 +31,21 @@ export const htmlTags: TagFormat = {
   encode: (text) =>
     text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`)),
   decode(reply) {
-    const open: { kind: string; id: string }[] = [];
+    const open: { kind: TagKind; id: number }[] = [];
     return reply.replace(
       /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi,
       (whole, openKind?: string, id?: string, closeKind?: string) => {
         if (openKind && id) {
-          const kind = openKind.toLowerCase();
-          open.push({ kind, id });
-          return `<${kind}${id}>`;
+          const kind = openKind.toLowerCase() as TagKind;
+          open.push({ kind, id: Number(id) });
+          return tag(kind, Number(id));
         }
-        const kind = (closeKind as string).toLowerCase();
-        const at = open.findLastIndex((tag) => tag.kind === kind);
+        const kind = (closeKind as string).toLowerCase() as TagKind;
+        const at = open.findLastIndex((each) => each.kind === kind);
         // A closing tag with nothing to close stays as written; its brackets send the text again without tags.
         if (at < 0) return whole;
-        const [tag] = open.splice(at, 1);
-        return `</${kind}${tag?.id}>`;
+        const [closed] = open.splice(at, 1);
+        return tag(kind, closed?.id ?? 0, true);
       },
     );
   },
@@ -55,9 +55,8 @@ export const htmlTags: TagFormat = {
 export const bracketTags: TagFormat = {
   encode: (text) => text.replace(TAG, (_, slash: string, _kind: string, id: string) => `[${slash}${id}]`),
   decode: (reply, kinds) =>
-    reply.replace(
-      /\[\s*(\/?)\s*([1-9]\d*)\s*\]/g,
-      (_, slash: string, id: string) => `<${slash}${kinds.get(Number(id)) ?? "a"}${id}>`,
+    reply.replace(/\[\s*(\/?)\s*([1-9]\d*)\s*\]/g, (_, slash: string, id: string) =>
+      tag(kinds.get(Number(id)) ?? "a", Number(id), slash === "/"),
     ),
 };
 

@@ -3,7 +3,6 @@
 // candidate models. Records each summary with its time and Nook's checks,
 // for reading side by side; summary quality has no score here.
 
-import { findFamily } from "../../extension/core/models";
 import type { Reply } from "../../extension/core/tasks/host";
 import { pointStarts, type Summary, type SummaryKind, summarize } from "../../extension/core/tasks/summarize";
 import shared from "../../models/models.json";
@@ -69,7 +68,7 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
     { kind: job.kind, family: model.family, to: job.to, title: job.title },
     (req, handlers) => ({
       result: (async (): Promise<Reply> => {
-        const { temperature, topP, presencePenalty } = findFamily(model.family) ? req : { ...req, ...model.sampling };
+        const { temperature, topP, presencePenalty } = { ...req, ...model.sampling };
         const reply = await ctx.offscreen.request(
           request(req.messages, req.maxTokens, { temperature, topP, presencePenalty }),
         );

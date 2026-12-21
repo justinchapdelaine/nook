@@ -115,16 +115,16 @@ export const MAIN_VARIANTS: readonly VariantName[] = ["shipped", "example", "htm
  * numbers its tags from 1.
  */
 function decodeReply(reply: string, user: string, format: TagFormat, batch: boolean): string {
+  if (format === nookTags) return reply;
   if (!batch) return format.decode(reply, kindsOf(user));
   const texts = JSON.parse(user) as Record<string, string>;
   try {
     const parsed = JSON.parse(reply) as { translations?: Record<string, unknown> };
-    for (const [key, value] of Object.entries(parsed.translations ?? {})) {
-      if (typeof value === "string" && parsed.translations) {
-        parsed.translations[key] = format.decode(value, kindsOf(texts[key] ?? ""));
-      }
-    }
-    return JSON.stringify(parsed);
+    const translations = Object.entries(parsed.translations ?? {}).map(([key, value]) => [
+      key,
+      typeof value === "string" ? format.decode(value, kindsOf(texts[key] ?? "")) : value,
+    ]);
+    return JSON.stringify({ ...parsed, translations: Object.fromEntries(translations) });
   } catch {
     // A reply that isn't JSON fails Nook's own check either way; its tags are read as well as they can be.
     return format.decode(reply, kindsOf(user));
@@ -143,14 +143,6 @@ const withVariant =
     const system = request.messages.find((m) => m.role === "system");
     if (!system?.content.includes("<a1>")) return send(request);
     if (!system.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
-    if (format === nookTags) {
-      return send({
-        ...request,
-        messages: request.messages.map((m) =>
-          m === system ? { ...m, content: m.content.replace(TAG_RULE, rule) } : m,
-        ),
-      });
-    }
     const user = request.messages.at(-1)?.content ?? "";
     const batch = request.jsonSchema !== undefined;
     const reply = await send({
