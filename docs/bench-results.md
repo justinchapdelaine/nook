@@ -287,3 +287,22 @@ Sentences keeping all their tags, of 120.
 - **Putting lost links back helps Gemma more** (49 of its 168 lost tags with `example`, 2B 19 of 110 with `shipped`), but overall 2B with the shipped rule keeps more formatting: about 139 of 240 tags against Gemma's 121.
 - **Gemma still translates better** with tags in place: placed chrF about 51 against 2B's 42 to 43.
 - **The shipped rule stays.** It is still the best for 2B, and no single wording is best for both models.
+
+### Tag formats for both models (E9, bench 0.1.24)
+
+Run 2026-12-21 on the same machine, Qwen3.5-2B and Gemma 4 E2B, 120 sentences per variant. The same tags were written three ways on the wire, with the reply read back into Nook's tags so Nook's checks ran unchanged: Nook's `<a1>…</a1>`, real HTML (`<a id=1>…</a>`, `<b id=2>…</b>`, on the idea that models have seen far more real HTML than made-up tags) and numbered brackets (`[1]…[/1]`). `shipped` and `example` repeat the earlier round and gave the same counts, as they should at temperature 0.
+
+| Variant | Qwen3.5-2B kept | Gemma 4 E2B kept | Qwen tags left (of 240) | Gemma tags left (of 240) | Qwen time per text |
+| --- | --- | --- | --- | --- | --- |
+| `shipped` (`<a1>`) | **60** | 21 | **149** | 109 | 1.29 s |
+| `example` (`<a1>` + example) | 51 | 36 | 137 | 121 | 1.20 s |
+| `html` | 57 | 20 | 143 | 103 | **0.82 s** |
+| `htmlExample` | **60** | 29 | 148 | 114 | 1.03 s |
+| `brackets` | 29 | **45** | 89 | **131** | 0.88 s |
+
+"Kept" counts sentences with all their tags in place; "tags left" counts tags in sentences that kept them plus those put back afterwards.
+
+- **Real HTML doesn't help Gemma.** It keeps tags in 20 sentences with `html`, no better than the shipped tags. For 2B it is about as good as the shipped tags.
+- **Brackets suit Gemma and not 2B.** Gemma's best result (45 sentences, 131 tags left) comes with brackets, which cost 2B half its sentences (29), mostly from tags left open or misnested; E6 found the same for 2B. No format is best for both, so a single format for every model can't close the gap, and Gemma stays below 2B's formatting with any of them.
+- **2B is quicker with real HTML tags.** The same keep rate as the shipped tags at about two thirds of the time per text, with the same chrF. Worth a look on its own (see the backlog).
+- **The shipped tags stay.**
