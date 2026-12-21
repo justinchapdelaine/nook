@@ -165,7 +165,9 @@ test("the prompts send tags as real HTML, and replies come back with Nook's", ()
     2: "Deux",
   });
   expect(cleanerFor("Un <b1>mot</b1>")("A <b id=1>word</b>")).toBe("A <b1>word</b1>");
-  // Text sent without tags keeps what the reply wrote.
+  // Tags a reply adds to text without any are read too, so they are stripped like any others.
+  expect(cleanerFor("Le chat dort")("<b id=1>The cat</b> sleeps")).toBe("<b1>The cat</b1> sleeps");
+  // Page text that looks like tags, sent as it is, keeps what the reply wrote.
   expect(cleanerFor("Use <b id=1>")("Utilisez <b id=1>")).toBe("Utilisez <b id=1>");
   expect(parseBatch('{"translations":{"1":"A <a id=\\"1\\">link</a>"}}', ["Un <a1>lien</a1>"], "en")).toEqual([
     "A <a1>link</a1>",

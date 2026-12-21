@@ -7,7 +7,7 @@ import { MAX_OUTPUT_TOKENS } from "./budget";
 import { type CheckedReply, checkedRequest, guardedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { fromWire, hasTags, keepTags, stripTags, toWire } from "./tags";
+import { fromWire, hasTags, keepTags, looksLikeTags, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -83,12 +83,13 @@ export type Translation = CheckedReply;
 /**
  * Tidies a reply for `source`. Small models wrap titles in Markdown emphasis
  * even when asked not to, and Nook shows plain text, so asterisks the source
- * didn't have are dropped. A source with tags gets the reply's tags back in
- * Nook's own spelling (see fromWire); one without keeps the reply's text as
- * written, so a page's own text about HTML isn't read as tags.
+ * didn't have are dropped. The reply's tags come back in Nook's own
+ * spelling (see fromWire), also in a reply to text without tags, so
+ * keepTags strips any it added; only page text that itself looks like tags,
+ * sent as it is, keeps the reply as written.
  */
 export function cleanerFor(source: string): (reply: string) => string {
-  const tags = hasTags(source) ? fromWire : (reply: string) => reply;
+  const tags = hasTags(source) || !looksLikeTags(source) ? fromWire : (reply: string) => reply;
   const stars = !source.includes("*");
   return (reply) => (stars ? tags(reply).replaceAll("*", "") : tags(reply)).trim();
 }
