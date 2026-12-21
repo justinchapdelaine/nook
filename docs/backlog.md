@@ -19,7 +19,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 - **Lost words and links.** A tag's words can still be lost when they are a date, repeat elsewhere in the text, or come back rephrased, since tags are put back only where their words occur once, unchanged.
 - **A closing tag left out.** The commonest tag loss into European languages (E9). It could be put back when the words it should end at can be found.
 - **Tagged texts are slower**: 1.1 to 3 times as long as the same text plain on 2B, more than the tags explain (E9).
-- **Weaker languages.** Japanese, Chinese and Tagalog are noticeably weaker with 2B. A better model is a config change, tested in the bench first; Qwen3.5-4B needs about 3.9 GB of GPU memory.
+- **Weaker languages.** Japanese, Chinese and Tagalog are noticeably weaker with 2B, and still behind the others with the optional 4B (bench-results.md, "Qwen3.5-4B against 2B"). 4B also wrote one Japanese summary in English, twice.
 
 ## Translation speed
 
