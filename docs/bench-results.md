@@ -304,5 +304,5 @@ Run 2026-12-21 on the same machine, Qwen3.5-2B and Gemma 4 E2B, 120 sentences pe
 
 - **Real HTML doesn't help Gemma.** It keeps tags in 20 sentences with `html`, no better than the shipped tags. For 2B it is about as good as the shipped tags.
 - **Brackets suit Gemma and not 2B.** Gemma's best result (45 sentences, 131 tags left) comes with brackets, which cost 2B half its sentences (29), mostly from tags left open or misnested; E6 found the same for 2B. No format is best for both, so a single format for every model can't close the gap, and Gemma stays below 2B's formatting with any of them.
-- **2B is quicker with real HTML tags.** The same keep rate as the shipped tags at about two thirds of the time per text, with the same chrF. Worth a look on its own (see the backlog).
+- **2B's time per text is mostly batches sent again.** With real HTML tags, 2B had to send fewer batches again text by text (2 of 30 against 5), which is most of its lower time; texts in batches that went through took about as long in every format. Too few batches to call it a gain.
 - **The shipped tags stay.**
