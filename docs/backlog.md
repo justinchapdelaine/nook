@@ -15,6 +15,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Translation quality
 
+- **French handed back untranslated.** On French Wikipedia's front page, 2B handed back about a dozen batches in French, with the old tags as with the HTML ones; Nook turns them down and sends each text alone, but a few come back in French again and keep their original (7 parts on 2026-12-21). 4B did it far less. A last try with other wording or a little sampling could rescue them; measure it in the bench first.
 - **Short labels.** Labels such as "Couleur (bêta)" are translated alone and come out wrong or untranslated (seen on French Wikipedia). They could be sent with the text around them; measure it in the bench first.
 - **Lost words and links.** A tag's words can still be lost when they are a date, repeat elsewhere in the text, or come back rephrased, since tags are put back only where their words occur once, unchanged.
 - **A closing tag left out.** The commonest tag loss into European languages (E9). It could be put back when the words it should end at can be found.
