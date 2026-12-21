@@ -2,8 +2,10 @@ import { expect, test } from "vitest";
 import {
   checkTags,
   droppedWords,
+  fromWire,
   hasTags,
   keepTags,
+  looksLikeTags,
   openTags,
   parseTags,
   placeTags,
@@ -11,6 +13,7 @@ import {
   strayBrackets,
   stripTags,
   tagWords,
+  toWire,
 } from "./tags";
 
 const source = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3> today.";
@@ -102,6 +105,28 @@ test("a reply with part of a tag left as text goes again without tags", () => {
 
 test("text whose own words look like tags is left as it is", () => {
   expect(keepTags("Write <b1> to start", "Écrivez <b1> pour commencer")).toBe("Écrivez <b1> pour commencer");
+});
+
+test("the model sees tags as real HTML, and its reply comes back in Nook's own", () => {
+  const text = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3>.";
+  expect(toWire(text)).toBe("Read <a id=1>the <b id=2>full</b> guide</a> and <b id=3>this</b>.");
+  expect(fromWire(toWire(text))).toBe(text);
+  // Written another way: quotes, case, spaces, tags in another order.
+  expect(fromWire('<B id="3">ceci</B> et <a ID = 1>le guide</ a>')).toBe("<b3>ceci</b3> et <a1>le guide</a1>");
+  // A closing tag closes the latest open tag of its name.
+  expect(fromWire("<a id=1>x <b id=2>y <b id=3>z</b></b></a>")).toBe("<a1>x <b2>y <b3>z</b3></b2></a1>");
+});
+
+test("a closing tag the reply didn't open stays as text, so the text goes again without tags", () => {
+  const reply = fromWire("Lisez </a> le guide");
+  expect(reply).toBe("Lisez </a> le guide");
+  expect(keepTags("Read <a1>the guide</a1>", reply)).toBeUndefined();
+});
+
+test("page text that looks like HTML tags is never sent with tags", () => {
+  for (const text of ["Use <b> for bold", "Close it with </a>", "<a href=x>", "Write <A1>"])
+    expect(looksLikeTags(text)).toBe(true);
+  for (const text of ["a <br> b", "x < y", "<abbr>"]) expect(looksLikeTags(text)).toBe(false);
 });
 
 test("the small helpers", () => {

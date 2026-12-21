@@ -6,6 +6,7 @@ import {
   batchRequest,
   batchSchema,
   batchTranslations,
+  cleanerFor,
   fitsBatch,
   MAX_BATCH_CHARS,
   MAX_INPUT_CHARS,
@@ -155,6 +156,20 @@ test("the prompts explain tags only when a text has some", () => {
   );
   expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[0]?.content).toContain("Translate the words inside a tag");
   expect(translatePrompt("Un mot", "fr", "en")[0]?.content).not.toContain("tags");
+});
+
+test("the prompts send tags as real HTML, and replies come back with Nook's", () => {
+  expect(translatePrompt("Un <b1>mot</b1>", "fr", "en")[1]?.content).toBe("Un <b id=1>mot</b>");
+  expect(JSON.parse(batchPrompt(["Un <a1>lien</a1>", "Deux"], "fr", "en")[1]?.content ?? "")).toEqual({
+    1: "Un <a id=1>lien</a>",
+    2: "Deux",
+  });
+  expect(cleanerFor("Un <b1>mot</b1>")("A <b id=1>word</b>")).toBe("A <b1>word</b1>");
+  // Text sent without tags keeps what the reply wrote.
+  expect(cleanerFor("Use <b id=1>")("Utilisez <b id=1>")).toBe("Utilisez <b id=1>");
+  expect(parseBatch('{"translations":{"1":"A <a id=\\"1\\">link</a>"}}', ["Un <a1>lien</a1>"], "en")).toEqual([
+    "A <a1>link</a1>",
+  ]);
 });
 
 test("parseBatch hands translations back with their tags, judging only their words", () => {

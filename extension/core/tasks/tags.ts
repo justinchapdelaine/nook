@@ -31,8 +31,11 @@ export function openTags(text: string): number {
  */
 const LOOSE_TAG = /<\s*(\/?)\s*([ab])\s*([1-9]\d*)\s*>/gi;
 
+/** An HTML link or bold tag of any shape, as the model sees tags (see toWire): "<a id=1>", "</b>", "<a href=…>". */
+const HTML_TAG = /<\s*\/?\s*[ab](?:\s[^<>]*)?>/i;
+
 /** Whether text has anything a reply's tags could be read as, in any spelling: such page text is never sent with tags. */
-export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0;
+export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0 || HTML_TAG.test(text);
 
 /** The text with every tag taken out, however the model spelled it. */
 export const stripTags = (text: string) => text.replace(LOOSE_TAG, "");
@@ -43,6 +46,44 @@ export const tidyTags = (text: string) =>
     LOOSE_TAG,
     (_, slash: string, kind: string, digits: string) => `<${slash}${kind.toLowerCase()}${digits}>`,
   );
+
+/**
+ * Tags as the model sees and writes them: real HTML names, <a id=1>…</a>
+ * for a link and <b id=2>…</b> for other formatting, with the number on the
+ * opening tag only, as in HTML. Models have read far more HTML than Nook's
+ * own <a1> tags: with a worked example in the prompt, Qwen3.5 4B kept every
+ * tag in 75 of 120 sentences against 52, and 2B in as many as before (Nook
+ * Bench E9). Only the request and the reply are written this way; the rest
+ * of Nook works with its own tags. The id has no quotes, since a batch goes
+ * as JSON, where quotes would come back escaped.
+ */
+export const toWire = (text: string) =>
+  text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`));
+
+/** A tag as the model writes it back (see toWire), in any case and spacing, with or without quotes around the id. */
+const WIRE_TAG = /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi;
+
+/**
+ * A reply written with toWire's tags, in Nook's own: a closing tag closes
+ * the latest open tag of its name, as in HTML. A closing tag with nothing to
+ * close stays as written, so its brackets send the text again without tags
+ * (see strayBrackets). Tags already in Nook's spelling pass through.
+ */
+export function fromWire(reply: string): string {
+  const open: { kind: TagKind; id: number }[] = [];
+  return reply.replace(WIRE_TAG, (whole, openKind?: string, id?: string, closeKind?: string) => {
+    if (openKind && id) {
+      const kind = openKind.toLowerCase() as TagKind;
+      open.push({ kind, id: Number(id) });
+      return tag(kind, Number(id));
+    }
+    const kind = (closeKind ?? "").toLowerCase() as TagKind;
+    const at = open.findLastIndex((each) => each.kind === kind);
+    if (at < 0) return whole;
+    const [closed] = open.splice(at, 1);
+    return closed ? tag(kind, closed.id, true) : whole;
+  });
+}
 
 /** A tag and what it surrounds, in a parsed text. */
 export interface TagNode {
