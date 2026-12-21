@@ -10,6 +10,7 @@ import {
   parseTags,
   placeTags,
   repairTags,
+  replyTagsFor,
   strayBrackets,
   stripTags,
   tagWords,
@@ -128,6 +129,12 @@ test("page text that a reply's tags could be read as is never sent with tags", (
   // Other HTML written out as text can't be read as tags, so the block keeps its links and bold.
   for (const text of ["Use <b> for bold", "<a href=x>", "a <br> b", "x < y", "<abbr>"])
     expect(looksLikeTags(text)).toBe(false);
+});
+
+test("page text that only looks like Nook's tags goes and comes back as written", () => {
+  const text = "Close the link with </a1> here";
+  expect(toWire(text)).toBe(text);
+  expect(keepTags(text, replyTagsFor(text)("Fermez le lien avec </a1> ici"))).toBe("Fermez le lien avec </a1> ici");
 });
 
 test("a closing tag left in a reply to text without tags is stripped", () => {

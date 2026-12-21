@@ -63,7 +63,12 @@ export const tidyTags = (text: string) =>
  * as JSON, where quotes would come back escaped.
  */
 export const toWire = (text: string) =>
-  text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`));
+  wireable(text)
+    ? text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`))
+    : text;
+
+/** Whether a text's tags are Nook's own, whole and well nested; page text that only looks like tags (rare: a page about markup) goes as written. */
+const wireable = (text: string) => !("problem" in parseTags(text));
 
 /**
  * A reply written with toWire's tags, in Nook's own: a closing tag closes
@@ -95,7 +100,7 @@ export function fromWire(reply: string): string {
  * keeps the reply as written; keepTags leaves that alone too.
  */
 export const replyTagsFor = (source: string): ((reply: string) => string) =>
-  hasTags(source) || !looksLikeTags(source) ? fromWire : (reply) => reply;
+  wireable(source) && (hasTags(source) || !looksLikeTags(source)) ? fromWire : (reply) => reply;
 
 /** A tag and what it surrounds, in a parsed text. */
 export interface TagNode {
