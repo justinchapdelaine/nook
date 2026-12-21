@@ -1,5 +1,10 @@
 import type { BrowserContext, Page } from "@playwright/test";
+import benchModels from "../../bench/models.json" with { type: "json" };
+import shared from "../../models/models.json" with { type: "json" };
 import { expect, benchTest as test } from "./fixtures";
+
+/** Every build the bench lists, and whose library it packages: Nook's own and the bench's. */
+const BUILDS = [...shared.families, ...benchModels.families].flatMap((f) => f.builds).length;
 
 async function openBench(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/bench.html`);
@@ -19,7 +24,7 @@ test("the page loads without touching the network for models", async ({ context,
     if (!request.url().startsWith("chrome-extension://")) remote.push(request.url());
   });
   await openBench(page, extensionId);
-  await expect(page.locator("#models tr")).toHaveCount(7);
+  await expect(page.locator("#models tr")).toHaveCount(BUILDS);
   await expect(page.locator("#models button", { hasText: "Download" }).first()).toBeVisible();
   const block = await results(page);
   expect(block.schema).toBe("nook-bench/1");
@@ -36,7 +41,7 @@ test("E0: both hosts see WebGPU and compile every packaged model library", async
   expect(e0.error).toBeUndefined();
   for (const host of ["offscreen", "sw"]) {
     expect(e0.hosts[host].gpu.available).toBe(true);
-    expect(e0.hosts[host].libs).toHaveLength(7);
+    expect(e0.hosts[host].libs).toHaveLength(BUILDS);
     for (const lib of e0.hosts[host].libs) {
       expect(lib.error).toBeUndefined();
       expect(lib.sha256Ok).toBe(true);
