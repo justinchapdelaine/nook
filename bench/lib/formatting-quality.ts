@@ -12,6 +12,7 @@ import type { TagTree } from "../../extension/core/tasks/tags";
 import {
   allTags,
   checkTags,
+  fromWire,
   hasTags,
   parseTags,
   placeTags,
@@ -52,45 +53,46 @@ export interface FormattingItem {
 /** The page's own check that a translation isn't still in the source language (see batchTranslations' `accept`). */
 export type Accept = (translation: string, text: string) => Promise<boolean>;
 
+/** The rule up to Nook 0.9.0, when the model saw Nook's own <a1> tags. */
+const NUMBERED_RULE =
+  "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+
 /**
- * Ways of wording the prompt's tag rule, compared by E9. `shipped` is
- * Nook's; `previous` the rule before linked words came back untranslated;
- * `example` the shipped rule with an example that needs no target language.
- * The last three were added when Gemma 4 E2B, which translates well, left
- * out every tag in most sentences: `required` says why the tags matter,
+ * Ways of wording the tag rule with Nook's own <a1> tags, compared by E9
+ * before the tags went as HTML. `numbered` is the rule Nook had then;
+ * `previous` the rule before linked words came back untranslated;
+ * `example` the rule with an example that needs no target language. The
+ * last three were added when Gemma 4 E2B, which translates well, left out
+ * every tag in most sentences: `required` says why the tags matter,
  * `notMarkup` says they aren't markup for the "plain text" instruction to
  * strip, and `check` asks for a last look before replying.
  */
 export const TAG_RULES = {
-  shipped: TAG_RULE,
+  numbered: NUMBERED_RULE,
   previous:
     "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Keep every tag exactly as written, around the translation of the words it surrounds, and don't add, remove or renumber tags.",
-  example: `${TAG_RULE} For example, in "<a1>New York</a1> is a <b2>big city</b2>", <a1> stays around the name and <b2> goes around the translation of "big city".`,
-  required: `${TAG_RULE} The tags mark links and bold text on the page, so a translation that leaves one out is wrong.`,
+  example: `${NUMBERED_RULE} For example, in "<a1>New York</a1> is a <b2>big city</b2>", <a1> stays around the name and <b2> goes around the translation of "big city".`,
+  required: `${NUMBERED_RULE} The tags mark links and bold text on the page, so a translation that leaves one out is wrong.`,
   notMarkup:
     "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. They are not Markdown or HTML to remove: they are part of the plain text, and every one must be in the reply. Translate the words inside a tag like every other word, and put the same tag around their translation. Don't add, remove or renumber tags.",
-  check: `${TAG_RULE} Before you reply, check that every opening and closing tag in the text is also in your translation.`,
+  check: `${NUMBERED_RULE} Before you reply, check that every opening and closing tag in the text is also in your translation.`,
 } as const satisfies Record<string, string>;
-
-/** The shipped rule's wording, for tags written another way. */
-const HTML_RULE =
-  "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
 
 /**
  * What E9 compares: a tag rule, and how the tags are written on the wire
- * (see tag-formats.ts). The wordings use Nook's own tags; `html` and
- * `brackets` write them as real HTML or numbered brackets with the shipped
- * rule's wording, since a model that has seen much HTML may hold on to real
- * tags better than made-up ones.
+ * (see tag-formats.ts). `shipped` is what Nook sends: HTML tags with a
+ * worked example. The wordings use Nook's own <a1> tags, as Nook did up to
+ * 0.9.0; `html` is the shipped rule without its example, and `brackets`
+ * numbered markers with no kind.
  */
 export const VARIANTS = {
+  shipped: { rule: TAG_RULE, format: htmlTags },
   ...(Object.fromEntries(Object.entries(TAG_RULES).map(([name, rule]) => [name, { rule, format: nookTags }])) as Record<
     keyof typeof TAG_RULES,
     Variant
   >),
-  html: { rule: HTML_RULE, format: htmlTags },
-  htmlExample: {
-    rule: `${HTML_RULE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`,
+  html: {
+    rule: "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.",
     format: htmlTags,
   },
   brackets: {
@@ -106,8 +108,8 @@ interface Variant {
   format: TagFormat;
 }
 
-/** The variants E9 runs unless asked for every wording: the shipped rule, its best wording for Gemma, and the formats. */
-export const MAIN_VARIANTS: readonly VariantName[] = ["shipped", "example", "html", "htmlExample", "brackets"];
+/** The variants E9 runs unless asked for every wording: the shipped rule, the rule before it, its best wording for Gemma, and the other formats. */
+export const MAIN_VARIANTS: readonly VariantName[] = ["shipped", "numbered", "example", "html", "brackets"];
 
 /**
  * A reply in the variant's format with Nook's tags. A batch's reply is read
@@ -141,9 +143,10 @@ const withVariant =
   (send: Send, { rule, format }: Variant): Send =>
   async (request) => {
     const system = request.messages.find((m) => m.role === "system");
-    if (!system?.content.includes("<a1>")) return send(request);
-    if (!system.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
-    const user = request.messages.at(-1)?.content ?? "";
+    // Nook sends its tags as HTML (see toWire); the variant starts from Nook's own.
+    const user = fromWire(request.messages.at(-1)?.content ?? "");
+    if (!hasTags(user)) return send(request);
+    if (!system?.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
     const batch = request.jsonSchema !== undefined;
     const reply = await send({
       ...request,
@@ -151,7 +154,7 @@ const withVariant =
         m === system
           ? { ...m, content: m.content.replace(TAG_RULE, rule) }
           : m.role === "user"
-            ? { ...m, content: format.encode(m.content) }
+            ? { ...m, content: format.encode(fromWire(m.content)) }
             : m,
       ),
     });

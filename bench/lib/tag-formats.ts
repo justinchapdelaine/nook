@@ -1,11 +1,11 @@
-// Other ways of writing Nook's formatting tags on the wire, for E9: the
-// text keeps Nook's own <a1>…</a1> tags everywhere else, and only what the
-// model sees and writes is swapped. A request's tags are rewritten into the
+// Ways of writing Nook's formatting tags on the wire, for E9: the text
+// keeps Nook's own <a1>…</a1> tags everywhere else, and only what the model
+// sees and writes is swapped. A request's tags are rewritten into the
 // format before it is sent, and the reply's back into Nook's tags, so
 // Nook's checks, repair and fallbacks run on the reply unchanged. Pure, so
 // the unit tests run it in Node.
 
-import { TAG, type TagKind, tag } from "../../extension/core/tasks/tags";
+import { fromWire, TAG, type TagKind, tag, toWire } from "../../extension/core/tasks/tags";
 
 export interface TagFormat {
   /** A text with Nook's tags, written in this format. */
@@ -18,38 +18,11 @@ export interface TagFormat {
   decode(reply: string, kinds: ReadonlyMap<number, TagKind>): string;
 }
 
-/** Nook's own tags, as sent today. */
+/** Nook's own <a1>…</a1> tags, as the model saw them up to Nook 0.9.0. */
 export const nookTags: TagFormat = { encode: (text) => text, decode: (reply) => reply };
 
-/**
- * Real HTML names: <a id=1>…</a> for a link, <b id=2>…</b> for other
- * formatting. The number goes on the opening tag only, as in HTML, so a
- * closing tag closes the latest open tag of its name. The id has no quotes,
- * since a batch goes as JSON, where quotes would come back escaped.
- */
-export const htmlTags: TagFormat = {
-  encode: (text) =>
-    text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`)),
-  decode(reply) {
-    const open: { kind: TagKind; id: number }[] = [];
-    return reply.replace(
-      /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi,
-      (whole, openKind?: string, id?: string, closeKind?: string) => {
-        if (openKind && id) {
-          const kind = openKind.toLowerCase() as TagKind;
-          open.push({ kind, id: Number(id) });
-          return tag(kind, Number(id));
-        }
-        const kind = (closeKind as string).toLowerCase() as TagKind;
-        const at = open.findLastIndex((each) => each.kind === kind);
-        // A closing tag with nothing to close stays as written; its brackets send the text again without tags.
-        if (at < 0) return whole;
-        const [closed] = open.splice(at, 1);
-        return tag(kind, closed?.id ?? 0, true);
-      },
-    );
-  },
-};
+/** Real HTML names, <a id=1>…</a> and <b id=2>…</b>: what Nook sends (see toWire in tags.ts). */
+export const htmlTags: TagFormat = { encode: toWire, decode: fromWire };
 
 /** Numbered brackets with no kind: [1]…[/1]. A number the text didn't have reads as a link, which the check then turns down. */
 export const bracketTags: TagFormat = {
