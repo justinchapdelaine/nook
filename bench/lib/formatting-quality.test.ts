@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { fromWire } from "../../extension/core/tasks/tags";
 import type { FormattingItem, Send } from "./formatting-quality";
 import { scoreFormatting, TAG_RULES } from "./formatting-quality";
 
@@ -35,7 +36,8 @@ const send: Send = async ({ messages }) => {
     "the guide": "le guide",
     "in French": "en français",
   };
-  const user = messages.at(-1)?.content ?? "";
+  // Read as Nook's own tags, whichever way they were sent; its replies are in Nook's, which Nook reads too.
+  const user = fromWire(messages.at(-1)?.content ?? "");
   if (!user.startsWith("{")) return { text: replies[user] ?? user, totalMs: 10 };
   const texts = Object.values(JSON.parse(user) as Record<string, string>);
   const translations = Object.fromEntries(texts.map((t, i) => [String(i + 1), replies[t] ?? t]));
@@ -76,10 +78,16 @@ test("E9 sends the formats' tags and reads the replies back into Nook's", async 
     const translations = Object.fromEntries(texts.map((t, i) => [String(i + 1), t.replace("cat", "chat")]));
     return { text: JSON.stringify({ translations }), totalMs: 40 };
   };
-  const scored = await scoreFormatting(items, "en", "fr", echo, () => {}, undefined, ["html", "brackets"]);
-  expect(Object.keys(scored.variants)).toEqual(["html", "brackets"]);
-  expect(scored.variants.html).toMatchObject({ kept: 4, lost: 0 });
+  const scored = await scoreFormatting(items, "en", "fr", echo, () => {}, undefined, [
+    "shipped",
+    "numbered",
+    "brackets",
+  ]);
+  expect(Object.keys(scored.variants)).toEqual(["shipped", "numbered", "brackets"]);
+  expect(scored.variants.shipped).toMatchObject({ kept: 4, lost: 0 });
+  expect(scored.variants.numbered).toMatchObject({ kept: 4, lost: 0 });
   expect(scored.variants.brackets).toMatchObject({ kept: 4, lost: 0 });
   expect(sent.join("\n")).toContain("<a id=1>the guide</a> (<b id=2>in French</b>)");
+  expect(sent.join("\n")).toContain("<a1>the guide</a1> (<b2>in French</b2>)");
   expect(sent.join("\n")).toContain("[1]the guide[/1] ([2]in French[/2])");
 });

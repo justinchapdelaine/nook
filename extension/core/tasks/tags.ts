@@ -31,8 +31,16 @@ export function openTags(text: string): number {
  */
 const LOOSE_TAG = /<\s*(\/?)\s*([ab])\s*([1-9]\d*)\s*>/gi;
 
-/** Whether text has anything a reply's tags could be read as, in any spelling: such page text is never sent with tags. */
-export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0;
+/** A tag as the model writes it back (see toWire), in any case and spacing, with or without quotes around the id. */
+const WIRE_TAG = /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi;
+
+/**
+ * Whether text has anything a reply's tags could be read as, in Nook's
+ * spelling or as the model sees them (see toWire): such page text is never
+ * sent with tags. Other HTML written out as text ("<a href=…>", "<b>") can't
+ * be, so it doesn't count.
+ */
+export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0 || text.search(WIRE_TAG) >= 0;
 
 /** The text with every tag taken out, however the model spelled it. */
 export const stripTags = (text: string) => text.replace(LOOSE_TAG, "");
@@ -43,6 +51,56 @@ export const tidyTags = (text: string) =>
     LOOSE_TAG,
     (_, slash: string, kind: string, digits: string) => `<${slash}${kind.toLowerCase()}${digits}>`,
   );
+
+/**
+ * Tags as the model sees and writes them: real HTML names, <a id=1>…</a>
+ * for a link and <b id=2>…</b> for other formatting, with the number on the
+ * opening tag only, as in HTML. Models have read far more HTML than Nook's
+ * own <a1> tags: with a worked example in the prompt, Qwen3.5 4B kept every
+ * tag in 75 of 120 sentences against 52, and 2B in as many as before (Nook
+ * Bench E9). Only the request and the reply are written this way; the rest
+ * of Nook works with its own tags. The id has no quotes, since a batch goes
+ * as JSON, where quotes would come back escaped.
+ */
+export const toWire = (text: string) =>
+  wireable(text)
+    ? text.replace(TAG, (_, slash: string, kind: string, id: string) => (slash ? `</${kind}>` : `<${kind} id=${id}>`))
+    : text;
+
+/** Whether a text's tags are Nook's own, whole and well nested; page text that only looks like tags (rare: a page about markup) goes as written. */
+const wireable = (text: string) => !("problem" in parseTags(text));
+
+/**
+ * A reply written with toWire's tags, in Nook's own: a closing tag closes
+ * the latest open tag of its name, as in HTML. A closing tag with nothing to
+ * close stays as written, so its brackets send the text again without tags
+ * (see strayBrackets). Tags already in Nook's spelling pass through.
+ */
+export function fromWire(reply: string): string {
+  const open: { kind: TagKind; id: number }[] = [];
+  return reply.replace(WIRE_TAG, (whole, openKind?: string, id?: string, closeKind?: string) => {
+    if (openKind && id) {
+      const kind = openKind.toLowerCase() as TagKind;
+      open.push({ kind, id: Number(id) });
+      return tag(kind, Number(id));
+    }
+    const kind = (closeKind as string).toLowerCase() as TagKind;
+    const at = open.findLastIndex((each) => each.kind === kind);
+    if (at < 0) return whole;
+    // at >= 0, so splice takes one.
+    const [closed] = open.splice(at, 1) as [(typeof open)[number]];
+    return tag(kind, closed.id, true);
+  });
+}
+
+/**
+ * How to read a reply's tags for `source`: back into Nook's own spelling
+ * (fromWire), also for text sent without tags, so keepTags strips any the
+ * reply added. Only page text that itself looks like tags, sent as it is,
+ * keeps the reply as written; keepTags leaves that alone too.
+ */
+export const replyTagsFor = (source: string): ((reply: string) => string) =>
+  wireable(source) && (hasTags(source) || !looksLikeTags(source)) ? fromWire : (reply) => reply;
 
 /** A tag and what it surrounds, in a parsed text. */
 export interface TagNode {
@@ -209,7 +267,8 @@ export function droppedWords(source: string, translation: string): boolean {
  */
 export function keepTags(source: string, translation: string): string | undefined {
   // Text that looks like tags in a source sent without any is the page's own, and stays.
-  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation);
+  // Stripped too: a closing tag the reply wrote with nothing to close, left as written by fromWire.
+  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation).replace(WIRE_TAG, "");
   const tidied = tidyTags(translation);
   const check = checkTags(source, tidied);
   if (!check.ok && check.problem === "source") return translation;

@@ -7,7 +7,7 @@ import { MAX_OUTPUT_TOKENS } from "./budget";
 import { type CheckedReply, checkedRequest, guardedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { hasTags, keepTags, stripTags } from "./tags";
+import { hasTags, keepTags, replyTagsFor, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -30,15 +30,19 @@ function maxTokensFor(text: string): number {
  */
 export const MAX_INPUT_CHARS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_CHAR);
 
+/** The tag rule without its example (Nook Bench E9's `html`). */
+export const TAG_RULE_ALONE =
+  "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+
 /**
- * What the prompt says about tags (see tags.ts). Small models took "keep
- * every tag exactly as written" to cover the words inside a tag too, and
- * left linked words untranslated ("Africa du Nord"), so the rule says the
- * words are translated like any other. Nook Bench E9 compares it with
- * other wordings.
+ * What the prompt says about tags, written as the model sees them (see
+ * toWire in tags.ts). Small models took "keep every tag exactly as written"
+ * to cover the words inside a tag too, and left linked words untranslated
+ * ("Africa du Nord"), so the rule says the words are translated like any
+ * other, and the example shows a name kept and words translated inside
+ * their tags. Nook Bench E9 compares it with other wordings and formats.
  */
-export const TAG_RULE =
-  "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+export const TAG_RULE = `${TAG_RULE_ALONE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`;
 
 /** The tag rule, only when there are tags. */
 const tagRule = (texts: readonly string[]) => (texts.some(hasTags) ? ` ${TAG_RULE}` : "");
@@ -50,7 +54,7 @@ export function translatePrompt(text: string, from: string | undefined, to: stri
       role: "system",
       content: `Translate the user's text${source} to ${languageName(to)}. Reply in plain text with the translation only, without Markdown, notes, quotes or explanations.${tagRule([text])}`,
     },
-    { role: "user", content: text },
+    { role: "user", content: toWire(text) },
   ];
 }
 
@@ -80,10 +84,14 @@ export type Translation = CheckedReply;
 /**
  * Tidies a reply for `source`. Small models wrap titles in Markdown emphasis
  * even when asked not to, and Nook shows plain text, so asterisks the source
- * didn't have are dropped.
+ * didn't have are dropped. The reply's tags come back in Nook's own
+ * spelling (see replyTagsFor).
  */
-export const cleanerFor = (source: string) =>
-  source.includes("*") ? (reply: string) => reply.trim() : (reply: string) => reply.replaceAll("*", "").trim();
+export function cleanerFor(source: string): (reply: string) => string {
+  const tags = replyTagsFor(source);
+  const stars = !source.includes("*");
+  return (reply) => (stars ? tags(reply).replaceAll("*", "") : tags(reply)).trim();
+}
 
 /** The request for one text, as translate() sends it (Nook Bench sends the same). */
 export const translateRequest = (text: string, from: string | undefined, to: string) => ({
@@ -128,7 +136,7 @@ const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i
  */
 export function batchPrompt(texts: readonly string[], from: string | undefined, to: string): ChatMessage[] {
   const source = from ? ` from ${languageName(from)}` : "";
-  const numbered = Object.fromEntries(keys(texts.length).map((key, i) => [key, texts[i]]));
+  const numbered = Object.fromEntries(keys(texts.length).map((key, i) => [key, toWire(texts[i] ?? "")]));
   return [
     {
       role: "system",

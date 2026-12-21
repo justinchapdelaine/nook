@@ -329,3 +329,5 @@ Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences
 - **Formatting depends on the tag format.** With the shipped tags 4B keeps fewer than 2B (52 against 60; it left every tag out in Chinese), but with real HTML tags and the example (`htmlExample`) it keeps 75, the best of any model, while 2B keeps its 60. Tags left after putting lost ones back: 4B 167 of 240 with `htmlExample`, 2B 149 with the shipped tags.
 - **Summaries are fuller**, with all five points where the text has them, but the Japanese summary came back in English twice and was marked unsure (summaries sample, so this may vary run to run). The French one needed a second request.
 - **It costs speed and memory**, about the same as Gemma: 1.4 times slower per screen than 2B and about 1.6 GB more GPU memory, but a smaller download than Gemma and no model host changes.
+
+Following this round, Nook offers 4B as an option beside 2B, and sends its tags as real HTML with the worked example (E9's `htmlExample`, now `shipped`; the old tags are `numbered`), since that format keeps 4B's tags best and costs 2B nothing.

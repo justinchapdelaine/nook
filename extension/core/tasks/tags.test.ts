@@ -2,15 +2,19 @@ import { expect, test } from "vitest";
 import {
   checkTags,
   droppedWords,
+  fromWire,
   hasTags,
   keepTags,
+  looksLikeTags,
   openTags,
   parseTags,
   placeTags,
   repairTags,
+  replyTagsFor,
   strayBrackets,
   stripTags,
   tagWords,
+  toWire,
 } from "./tags";
 
 const source = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3> today.";
@@ -102,6 +106,39 @@ test("a reply with part of a tag left as text goes again without tags", () => {
 
 test("text whose own words look like tags is left as it is", () => {
   expect(keepTags("Write <b1> to start", "Écrivez <b1> pour commencer")).toBe("Écrivez <b1> pour commencer");
+});
+
+test("the model sees tags as real HTML, and its reply comes back in Nook's own", () => {
+  const text = "Read <a1>the <b2>full</b2> guide</a1> and <b3>this</b3>.";
+  expect(toWire(text)).toBe("Read <a id=1>the <b id=2>full</b> guide</a> and <b id=3>this</b>.");
+  expect(fromWire(toWire(text))).toBe(text);
+  // Written another way: quotes, case, spaces, tags in another order.
+  expect(fromWire('<B id="3">ceci</B> et <a ID = 1>le guide</ a>')).toBe("<b3>ceci</b3> et <a1>le guide</a1>");
+  // A closing tag closes the latest open tag of its name.
+  expect(fromWire("<a id=1>x <b id=2>y <b id=3>z</b></b></a>")).toBe("<a1>x <b2>y <b3>z</b3></b2></a1>");
+});
+
+test("a closing tag the reply didn't open stays as text, so the text goes again without tags", () => {
+  const reply = fromWire("Lisez </a> le guide");
+  expect(reply).toBe("Lisez </a> le guide");
+  expect(keepTags("Read <a1>the guide</a1>", reply)).toBeUndefined();
+});
+
+test("page text that a reply's tags could be read as is never sent with tags", () => {
+  for (const text of ["Close it with </a>", "<b id=2>", "Write <A1>"]) expect(looksLikeTags(text)).toBe(true);
+  // Other HTML written out as text can't be read as tags, so the block keeps its links and bold.
+  for (const text of ["Use <b> for bold", "<a href=x>", "a <br> b", "x < y", "<abbr>"])
+    expect(looksLikeTags(text)).toBe(false);
+});
+
+test("page text that only looks like Nook's tags goes and comes back as written", () => {
+  const text = "Close the link with </a1> here";
+  expect(toWire(text)).toBe(text);
+  expect(keepTags(text, replyTagsFor(text)("Fermez le lien avec </a1> ici"))).toBe("Fermez le lien avec </a1> ici");
+});
+
+test("a closing tag left in a reply to text without tags is stripped", () => {
+  expect(keepTags("The cat sleeps", "Le chat</a> dort")).toBe("Le chat dort");
 });
 
 test("the small helpers", () => {
