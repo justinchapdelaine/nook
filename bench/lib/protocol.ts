@@ -14,6 +14,10 @@ export type GenerateRequest = {
   messages: ChatMessage[];
   maxTokens: number;
   temperature: number;
+  /** Nucleus sampling; left out, the model's default. */
+  topP?: number;
+  /** Left out, none. */
+  presencePenalty?: number;
   /** false inserts an empty think block so Qwen3 models answer directly. */
   enableThinking: boolean;
   /** JSON schema string for constrained output. */

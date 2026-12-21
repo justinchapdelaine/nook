@@ -32,7 +32,7 @@ const MAX_POINTS = 5;
 const BULLET_LINE = /^[ \t]*[-*•][ \t]+/gm;
 
 /** Where each bullet line of a reply starts. */
-const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].map((match) => match.index);
+export const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].map((match) => match.index);
 
 /**
  * Where a summary's bullet point past MAX_POINTS starts, or -1. The prompt

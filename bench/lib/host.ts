@@ -113,7 +113,7 @@ export function createHost(host: HostName) {
         return null;
       case "generate":
         if (!engine || !loaded) throw new Error("No model loaded");
-        return generate(engine, request.request, progress);
+        return generate(engine, request.request, progress, findModel(loaded.modelId).emptyThinkBlock !== false);
     }
   }
 
@@ -138,6 +138,8 @@ async function generate(
   engine: MLCEngine,
   request: GenerateRequest,
   progress: (text: string) => void,
+  /** Whether the model takes WebLLM's empty think block, Qwen's way of turning thinking off (bench/models.json). */
+  thinkTags: boolean,
 ): Promise<GenerateResult> {
   const start = performance.now();
   resetPipelines();
@@ -145,9 +147,12 @@ async function generate(
     messages: request.messages,
     max_tokens: request.maxTokens,
     temperature: request.temperature,
+    top_p: request.topP,
+    presence_penalty: request.presencePenalty,
     stream: true,
     stream_options: { include_usage: true },
-    extra_body: { enable_thinking: request.enableThinking },
+    // A model without think tags answers directly anyway; leaving the switch out keeps them out of its prompt.
+    extra_body: { enable_thinking: thinkTags ? request.enableThinking : undefined },
     response_format: request.jsonSchema ? { type: "json_object", schema: request.jsonSchema } : undefined,
   });
   let text = "";
