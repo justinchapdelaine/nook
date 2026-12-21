@@ -21,52 +21,6 @@
       ]
     },
     {
-      "id": "Qwen3.5-4B",
-      "label": "Qwen3.5 4B",
-      "candidate": true,
-      "sampling": {
-        "temperature": 0.7,
-        "topP": 0.8,
-        "presencePenalty": 1.5
-      },
-      "builds": [
-        {
-          "id": "Qwen3.5-4B-q4f16_1-MLC",
-          "label": "Qwen3.5 4B (q4f16)",
-          "weights": "https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f16_1-MLC",
-          "lib": "Qwen3.5-4B-q4f16_1_cs1k-webgpu.wasm",
-          "sha256": "678b0de0a58403011036d32eae82c8b81a10a87f6abb9622ee97db45df96464b",
-          "needsF16": true,
-          "vramMB": 3868,
-          "overrides": {
-            "context_window_size": 4096,
-            "max_history_size": 1,
-            "conv_config": {
-              "stop_token_ids": [248046, 248044]
-            }
-          },
-          "downloadMB": 2390
-        },
-        {
-          "id": "Qwen3.5-4B-q4f32_1-MLC",
-          "label": "Qwen3.5 4B (q4f32)",
-          "weights": "https://huggingface.co/mlc-ai/Qwen3.5-4B-q4f32_1-MLC",
-          "lib": "Qwen3.5-4B-q4f32_1_cs1k-webgpu.wasm",
-          "sha256": "986cd59c2d375b55d617268413d37ac053792015f6ed60044f1658b97ce78ac8",
-          "needsF16": false,
-          "vramMB": 4680,
-          "overrides": {
-            "context_window_size": 4096,
-            "max_history_size": 1,
-            "conv_config": {
-              "stop_token_ids": [248046, 248044]
-            }
-          },
-          "downloadMB": 2390
-        }
-      ]
-    },
-    {
       "id": "Gemma-4-E2B",
       "label": "Gemma 4 E2B",
       "candidate": true,

@@ -30,7 +30,7 @@ FEATURES
 • Undo last change: puts back the tabs the last grouping moved or the last cleanup closed.
 
 HOW TO USE
-1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB, or 0.45 GB for the lighter one). This is a one-time download.
+1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB; 2.4 GB for the larger one, or 0.45 GB for the lighter one). This is a one-time download.
 2. Click Nook's toolbar icon for its menu: Translate page, Summarize page and the tab tools. They are also on the right-click menus of a page and a tab.
 3. Change the language to translate and summarize into, the shortcuts and the sites where translation is off in Settings.
 
@@ -38,7 +38,7 @@ LANGUAGES
 Translation works best into French, German, Spanish, Vietnamese, Ukrainian and Polish, and is noticeably weaker into Japanese, Chinese and Tagalog. Other languages haven't been measured.
 
 REQUIREMENTS
-Translation, summaries and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 2 GB for the lighter model). The tab tools work on any computer.
+Translation, summaries and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 4 GB for the larger model, or 5 GB on graphics cards without 16-bit shader support; about 2 GB for the lighter one). The tab tools work on any computer.
 
 PRIVACY
 Nook has no accounts, analytics or ads. Downloading the model is the only time it uses the network. Pages, selections, tab titles and addresses are read only when you use a feature, are processed on your device, and are never sent anywhere.
@@ -67,7 +67,7 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `activeTab` | permissions | When the user picks Translate selection, Translate page, Summarize selection or Summarize page from a right-click menu or Nook's toolbar menu, or presses a shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation or summary under it, to translate the page's text in place and put the original back on request, or to read the page's article and show its summary. Nook has no access to pages otherwise. |
 | `scripting` | permissions | Translate and Summarize add Nook's page script, which reads the text and shows the result, to the page the user is on, only after the user picks one of them there. Nothing is added to pages in advance. |
 | `offscreen` | permissions | The on-device language model, used for translation, summaries and grouping tabs by topic, runs in a hidden extension page, which keeps it loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
-| `unlimitedStorage` | permissions | The language model is a file of about 1.1 GB (0.45 GB for the lighter model), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
+| `unlimitedStorage` | permissions | The language model is a file of about 1.1 GB (2.4 GB for the larger model, 0.45 GB for the lighter one), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
 
 ## Privacy and data use
 
@@ -98,6 +98,7 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.6.0 | 2026-12-09 | Clear messages when the model can't download or load, settings open at the model step on install, and Nook's own icon. | Draft, not submitted |
 | 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.7.0 | 2026-12-10 | A new look for the settings page and the translation panels, in light and dark, and a small menu with Translate page and the tab tools when Nook's toolbar icon is clicked. | Draft, not submitted |
+| 0.9.0 | 2026-12-21 | A larger model to choose in the settings, Qwen3.5 4B, for better translations, summaries and tab groups on graphics cards with more memory. | Draft, not submitted |
 
 ## Review notes
 
