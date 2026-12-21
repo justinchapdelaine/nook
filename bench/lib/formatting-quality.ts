@@ -32,6 +32,7 @@ import {
 } from "../../extension/core/tasks/translate";
 import { corpusChrf } from "./chrf";
 import type { ChatMessage } from "./protocol";
+import { bracketTags, htmlTags, kindsOf, nookTags, type TagFormat } from "./tag-formats";
 
 export type Send = (request: {
   messages: ChatMessage[];
@@ -55,26 +56,107 @@ export type Accept = (translation: string, text: string) => Promise<boolean>;
  * Ways of wording the prompt's tag rule, compared by E9. `shipped` is
  * Nook's; `previous` the rule before linked words came back untranslated;
  * `example` the shipped rule with an example that needs no target language.
+ * The last three were added when Gemma 4 E2B, which translates well, left
+ * out every tag in most sentences: `required` says why the tags matter,
+ * `notMarkup` says they aren't markup for the "plain text" instruction to
+ * strip, and `check` asks for a last look before replying.
  */
 export const TAG_RULES = {
   shipped: TAG_RULE,
   previous:
     "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Keep every tag exactly as written, around the translation of the words it surrounds, and don't add, remove or renumber tags.",
   example: `${TAG_RULE} For example, in "<a1>New York</a1> is a <b2>big city</b2>", <a1> stays around the name and <b2> goes around the translation of "big city".`,
+  required: `${TAG_RULE} The tags mark links and bold text on the page, so a translation that leaves one out is wrong.`,
+  notMarkup:
+    "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. They are not Markdown or HTML to remove: they are part of the plain text, and every one must be in the reply. Translate the words inside a tag like every other word, and put the same tag around their translation. Don't add, remove or renumber tags.",
+  check: `${TAG_RULE} Before you reply, check that every opening and closing tag in the text is also in your translation.`,
 } as const satisfies Record<string, string>;
 
-/** `send` with the shipped tag rule in each prompt swapped for `rule`. A prompt with tags that lacks the rule stops the run, so a variant can't quietly measure the shipped wording. */
-const withTagRule =
-  (send: Send, rule: string): Send =>
-  (request) =>
-    send({
+/** The shipped rule's wording, for tags written another way. */
+const HTML_RULE =
+  "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+
+/**
+ * What E9 compares: a tag rule, and how the tags are written on the wire
+ * (see tag-formats.ts). The wordings use Nook's own tags; `html` and
+ * `brackets` write them as real HTML or numbered brackets with the shipped
+ * rule's wording, since a model that has seen much HTML may hold on to real
+ * tags better than made-up ones.
+ */
+export const VARIANTS = {
+  ...(Object.fromEntries(Object.entries(TAG_RULES).map(([name, rule]) => [name, { rule, format: nookTags }])) as Record<
+    keyof typeof TAG_RULES,
+    Variant
+  >),
+  html: { rule: HTML_RULE, format: htmlTags },
+  htmlExample: {
+    rule: `${HTML_RULE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`,
+    format: htmlTags,
+  },
+  brackets: {
+    rule: "Some of the text has numbered markers such as [1]…[/1] or [2]…[/2] around words. Translate the words inside a marker like every other word, and put the marker around their translation. Copy each marker itself exactly, and don't add, remove or renumber markers.",
+    format: bracketTags,
+  },
+} satisfies Record<string, Variant>;
+
+export type VariantName = keyof typeof VARIANTS;
+
+interface Variant {
+  rule: string;
+  format: TagFormat;
+}
+
+/** The variants E9 runs unless asked for every wording: the shipped rule, its best wording for Gemma, and the formats. */
+export const MAIN_VARIANTS: readonly VariantName[] = ["shipped", "example", "html", "htmlExample", "brackets"];
+
+/**
+ * A reply in the variant's format with Nook's tags. A batch's reply is read
+ * text by text, each with its own text's tag kinds, since every text
+ * numbers its tags from 1.
+ */
+function decodeReply(reply: string, user: string, format: TagFormat, batch: boolean): string {
+  if (format === nookTags) return reply;
+  if (!batch) return format.decode(reply, kindsOf(user));
+  const texts = JSON.parse(user) as Record<string, string>;
+  try {
+    const parsed = JSON.parse(reply) as { translations?: Record<string, unknown> };
+    const translations = Object.entries(parsed.translations ?? {}).map(([key, value]) => [
+      key,
+      typeof value === "string" ? format.decode(value, kindsOf(texts[key] ?? "")) : value,
+    ]);
+    return JSON.stringify({ ...parsed, translations: Object.fromEntries(translations) });
+  } catch {
+    // A reply that isn't JSON fails Nook's own check either way; its tags are read as well as they can be.
+    return format.decode(reply, kindsOf(user));
+  }
+}
+
+/**
+ * `send` with the shipped tag rule in each prompt swapped for the variant's,
+ * the request's tags written in its format and the reply's read back into
+ * Nook's. A prompt with tags that lacks the rule stops the run, so a variant
+ * can't quietly measure the shipped wording.
+ */
+const withVariant =
+  (send: Send, { rule, format }: Variant): Send =>
+  async (request) => {
+    const system = request.messages.find((m) => m.role === "system");
+    if (!system?.content.includes("<a1>")) return send(request);
+    if (!system.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
+    const user = request.messages.at(-1)?.content ?? "";
+    const batch = request.jsonSchema !== undefined;
+    const reply = await send({
       ...request,
-      messages: request.messages.map((m) => {
-        if (m.role !== "system" || !m.content.includes("<a1>")) return m;
-        if (!m.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
-        return { ...m, content: m.content.replace(TAG_RULE, rule) };
-      }),
+      messages: request.messages.map((m) =>
+        m === system
+          ? { ...m, content: m.content.replace(TAG_RULE, rule) }
+          : m.role === "user"
+            ? { ...m, content: format.encode(m.content) }
+            : m,
+      ),
     });
+    return { ...reply, text: decodeReply(reply.text, user, format, batch) };
+  };
 
 /**
  * Translates texts as Nook's page translation does, through the same
@@ -247,7 +329,7 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
   };
 }
 
-/** Runs E9 for one target language: plain translation once, then each wording of the tag rule. */
+/** Runs E9 for one target language: plain translation once, then each variant of the tags (see VARIANTS). */
 export async function scoreFormatting(
   items: readonly FormattingItem[],
   from: string,
@@ -255,6 +337,7 @@ export async function scoreFormatting(
   send: Send,
   status: (message: string) => void,
   accept: Accept = async () => true,
+  names: readonly VariantName[] = Object.keys(VARIANTS) as VariantName[],
 ) {
   status(`to ${to}: plain`);
   const plain = await translateAll(
@@ -265,11 +348,10 @@ export async function scoreFormatting(
     accept,
   );
   const references = items.map((i) => i.reference);
-  const variants: Partial<Record<keyof typeof TAG_RULES, Awaited<ReturnType<typeof scoreRule>>>> = {};
-  for (const name of Object.keys(TAG_RULES) as (keyof typeof TAG_RULES)[]) {
-    const rule = TAG_RULES[name];
-    status(`to ${to}: tagged, ${name} rule`);
-    variants[name] = await scoreRule(items, from, to, withTagRule(send, rule), accept);
+  const variants: Partial<Record<VariantName, Awaited<ReturnType<typeof scoreRule>>>> = {};
+  for (const name of names) {
+    status(`to ${to}: tagged, ${name}`);
+    variants[name] = await scoreRule(items, from, to, withVariant(send, VARIANTS[name]), accept);
   }
   return {
     count: items.length,

@@ -6,7 +6,7 @@ import { otherLanguage, sentence, tabLists } from "../lib/fixtures";
 import { checkGrouping, groupTabs, hasReasoning, translatePlain } from "../lib/prompts";
 import type { GenerateResult } from "../lib/protocol";
 import type { RunContext } from "./context";
-import { clip, mean, preferredVariant, request, usable, withModel } from "./context";
+import { clip, mean, preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
 const TRANSLATIONS = 30;
 const GROUPINGS = 20;
@@ -22,7 +22,11 @@ function tally(c: Counts, reply: GenerateResult): void {
 }
 
 export async function runStability(ctx: RunContext) {
-  const families = ["Qwen3.5-2B", ...(ctx.options.e3Small ? ["Qwen3.5-0.8B"] : []), "Qwen3-1.7B"];
+  const families = withCandidates(ctx, "e3Candidates", [
+    "Qwen3.5-2B",
+    ...(ctx.options.e3Small ? ["Qwen3.5-0.8B"] : []),
+    "Qwen3-1.7B",
+  ]);
   const lists = tabLists(GROUPINGS);
   const results: Record<string, unknown> = {};
   for (const family of families) {

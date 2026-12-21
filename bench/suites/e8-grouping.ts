@@ -6,11 +6,14 @@ import shared from "../../models/models.json";
 import { WINDOWS } from "../lib/fixtures";
 import { scoreVariant, VARIANTS } from "../lib/grouping-quality";
 import type { RunContext } from "./context";
-import { preferredVariant, request, usable, withModel } from "./context";
+import { preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
 export async function runGroupingQuality(ctx: RunContext) {
   const runs = Number(ctx.options.e8Runs ?? 3);
-  const families = ["Qwen3.5-2B", ...(ctx.options.e8Small ? ["Qwen3.5-0.8B"] : [])];
+  const families = withCandidates(ctx, "e8Candidates", [
+    "Qwen3.5-2B",
+    ...(ctx.options.e8Small ? ["Qwen3.5-0.8B"] : []),
+  ]);
   const results: Record<string, unknown> = {};
   for (const family of families) {
     const model = usable(ctx, preferredVariant(ctx, family), family);

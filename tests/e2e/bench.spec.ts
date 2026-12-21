@@ -170,3 +170,18 @@ test("E10: the load freeze run skips models not downloaded", async ({ page, exte
   await expect.poll(async () => (await results(page)).e10?.models).toEqual({});
   expect((await results(page)).e10.modes.stock).toBe("all at once");
 });
+
+test("E11: the summary run also tries the candidate models, skipping those not downloaded", async ({
+  page,
+  extensionId,
+}) => {
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e11"]');
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
+  await expect(card.locator(".log")).toContainText("Skipping Gemma 4 E2B");
+  await expect(card.locator(".log")).toContainText("Skipping LFM3 1.7B");
+  await expect.poll(async () => (await results(page)).e11?.models).toEqual({});
+  expect((await results(page)).e11.jobs).toHaveLength(6);
+});

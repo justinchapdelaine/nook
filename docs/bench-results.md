@@ -243,3 +243,89 @@ Why only 9 load early: a model library holds several GPU program modules, and We
 - **Every later load and reply was smooth.** Across 18 loads, no gap passed 133 ms, and no reply stalled or built a program. Warm loads compiled all 154 in about 60 ms, since the browser keeps them.
 - **The cost is a cold load about 5 s longer** (7.2 s against about 2 s warm), once per browser session, spent in the background with the page still drawing. It compiles more programs than one reply needs (154 against 89), which is harmless.
 - **Pacing still doesn't help.** One at a time matched all at once; a pause after each made every load 8 s longer.
+
+## Newer models against 2B (bench 0.1.22)
+
+Run 2026-12-20 on the same machine in Helium, with the `q4f16` builds of Qwen3.5-2B, Gemma 4 E2B and LFM3 1.7B, the two newer models WebLLM offered then. How the candidates run is in [bench/README.md](../bench/README.md#candidate-models). E2, E3, E5 (10 sentences per pair), E8 (3 runs per window), E9 and E11 ran; GPU memory was not read, so the memory figures are WebLLM's estimates. LFM3 1.7B is LiquidAI's agent model, which thinks by default; its general chat model without reasoning, LFM3-Omni-2B, had no WebLLM build yet.
+
+| | Qwen3.5-2B | Gemma 4 E2B | LFM3 1.7B |
+| --- | --- | --- | --- |
+| Download, GPU memory (estimate) | 1.1 GB, 2.2 GB | 2.8 GB, 3.4 GB | 1.0 GB, 2.3 GB |
+| Load (warm) | 2.1 s | 4.5 s | 1.9 s |
+| Decode, prefill (tokens/s) | 83, 1307 | 54, 510 | 97, 1775 |
+| First word on a long prompt | 0.6 s | 1.6 s | 0.6 s |
+| One screen of page text, paragraph by paragraph (E2) | 4.7 s | 6.9 s | 5.8 s |
+| Translation chrF, mean of 20 pairs (E5) | 45.2 | **55.6** | 43.8 |
+| Grouping pair F1, shipped prompt (E8) | 0.45 | **0.58** | 0.38 |
+| Grouping agreement between runs (E8) | 0.26 | **0.54** | 0.26 |
+| Sentences keeping their tags, shipped rule (E9) | **60 of 120** | 21 of 120 | 10 of 120 |
+| Thinking-off replies with reasoning (E3) | 0 of 50 | 0 of 50 | 20 of 50 |
+
+- **Gemma 4 E2B translates much better.** It beats 2B in 19 of 20 pairs, most of all where 2B is weakest: English to Tagalog 67 against 37, to Swahili 62 against 15, to Japanese 41 against 31, to Ukrainian 57 against 43. English to Chinese is the exception (28 against 31). E9's chrF agrees: French 70 against 61, Japanese 42 against 28.
+- **It groups tabs better and more steadily.** Precision 0.91 against 0.66: it rarely puts unrelated tabs together, and names fewer groups after a site. Recall is no better (0.45 against 0.43), so it splits topics as often. All 15 replies checked out. Without the schema (E3) it wraps every reply in a Markdown code fence; Nook always sends the schema.
+- **Its summaries are closer to the text.** In E11 they kept to the facts, used all five points where the text had them and stayed in the asked language. 2B's Japanese gist drifted from the article and its French summary left an English word.
+- **But it drops formatting tags far more often.** With the shipped tag rule, Gemma usually translates the sentence well and leaves out every tag, so a page loses its links and bold text there. Putting lost links back afterwards recovers 67 of its 198 lost tags (2B: 19 of 110), but overall more formatting is lost than with 2B. No wording fixed this (see below).
+- **It costs speed and size.** About 1.5 times slower to translate a screen, 2.5 times slower to read a long prompt, a 2.8 GB download and about 1.2 GB more GPU memory than 2B.
+- **LFM3 1.7B is not suitable.** With thinking off it still wrote reasoning in 20 of 50 replies, every grouping reply without the schema failed, it kept the fewest tags, and one Japanese summary came back in English.
+
+### Tag rule wording for both models (E9, bench 0.1.23)
+
+Run 2026-12-21 on the same machine, Qwen3.5-2B and Gemma 4 E2B, 120 sentences per rule. Three new wordings were added to the three from bench 0.1.10, aimed at Gemma leaving tags out: `required` (a translation missing a tag is wrong), `notMarkup` (the tags are not Markdown or HTML to strip) and `check` (check every tag is in the reply before answering).
+
+| Rule | Qwen3.5-2B | Gemma 4 E2B |
+| --- | --- | --- |
+| `shipped` | **60** | 21 |
+| `example` | 51 | **36** |
+| `required` | 57 | 31 |
+| `check` | 48 | 26 |
+| `previous` | 48 | 27 |
+| `notMarkup` | 47 | 17 |
+
+Sentences keeping all their tags, of 120.
+
+- **No wording closes the gap.** Gemma's best rule, `example`, keeps tags in 36 sentences, still well under 2B's 60 with the shipped rule, and the same rule costs 2B nine sentences. Its main fault stays the same: it leaves a tag out (60 times with `example`), often the bold one while keeping the link.
+- **Putting lost links back helps Gemma more** (49 of its 168 lost tags with `example`, 2B 19 of 110 with `shipped`), but overall 2B with the shipped rule keeps more formatting: about 139 of 240 tags against Gemma's 121.
+- **Gemma still translates better** with tags in place: placed chrF about 51 against 2B's 42 to 43.
+- **The shipped rule stays.** It is still the best for 2B, and no single wording is best for both models.
+
+### Tag formats for both models (E9, bench 0.1.24)
+
+Run 2026-12-21 on the same machine, Qwen3.5-2B and Gemma 4 E2B, 120 sentences per variant. The same tags were written three ways on the wire, with the reply read back into Nook's tags so Nook's checks ran unchanged: Nook's `<a1>…</a1>`, real HTML (`<a id=1>…</a>`, `<b id=2>…</b>`, on the idea that models have seen far more real HTML than made-up tags) and numbered brackets (`[1]…[/1]`). `shipped` and `example` repeat the earlier round and gave the same counts, as they should at temperature 0.
+
+| Variant | Qwen3.5-2B kept | Gemma 4 E2B kept | Qwen tags left (of 240) | Gemma tags left (of 240) | Qwen time per text |
+| --- | --- | --- | --- | --- | --- |
+| `shipped` (`<a1>`) | **60** | 21 | **149** | 109 | 1.29 s |
+| `example` (`<a1>` + example) | 51 | 36 | 137 | 121 | 1.20 s |
+| `html` | 57 | 20 | 143 | 103 | **0.82 s** |
+| `htmlExample` | **60** | 29 | 148 | 114 | 1.03 s |
+| `brackets` | 29 | **45** | 89 | **131** | 0.88 s |
+
+"Kept" counts sentences with all their tags in place; "tags left" counts tags in sentences that kept them plus those put back afterwards.
+
+- **Real HTML doesn't help Gemma.** It keeps tags in 20 sentences with `html`, no better than the shipped tags. For 2B it is about as good as the shipped tags.
+- **Brackets suit Gemma and not 2B.** Gemma's best result (45 sentences, 131 tags left) comes with brackets, which cost 2B half its sentences (29), mostly from tags left open or misnested; E6 found the same for 2B. No format is best for both, so a single format for every model can't close the gap, and Gemma stays below 2B's formatting with any of them.
+- **2B's time per text is mostly batches sent again.** With real HTML tags, 2B had to send fewer batches again text by text (2 of 30 against 5), which is most of its lower time; texts in batches that went through took about as long in every format. Too few batches to call it a gain.
+- **The shipped tags stay.**
+
+## Qwen3.5-4B against 2B (bench 0.1.25)
+
+Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences per pair), E8 (3 runs per window), E9 and E11. 4B is 2B's larger sibling, so it gets the same prompts, tags and settings with no changes to Nook's model host. GPU memory was not read; the figures are WebLLM's estimates. 2B ran again in the same session and matched its earlier numbers; Gemma 4 E2B's are from the round above (greedy runs repeat exactly).
+
+| | Qwen3.5-2B | Qwen3.5-4B | Gemma 4 E2B |
+| --- | --- | --- | --- |
+| Download, GPU memory (estimate) | 1.1 GB, 2.2 GB | 2.4 GB, 3.9 GB | 2.8 GB, 3.4 GB |
+| Load (warm) | 2.2 s | 3.6 s | 4.5 s |
+| Decode, prefill (tokens/s) | 86, 1299 | 60, 729 | 54, 510 |
+| First word on a long prompt | 0.6 s | 1.1 s | 1.6 s |
+| One screen of page text (E2) | 4.6 s | 6.5 s | 6.9 s |
+| Translation chrF, mean of 20 pairs (E5) | 45.2 | 53.0 | **55.6** |
+| Grouping pair F1, shipped prompt (E8) | 0.45 | **0.78** | 0.58 |
+| Grouping agreement between runs (E8) | 0.26 | **0.72** | 0.54 |
+| Sentences keeping their tags, shipped tags (E9) | **60 of 120** | 52 of 120 | 21 of 120 |
+| Same, best tag format (E9) | 60 (`shipped`, `htmlExample`) | **75** (`htmlExample`) | 45 (`brackets`) |
+
+- **4B translates much better than 2B**, nearly as well as Gemma: better in all 20 pairs, most where 2B is weakest (English to Swahili 35 against 15, to Tagalog 46 against 37, to Japanese 41 against 31). Into English it is about level with Gemma; out of English Gemma stays ahead.
+- **It groups tabs far better than either.** F1 0.78 with precision and recall both about 0.8, the same groups across runs most of the time (0.72), all 15 replies valid and no groups named after a site. The E8 prompt variants all score about the same on 4B, so the shipped prompt stays.
+- **Formatting depends on the tag format.** With the shipped tags 4B keeps fewer than 2B (52 against 60; it left every tag out in Chinese), but with real HTML tags and the example (`htmlExample`) it keeps 75, the best of any model, while 2B keeps its 60. Tags left after putting lost ones back: 4B 167 of 240 with `htmlExample`, 2B 149 with the shipped tags.
+- **Summaries are fuller**, with all five points where the text has them, but the Japanese summary came back in English twice and was marked unsure (summaries sample, so this may vary run to run). The French one needed a second request.
+- **It costs speed and memory**, about the same as Gemma: 1.4 times slower per screen than 2B and about 1.6 GB more GPU memory, but a smaller download than Gemma and no model host changes.

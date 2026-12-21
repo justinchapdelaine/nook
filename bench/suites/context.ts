@@ -2,7 +2,7 @@
 // manual readings, and the models available to it.
 import type { HostClient } from "../lib/client";
 import type { BenchModel } from "../lib/models";
-import { MODELS } from "../lib/models";
+import { CANDIDATES, MODELS } from "../lib/models";
 import type { GenerateRequest, GenerateResult } from "../lib/protocol";
 
 export type RunContext = {
@@ -30,6 +30,10 @@ export function preferredVariant(ctx: RunContext, family: string): BenchModel | 
   const variants = MODELS.filter((m) => m.family === family && (ctx.shaderF16 || !m.needsF16));
   return variants.find((m) => m.needsF16) ?? variants[0];
 }
+
+/** `families`, plus the candidate models (bench/models.json) when the experiment's `option` toggle is on. */
+export const withCandidates = (ctx: RunContext, option: string, families: string[]) =>
+  ctx.options[option] ? [...families, ...CANDIDATES] : families;
 
 /** Returns the model if downloaded; otherwise logs why it is skipped. */
 export function usable(ctx: RunContext, model: BenchModel | undefined, family: string): BenchModel | undefined {

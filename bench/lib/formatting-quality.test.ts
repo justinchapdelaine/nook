@@ -64,3 +64,22 @@ test("E9 scores each tag rule on the shipped batch requests", async () => {
   expect(scored.variants.shipped?.chrf.tagged).toBeLessThan(100);
   expect(scored.variants.previous).toMatchObject({ untranslatedTags: 1, untranslated: ["red"] });
 });
+
+test("E9 sends the formats' tags and reads the replies back into Nook's", async () => {
+  const sent: string[] = [];
+  // Answers in whatever format it was sent: keeps every tag, and translates "cat".
+  const echo: Send = async ({ messages, jsonSchema }) => {
+    const user = messages.at(-1)?.content ?? "";
+    sent.push(user);
+    if (!jsonSchema) return { text: user.replace("cat", "chat"), totalMs: 10 };
+    const texts = Object.values(JSON.parse(user) as Record<string, string>);
+    const translations = Object.fromEntries(texts.map((t, i) => [String(i + 1), t.replace("cat", "chat")]));
+    return { text: JSON.stringify({ translations }), totalMs: 40 };
+  };
+  const scored = await scoreFormatting(items, "en", "fr", echo, () => {}, undefined, ["html", "brackets"]);
+  expect(Object.keys(scored.variants)).toEqual(["html", "brackets"]);
+  expect(scored.variants.html).toMatchObject({ kept: 4, lost: 0 });
+  expect(scored.variants.brackets).toMatchObject({ kept: 4, lost: 0 });
+  expect(sent.join("\n")).toContain("<a id=1>the guide</a> (<b id=2>in French</b>)");
+  expect(sent.join("\n")).toContain("[1]the guide[/1] ([2]in French[/2])");
+});
