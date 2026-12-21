@@ -306,3 +306,26 @@ Run 2026-12-21 on the same machine, Qwen3.5-2B and Gemma 4 E2B, 120 sentences pe
 - **Brackets suit Gemma and not 2B.** Gemma's best result (45 sentences, 131 tags left) comes with brackets, which cost 2B half its sentences (29), mostly from tags left open or misnested; E6 found the same for 2B. No format is best for both, so a single format for every model can't close the gap, and Gemma stays below 2B's formatting with any of them.
 - **2B's time per text is mostly batches sent again.** With real HTML tags, 2B had to send fewer batches again text by text (2 of 30 against 5), which is most of its lower time; texts in batches that went through took about as long in every format. Too few batches to call it a gain.
 - **The shipped tags stay.**
+
+## Qwen3.5-4B against 2B (bench 0.1.25)
+
+Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences per pair), E8 (3 runs per window), E9 and E11. 4B is 2B's larger sibling, so it gets the same prompts, tags and settings with no changes to Nook's model host. GPU memory was not read; the figures are WebLLM's estimates. 2B ran again in the same session and matched its earlier numbers; Gemma 4 E2B's are from the round above (greedy runs repeat exactly).
+
+| | Qwen3.5-2B | Qwen3.5-4B | Gemma 4 E2B |
+| --- | --- | --- | --- |
+| Download, GPU memory (estimate) | 1.1 GB, 2.2 GB | 2.4 GB, 3.9 GB | 2.8 GB, 3.4 GB |
+| Load (warm) | 2.2 s | 3.6 s | 4.5 s |
+| Decode, prefill (tokens/s) | 86, 1299 | 60, 729 | 54, 510 |
+| First word on a long prompt | 0.6 s | 1.1 s | 1.6 s |
+| One screen of page text (E2) | 4.6 s | 6.5 s | 6.9 s |
+| Translation chrF, mean of 20 pairs (E5) | 45.2 | 53.0 | **55.6** |
+| Grouping pair F1, shipped prompt (E8) | 0.45 | **0.78** | 0.58 |
+| Grouping agreement between runs (E8) | 0.26 | **0.72** | 0.54 |
+| Sentences keeping their tags, shipped tags (E9) | **60 of 120** | 52 of 120 | 21 of 120 |
+| Same, best tag format (E9) | 60 (`shipped`, `htmlExample`) | **75** (`htmlExample`) | 45 (`brackets`) |
+
+- **4B translates much better than 2B**, nearly as well as Gemma: better in all 20 pairs, most where 2B is weakest (English to Swahili 35 against 15, to Tagalog 46 against 37, to Japanese 41 against 31). Into English it is about level with Gemma; out of English Gemma stays ahead.
+- **It groups tabs far better than either.** F1 0.78 with precision and recall both about 0.8, the same groups across runs most of the time (0.72), all 15 replies valid and no groups named after a site. The E8 prompt variants all score about the same on 4B, so the shipped prompt stays.
+- **Formatting depends on the tag format.** With the shipped tags 4B keeps fewer than 2B (52 against 60; it left every tag out in Chinese), but with real HTML tags and the example (`htmlExample`) it keeps 75, the best of any model, while 2B keeps its 60. Tags left after putting lost ones back: 4B 167 of 240 with `htmlExample`, 2B 149 with the shipped tags.
+- **Summaries are fuller**, with all five points where the text has them, but the Japanese summary came back in English twice and was marked unsure (summaries sample, so this may vary run to run). The French one needed a second request.
+- **It costs speed and memory**, about the same as Gemma: 1.4 times slower per screen than 2B and about 1.6 GB more GPU memory, but a smaller download than Gemma and no model host changes.
