@@ -88,6 +88,15 @@ export function fromWire(reply: string): string {
   });
 }
 
+/**
+ * How to read a reply's tags for `source`: back into Nook's own spelling
+ * (fromWire), also for text sent without tags, so keepTags strips any the
+ * reply added. Only page text that itself looks like tags, sent as it is,
+ * keeps the reply as written; keepTags leaves that alone too.
+ */
+export const replyTagsFor = (source: string): ((reply: string) => string) =>
+  hasTags(source) || !looksLikeTags(source) ? fromWire : (reply) => reply;
+
 /** A tag and what it surrounds, in a parsed text. */
 export interface TagNode {
   id: number;

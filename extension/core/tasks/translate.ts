@@ -7,7 +7,7 @@ import { MAX_OUTPUT_TOKENS } from "./budget";
 import { type CheckedReply, checkedRequest, guardedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { fromWire, hasTags, keepTags, looksLikeTags, stripTags, toWire } from "./tags";
+import { hasTags, keepTags, replyTagsFor, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -30,6 +30,10 @@ function maxTokensFor(text: string): number {
  */
 export const MAX_INPUT_CHARS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_CHAR);
 
+/** The tag rule without its example (Nook Bench E9's `html`). */
+export const TAG_RULE_ALONE =
+  "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+
 /**
  * What the prompt says about tags, written as the model sees them (see
  * toWire in tags.ts). Small models took "keep every tag exactly as written"
@@ -38,9 +42,6 @@ export const MAX_INPUT_CHARS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS
  * other, and the example shows a name kept and words translated inside
  * their tags. Nook Bench E9 compares it with other wordings and formats.
  */
-/** The tag rule without its example (Nook Bench E9's `html`). */
-export const TAG_RULE_ALONE =
-  "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
 export const TAG_RULE = `${TAG_RULE_ALONE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`;
 
 /** The tag rule, only when there are tags. */
@@ -84,12 +85,10 @@ export type Translation = CheckedReply;
  * Tidies a reply for `source`. Small models wrap titles in Markdown emphasis
  * even when asked not to, and Nook shows plain text, so asterisks the source
  * didn't have are dropped. The reply's tags come back in Nook's own
- * spelling (see fromWire), also in a reply to text without tags, so
- * keepTags strips any it added; only page text that itself looks like tags,
- * sent as it is, keeps the reply as written.
+ * spelling (see replyTagsFor).
  */
 export function cleanerFor(source: string): (reply: string) => string {
-  const tags = hasTags(source) || !looksLikeTags(source) ? fromWire : (reply: string) => reply;
+  const tags = replyTagsFor(source);
   const stars = !source.includes("*");
   return (reply) => (stars ? tags(reply).replaceAll("*", "") : tags(reply)).trim();
 }
