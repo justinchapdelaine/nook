@@ -38,8 +38,10 @@ export const MAX_INPUT_CHARS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS
  * other, and the example shows a name kept and words translated inside
  * their tags. Nook Bench E9 compares it with other wordings and formats.
  */
-export const TAG_RULE =
-  'Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don\'t add, remove or renumber tags. For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".';
+/** The tag rule without its example (Nook Bench E9's `html`). */
+export const TAG_RULE_ALONE =
+  "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.";
+export const TAG_RULE = `${TAG_RULE_ALONE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`;
 
 /** The tag rule, only when there are tags. */
 const tagRule = (texts: readonly string[]) => (texts.some(hasTags) ? ` ${TAG_RULE}` : "");
@@ -87,7 +89,8 @@ export type Translation = CheckedReply;
  */
 export function cleanerFor(source: string): (reply: string) => string {
   const tags = hasTags(source) ? fromWire : (reply: string) => reply;
-  return source.includes("*") ? (reply) => tags(reply).trim() : (reply) => tags(reply).replaceAll("*", "").trim();
+  const stars = !source.includes("*");
+  return (reply) => (stars ? tags(reply).replaceAll("*", "") : tags(reply)).trim();
 }
 
 /** The request for one text, as translate() sends it (Nook Bench sends the same). */

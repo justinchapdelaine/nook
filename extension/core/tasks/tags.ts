@@ -77,11 +77,12 @@ export function fromWire(reply: string): string {
       open.push({ kind, id: Number(id) });
       return tag(kind, Number(id));
     }
-    const kind = (closeKind ?? "").toLowerCase() as TagKind;
+    const kind = (closeKind as string).toLowerCase() as TagKind;
     const at = open.findLastIndex((each) => each.kind === kind);
     if (at < 0) return whole;
-    const [closed] = open.splice(at, 1);
-    return closed ? tag(kind, closed.id, true) : whole;
+    // at >= 0, so splice takes one.
+    const [closed] = open.splice(at, 1) as [(typeof open)[number]];
+    return tag(kind, closed.id, true);
   });
 }
 
