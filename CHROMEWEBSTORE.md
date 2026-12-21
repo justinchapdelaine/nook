@@ -38,7 +38,7 @@ LANGUAGES
 Translation works best into French, German, Spanish, Vietnamese, Ukrainian and Polish, and is noticeably weaker into Japanese, Chinese and Tagalog. Other languages haven't been measured.
 
 REQUIREMENTS
-Translation, summaries and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 4 GB for the larger model, about 2 GB for the lighter one). The tab tools work on any computer.
+Translation, summaries and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 4 GB for the larger model, or 5 GB on graphics cards without 16-bit shader support; about 2 GB for the lighter one). The tab tools work on any computer.
 
 PRIVACY
 Nook has no accounts, analytics or ads. Downloading the model is the only time it uses the network. Pages, selections, tab titles and addresses are read only when you use a feature, are processed on your device, and are never sent anywhere.
