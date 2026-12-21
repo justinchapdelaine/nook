@@ -29,6 +29,7 @@ import {
   cleanerFor,
   fitsBatch,
   TAG_RULE,
+  TAG_RULE_ALONE,
   translateRequest,
 } from "../../extension/core/tasks/translate";
 import { corpusChrf } from "./chrf";
@@ -91,10 +92,7 @@ export const VARIANTS = {
     keyof typeof TAG_RULES,
     Variant
   >),
-  html: {
-    rule: "Some of the text has HTML tags such as <a id=1>…</a> or <b id=2>…</b> around words. Translate the words inside a tag like every other word, and put the tag around their translation. Copy each tag itself exactly, and don't add, remove or renumber tags.",
-    format: htmlTags,
-  },
+  html: { rule: TAG_RULE_ALONE, format: htmlTags },
   brackets: {
     rule: "Some of the text has numbered markers such as [1]…[/1] or [2]…[/2] around words. Translate the words inside a marker like every other word, and put the marker around their translation. Copy each marker itself exactly, and don't add, remove or renumber markers.",
     format: bracketTags,
@@ -154,7 +152,7 @@ const withVariant =
         m === system
           ? { ...m, content: m.content.replace(TAG_RULE, rule) }
           : m.role === "user"
-            ? { ...m, content: format.encode(fromWire(m.content)) }
+            ? { ...m, content: format.encode(user) }
             : m,
       ),
     });
