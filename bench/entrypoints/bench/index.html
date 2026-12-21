@@ -180,10 +180,12 @@
         <h2 id="e9-title">E9 · Inline formatting <span class="time">about 15 minutes per model</span></h2>
         <p>
           Translates 24 sentences with a link and bold text into five languages the way Nook translates a page, with
-          the formatting marked by tags, and again without it. Counts the sentences that keep their tags, those a
-          repair step can fix, and those a second request as separate pieces can fix. Runs 2B.
+          the formatting marked by tags, and again without it. Compares the shipped tags with real HTML tags and
+          numbered brackets, and counts the sentences that keep their tags, those a repair step can fix, and the
+          tags put back afterwards. Runs 2B.
         </p>
         <label class="toggle"><input type="checkbox" name="e9Small" /> Also run 0.8B</label>
+        <label class="toggle"><input type="checkbox" name="e9Wordings" /> Also run the other tag rule wordings (about 10 more minutes per model)</label>
         <label class="toggle"><input type="checkbox" name="e9Candidates" checked /> Also run the candidate models (Gemma 4 E2B, LFM3 1.7B) that are downloaded</label>
         <button type="button" data-run>Run</button>
         <p class="status" role="status"></p>

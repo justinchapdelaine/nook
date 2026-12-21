@@ -10,7 +10,7 @@ import shared from "../../models/models.json";
 import type { Lang } from "../lib/fixtures";
 import { markSentence, SENTENCES } from "../lib/fixtures";
 import type { FormattingItem } from "../lib/formatting-quality";
-import { scoreFormatting } from "../lib/formatting-quality";
+import { MAIN_VARIANTS, scoreFormatting } from "../lib/formatting-quality";
 import { renderTagged } from "../lib/markers";
 import type { RunContext } from "./context";
 import { preferredVariant, request, usable, withCandidates, withModel } from "./context";
@@ -87,10 +87,11 @@ export async function runFormatting(ctx: RunContext) {
                 client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {})),
               (message) => ctx.status(`${model.label}: ${message}`),
               (translation, text) => translated(translation, text, "en", code),
+              ctx.options.e9Wordings ? undefined : MAIN_VARIANTS,
             );
             for (const [name, v] of Object.entries(scored.variants)) {
               ctx.log(
-                `${model.label} to ${code}, ${name} rule: ${v.kept} of ${scored.count} kept their tags, ${v.repaired} repaired, ${v.retried} sent again, ${v.untranslatedTags} of ${v.tagsChecked} tags left untranslated; ${v.restore.tagsBack} of ${v.restore.tagsLost} lost tags put back.`,
+                `${model.label} to ${code}, ${name}: ${v.kept} of ${scored.count} kept their tags, ${v.repaired} repaired, ${v.retried} sent again, ${v.untranslatedTags} of ${v.tagsChecked} tags left untranslated; ${v.restore.tagsBack} of ${v.restore.tagsLost} lost tags put back.`,
               );
             }
             languages[code] = scored;
