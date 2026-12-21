@@ -267,3 +267,23 @@ Run 2026-12-20 on the same machine in Helium, with the `q4f16` builds of Qwen3.5
 - **But it drops formatting tags far more often.** With the shipped tag rule, Gemma usually translates the sentence well and leaves out every tag, so a page loses its links and bold text there. Putting lost links back afterwards recovers 67 of its 198 lost tags (2B: 19 of 110), but overall more formatting is lost than with 2B. A tag rule that works for both is untested.
 - **It costs speed and size.** About 1.5 times slower to translate a screen, 2.5 times slower to read a long prompt, a 2.8 GB download and about 1.2 GB more GPU memory than 2B.
 - **LFM3 1.7B is not suitable.** With thinking off it still wrote reasoning in 20 of 50 replies, every grouping reply without the schema failed, it kept the fewest tags, and one Japanese summary came back in English.
+
+### Tag rule wording for both models (E9, bench 0.1.23)
+
+Run 2026-12-21 on the same machine, Qwen3.5-2B and Gemma 4 E2B, 120 sentences per rule. Three new wordings were added to the three from bench 0.1.10, aimed at Gemma leaving tags out: `required` (a translation missing a tag is wrong), `notMarkup` (the tags are not Markdown or HTML to strip) and `check` (check every tag is in the reply before answering).
+
+| Rule | Qwen3.5-2B | Gemma 4 E2B |
+| --- | --- | --- |
+| `shipped` | **60** | 21 |
+| `example` | 51 | **36** |
+| `required` | 57 | 31 |
+| `check` | 48 | 26 |
+| `previous` | 48 | 27 |
+| `notMarkup` | 47 | 17 |
+
+Sentences keeping all their tags, of 120.
+
+- **No wording closes the gap.** Gemma's best rule, `example`, keeps tags in 36 sentences, still well under 2B's 60 with the shipped rule, and the same rule costs 2B nine sentences. Its main fault stays the same: it leaves a tag out (60 times with `example`), often the bold one while keeping the link.
+- **Putting lost links back helps Gemma more** (49 of its 168 lost tags with `example`, 2B 19 of 110 with `shipped`), but overall 2B with the shipped rule keeps more formatting: about 139 of 240 tags against Gemma's 121.
+- **Gemma still translates better** with tags in place: placed chrF about 51 against 2B's 42 to 43.
+- **The shipped rule stays.** It is still the best for 2B, and no single wording is best for both models.
