@@ -20,6 +20,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 - **A closing tag left out.** The commonest tag loss into European languages (E9). It could be put back when the words it should end at can be found.
 - **Tagged texts are slower**: 1.1 to 3 times as long as the same text plain on 2B, more than the tags explain (E9).
 - **Weaker languages.** Japanese, Chinese and Tagalog are noticeably weaker with 2B. A better model is a config change, tested in the bench first; Qwen3.5-4B needs about 3.9 GB of GPU memory.
+- **Gemma 4 E2B as an optional model.** Benched against 2B (bench-results.md, "Newer models against 2B"): clearly better translation, grouping and summaries, but slower, a 2.8 GB download, and it leaves formatting tags out far more often, which no tag rule wording fixed. Offering it needs Nook's model host to pass WebLLM's model manifest and buffer size and to skip the empty think block, as the bench host does (`bench/models.json`). A different tag format for both models is untried. LiquidAI's LFM3-Omni, a chat model without reasoning, is worth benching once WebLLM has a build.
 
 ## Translation speed
 
