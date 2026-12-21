@@ -55,12 +55,20 @@ export type Accept = (translation: string, text: string) => Promise<boolean>;
  * Ways of wording the prompt's tag rule, compared by E9. `shipped` is
  * Nook's; `previous` the rule before linked words came back untranslated;
  * `example` the shipped rule with an example that needs no target language.
+ * The last three were added when Gemma 4 E2B, which translates well, left
+ * out every tag in most sentences: `required` says why the tags matter,
+ * `notMarkup` says they aren't markup for the "plain text" instruction to
+ * strip, and `check` asks for a last look before replying.
  */
 export const TAG_RULES = {
   shipped: TAG_RULE,
   previous:
     "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. Keep every tag exactly as written, around the translation of the words it surrounds, and don't add, remove or renumber tags.",
   example: `${TAG_RULE} For example, in "<a1>New York</a1> is a <b2>big city</b2>", <a1> stays around the name and <b2> goes around the translation of "big city".`,
+  required: `${TAG_RULE} The tags mark links and bold text on the page, so a translation that leaves one out is wrong.`,
+  notMarkup:
+    "Some of the text has numbered tags such as <a1>…</a1> or <b2>…</b2> around words. They are not Markdown or HTML to remove: they are part of the plain text, and every one must be in the reply. Translate the words inside a tag like every other word, and put the same tag around their translation. Don't add, remove or renumber tags.",
+  check: `${TAG_RULE} Before you reply, check that every opening and closing tag in the text is also in your translation.`,
 } as const satisfies Record<string, string>;
 
 /** `send` with the shipped tag rule in each prompt swapped for `rule`. A prompt with tags that lacks the rule stops the run, so a variant can't quietly measure the shipped wording. */
