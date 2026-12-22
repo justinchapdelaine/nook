@@ -118,7 +118,10 @@ test("when naming fails part-way, the groups found so far stand, and tabs still 
     { existing: 1, items: [6] },
   ]);
   expect(asked).toHaveLength(2);
-  await expect(groupByTopic(items("code 1", "code 2"), [], { family: "f" })).rejects.toThrow("Device lost");
+  // With no name at all, a tab that joins an existing group isn't enough: the caller can still group every tab by site.
+  await expect(groupByTopic(items("code 1", "code 2", "food 2"), [items("food 1")], { family: "f" })).rejects.toThrow(
+    "Device lost",
+  );
 });
 
 test("the naming prompt lists the first titles, shortened, one a line", () => {

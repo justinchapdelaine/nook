@@ -32,8 +32,8 @@ export interface Cluster {
  * Clusters items by their pairwise `distances`, joining clusters less than `cutoff` apart, where
  * the distance between two clusters is the mean over every pair of their items. `seeds` are
  * clusters already made, as item indexes: others can join them, but two seeds never join, and
- * nothing joins one with no items. Returns
- * every cluster, in order of its first item, items on their own included.
+ * nothing joins one with no items. Returns every cluster, in order of its first item, items on
+ * their own included.
  */
 export function cluster(
   distances: readonly (readonly number[])[],

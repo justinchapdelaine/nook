@@ -123,8 +123,8 @@ async function nameGroup(titles: readonly string[], family: string): Promise<str
  * the window: an item close to those joins that group, and existing groups
  * never join each other. An item close to no other is in no returned group,
  * nor are the items of a group that got no name. When the host fails while
- * naming, the groups found so far stand. Throws TaskError when there are
- * none, or "not-downloaded" when either model is missing.
+ * naming, the groups found so far stand if one of them got a name. Otherwise
+ * throws TaskError, "not-downloaded" when either model is missing.
  */
 export async function groupByTopic(
   items: readonly TabItem[],
@@ -149,11 +149,13 @@ export async function groupByTopic(
         );
         if (name) groups.push({ name, items: moving });
       } catch (error) {
-        console.warn("Nook: naming the tab groups failed, so only those found so far are made", error);
         failure = error;
       }
     }
   }
-  if (failure !== undefined && groups.length === 0) throw failure;
+  if (failure !== undefined) {
+    if (!groups.some((group) => "name" in group)) throw failure;
+    console.warn("Nook: naming the tab groups failed, so only those found so far are made", failure);
+  }
   return groups;
 }
