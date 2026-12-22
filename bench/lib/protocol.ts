@@ -40,7 +40,11 @@ export type HostRequest =
   | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing; preloadAll?: boolean }
   | { type: "unload" }
   | { type: "deleteModel"; modelId: string }
-  | { type: "generate"; request: GenerateRequest };
+  | { type: "generate"; request: GenerateRequest }
+  /** E12: the embedding model, which has its own engine next to the chat model's (see lib/harrier.ts). */
+  | { type: "embedderLoad" }
+  | { type: "embed"; texts: string[] }
+  | { type: "embedderUnload"; forget: boolean };
 
 export type HostStatus = {
   host: HostName;
@@ -84,6 +88,9 @@ export type GenerateResult = {
   totalMs: number;
 };
 
+/** One vector per text, in order. */
+export type EmbedResult = { vectors: number[][]; tokens: number; ms: number };
+
 export type HostResults = {
   status: HostStatus;
   gpu: GpuInfo;
@@ -101,6 +108,9 @@ export type HostResults = {
   unload: { ms: number };
   deleteModel: null;
   generate: GenerateResult;
+  embedderLoad: { ms: number };
+  embed: EmbedResult;
+  embedderUnload: null;
 };
 
 export type RequestEnvelope = { id: number; request: HostRequest };

@@ -326,7 +326,7 @@ type Checked = PairScore & {
 };
 
 /**
- * Runs every window `runs` times with one variant and scores the replies.
+ * Runs every one of `windows` (E8's, unless given) `runs` times with one variant and scores the replies.
  * Scores cover the replies that checked out; the others are counted and
  * their problems listed.
  */
@@ -335,6 +335,7 @@ export async function scoreVariant(
   runs: number,
   generate: (request: GroupingRequest) => Promise<GroupingReply>,
   progress: (message: string) => void = () => {},
+  windows: readonly TestWindow[] = WINDOWS,
 ) {
   const perWindow: Record<string, unknown> = {};
   const checked: Checked[] = [];
@@ -343,7 +344,7 @@ export async function scoreVariant(
   let keyGroups = 0;
   // A variant that no longer fits the shipped prompt stops the run here, not one reply at a time.
   applyVariant(variant, groupingPrompt([], []));
-  for (const window of WINDOWS) {
+  for (const window of windows) {
     const key = keyPartition(window);
     const results: RunResult[] = [];
     for (let run = 0; run < runs; run++) {
@@ -397,11 +398,11 @@ export async function scoreVariant(
     summary: {
       f1: mean(checked.map((score) => score.f1)),
       // The same with each run that didn't check out as 0, so failing on hard windows doesn't raise the score.
-      f1AllRuns: checked.reduce((sum, score) => sum + score.f1, 0) / (runs * WINDOWS.length),
+      f1AllRuns: checked.reduce((sum, score) => sum + score.f1, 0) / (runs * windows.length),
       precision: mean(checked.map((score) => score.precision)),
       recall: mean(checked.map((score) => score.recall)),
       consistency: mean(agreements),
-      valid: `${checked.length}/${runs * WINDOWS.length}`,
+      valid: `${checked.length}/${runs * windows.length}`,
       exactKeyGroups: `${total("exact")}/${keyGroups}`,
       siteNames: `${total("siteNames")}/${total("names")}`,
       titleCopies: `${total("titleCopies")}/${total("names")}`,

@@ -5,6 +5,7 @@
 // worker stops is part of what experiment E1 measures.
 import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/web-llm";
 import { gpuInfo } from "./gpu";
+import { createEmbedder } from "./harrier";
 import { appConfig, findModel, libUrl, MODELS } from "./models";
 import type { PipelineStats } from "./pipelines";
 import { epochNow, pipelineStats, resetPipelines, watchPipelines } from "./pipelines";
@@ -30,6 +31,7 @@ export function createHost(host: HostName) {
   let engine: MLCEngine | undefined;
   let loaded: HostStatus["loaded"] = null;
   let onProgress: ((text: string) => void) | undefined;
+  const embedder = createEmbedder(self.location.origin);
   let queue: Promise<unknown> = Promise.resolve();
 
   /**
@@ -114,6 +116,13 @@ export function createHost(host: HostName) {
       case "generate":
         if (!engine || !loaded) throw new Error("No model loaded");
         return generate(engine, request.request, progress, findModel(loaded.modelId).emptyThinkBlock !== false);
+      case "embedderLoad":
+        return embedder.load(progress);
+      case "embed":
+        return embedder.embed(request.texts);
+      case "embedderUnload":
+        await embedder.unload(request.forget);
+        return null;
     }
   }
 

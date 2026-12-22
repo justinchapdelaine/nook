@@ -38,6 +38,8 @@ export const TABS: Tab[] = tabs.tabs;
 export type WindowTab = { title: string; url: string; topic: string | null };
 export type TestWindow = { id: string; about: string; tabs: WindowTab[] };
 export const WINDOWS: TestWindow[] = windows.windows;
+/** Written after E8, to check settings that were picked on WINDOWS (E12). */
+export const NEW_WINDOWS: TestWindow[] = windows.newWindows;
 
 export type Screen = { title: string; paragraphs: string[] };
 export const SCREENS: Screen[] = screens.screens;
