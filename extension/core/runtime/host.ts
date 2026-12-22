@@ -81,21 +81,27 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
     try {
       await engine.loadEmbedder(build, progress);
     } catch (error) {
-      if (!loaded || !(error instanceof HostError && error.code === "gpu-memory")) throw error;
-      // This GPU can't hold both, so the family makes way in turn, and loads again when next needed.
-      setLoaded(undefined);
-      await engine
-        .unload()
-        .catch((reason: unknown) => console.warn("Nook: couldn't unload the language model", reason));
+      // Making room on the GPU doesn't help a failed download.
+      if (!loaded || (error instanceof HostError && error.code !== "gpu-memory")) throw error;
+      // Most likely this GPU can't hold both (WebLLM doesn't always say so), so the family makes way
+      // in turn, and loads again when next needed.
+      await unloadFamily();
       await engine.loadEmbedder(build, progress);
     }
     setEmbedderLoaded(true);
   }
 
+  // Neither unload fails: that must not stop what the model makes way for, and its next load starts
+  // it afresh anyway.
+  async function unloadFamily(): Promise<void> {
+    if (!loaded) return;
+    setLoaded(undefined);
+    await engine.unload().catch((error: unknown) => console.warn("Nook: couldn't unload the language model", error));
+  }
+
   async function unloadEmbedder(): Promise<void> {
     if (!embedderLoaded) return;
     setEmbedderLoaded(false);
-    // A failure must not stop what it makes way for; the next load starts it afresh anyway.
     await engine
       .unloadEmbedder()
       .catch((error: unknown) => console.warn("Nook: couldn't unload the embedding model", error));
@@ -203,8 +209,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           run: async () => {
             const family = familyOf(request.family);
             if (family.builds.some((b) => b.id === loaded?.id)) {
-              await engine.unload();
-              setLoaded(undefined);
+              await unloadFamily();
             }
             for (const build of family.builds) await engine.remove(build);
             const others = FAMILIES.filter((f) => f !== family).flatMap((f) => f.builds);
@@ -263,7 +268,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
                 // The GPU device was most likely lost since the last use (after sleep, say), and the
                 // language model's with it. So load this one afresh and try once more, and the other
                 // when it is next needed.
-                setLoaded(undefined);
+                await unloadFamily();
               }
             }
           },
