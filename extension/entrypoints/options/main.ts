@@ -17,7 +17,7 @@ const failed = (what: string, error: unknown) =>
   `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
 
 const client = new HostClient();
-const sizeOf = (family: ModelFamily) => gigabytes(downloadOf(family));
+const sizeOf = (model: Parameters<typeof downloadOf>[0]) => gigabytes(downloadOf(model));
 
 // Translation
 
@@ -184,31 +184,28 @@ async function refreshModel(failure?: string): Promise<void> {
   // The embedding model comes with the family. It is missing on its own when the family was
   // downloaded by a version of Nook that didn't have it yet.
   const embedderMissing = !status.embedderDownloaded;
-  const embedderSize = gigabytes(downloadOf(EMBEDDER));
-  modelStatus.textContent =
-    failure ??
-    (downloaded
-      ? `${family.label} is downloaded and ready.${
-          embedderMissing
-            ? ` Grouping tabs by topic also needs ${EMBEDDER.label}, a small model that finds the tabs that go together.`
-            : ""
-        }`
-      : `${family.label} isn't downloaded yet. Translation, summaries and grouping tabs by topic need it.${
-          embedderMissing
-            ? ` The download includes ${EMBEDDER.label} (${embedderSize}), a small model that finds the tabs that go together.`
-            : ""
-        }`);
+  const embedderUse = "a small model that finds the tabs that go together";
+  let text: string;
+  if (downloaded) {
+    text = `${family.label} is downloaded and ready.`;
+    downloadButton.textContent = `Load ${family.label} again`;
+    if (embedderMissing) {
+      text += ` Grouping tabs by topic also needs ${EMBEDDER.label}, ${embedderUse}.`;
+      downloadButton.textContent = `Download ${EMBEDDER.label} (${sizeOf(EMBEDDER)})`;
+    }
+  } else {
+    let size = downloadOf(family);
+    text = `${family.label} isn't downloaded yet. Translation, summaries and grouping tabs by topic need it.`;
+    if (embedderMissing) {
+      text += ` The download includes ${EMBEDDER.label} (${sizeOf(EMBEDDER)}), ${embedderUse}.`;
+      size += downloadOf(EMBEDDER);
+    }
+    downloadButton.textContent = `Download ${family.label} (${gigabytes(size)})`;
+  }
+  modelStatus.textContent = failure ?? text;
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
   downloadButton.hidden = downloaded && !embedderMissing && failure === undefined;
-  if (!downloaded) {
-    const size = downloadOf(family) + (embedderMissing ? downloadOf(EMBEDDER) : 0);
-    downloadButton.textContent = `Download ${family.label} (${gigabytes(size)})`;
-  } else {
-    downloadButton.textContent = embedderMissing
-      ? `Download ${EMBEDDER.label} (${embedderSize})`
-      : `Load ${family.label} again`;
-  }
   deleteButton.hidden = !downloaded;
   deleteButton.textContent = `Delete ${family.label}`;
 }

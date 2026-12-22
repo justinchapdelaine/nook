@@ -40,8 +40,11 @@ export function estimateTokens(text: string): number {
 export const promptTokens = (messages: readonly ChatMessage[]) =>
   messages.reduce((sum, message) => sum + estimateTokens(message.content), 0);
 
+/** Text on one line, with single spaces. */
+export const flatten = (text: string) => text.replace(/\s+/g, " ").trim();
+
 /** Text on one line, cut to `max` characters (counted by code point, so an emoji is never split), for a short field in a prompt. */
 export const oneLine = (text: string, max: number) => {
-  const chars = [...text.replace(/\s+/g, " ").trim()];
+  const chars = [...flatten(text)];
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("");
 };

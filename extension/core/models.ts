@@ -20,6 +20,8 @@ export const FAMILIES: ModelFamily[] = config.families;
  * comes with the download of any family.
  */
 export const EMBEDDER = config.embedder;
+/** The longest text to embed, in tokens: the engine puts the wrap tokens, one an entry, around it. */
+export const EMBED_MAX_TOKENS = EMBEDDER.maxTokens - EMBEDDER.wrap.length;
 
 /** Size of a model's files to download, in MB: its largest build, as a model is shown before the GPU is known. */
 export const downloadOf = (family: { builds: { downloadMB: number }[] }) =>

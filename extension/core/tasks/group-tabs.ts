@@ -3,9 +3,9 @@
 // same way together (cluster.ts), and the language model only names the
 // groups made. Features call this and never see the models, the prompt or
 // the host.
-import { EMBEDDER } from "../models";
+import { EMBED_MAX_TOKENS, EMBEDDER } from "../models";
 import type { ChatMessage } from "../runtime/protocol";
-import { estimateTokens, oneLine } from "./budget";
+import { estimateTokens, flatten, oneLine } from "./budget";
 import { cluster, cosineDistances } from "./cluster";
 import { embed, generate } from "./host";
 
@@ -28,17 +28,18 @@ const MAX_ADDRESS_BYTES = 80;
  * least one byte in any script, so a text this many bytes long always fits,
  * without a tokenizer to count with.
  */
-const MAX_TAB_BYTES = EMBEDDER.maxTokens - EMBEDDER.wrap.length - estimateTokens(EMBEDDER.instruction);
+const MAX_TAB_BYTES = EMBED_MAX_TOKENS - estimateTokens(EMBEDDER.instruction);
 
 const encoder = new TextEncoder();
 /** Text on one line, cut to `maxBytes` of UTF-8 without splitting a character. */
 function cutBytes(text: string, maxBytes: number): string {
-  const line = text.replace(/\s+/g, " ").trim();
+  const line = flatten(text);
   // encodeInto stops before a character that doesn't fit.
   const { read } = encoder.encodeInto(line, new Uint8Array(maxBytes));
   return line.slice(0, read);
 }
-const cutChars = (text: string, max: number) => [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("");
+/** As oneLine(), but with no "…" where it cuts, so the models see only the tab's own words. */
+const cutChars = (text: string, max: number) => [...flatten(text)].slice(0, max).join("");
 
 /** The text the embedding model compares a tab by: what to look for, then its title and address. */
 export function tabText({ title, address }: TabItem): string {
