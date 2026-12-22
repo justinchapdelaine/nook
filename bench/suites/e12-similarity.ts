@@ -295,28 +295,33 @@ export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (resu
         groups.map((group, i) => ({ name: `Group ${i + 1}`, tabs: group })),
       );
   for (const model of models) {
-    await withModel(
-      ctx,
-      ctx.offscreen,
-      model,
-      async () => {
-        for (const { name, ms, groups } of similar) {
-          ctx.status(`${model.label}: naming ${name}'s groups`);
-          const result = await nameGroups(ctx, tabs, groups);
-          add(`${name}, named by ${model.label}`, ms + result.ms, joinSameNames(result.named));
-        }
-        ctx.status(`${model.label}: Nook 0.9's prompt`);
-        const own = await groupWindow(
-          window,
-          shipped,
-          tabs.map((_, i) => i),
-          generate(ctx),
-        );
-        if (own.groups) add(`Nook 0.9, ${model.label}`, own.ms, own.groups);
-        else ctx.log(`${model.label}: the reply to Nook 0.9's prompt didn't check out (${own.problem}).`);
-      },
-      shared.contextWindow,
-    );
+    // One model failing shouldn't lose the groups already found.
+    try {
+      await withModel(
+        ctx,
+        ctx.offscreen,
+        model,
+        async () => {
+          for (const { name, ms, groups } of similar) {
+            ctx.status(`${model.label}: naming ${name}'s groups`);
+            const result = await nameGroups(ctx, tabs, groups);
+            add(`${name}, named by ${model.label}`, ms + result.ms, joinSameNames(result.named));
+          }
+          ctx.status(`${model.label}: Nook 0.9's prompt`);
+          const own = await groupWindow(
+            window,
+            shipped,
+            tabs.map((_, i) => i),
+            generate(ctx),
+          );
+          if (own.groups) add(`Nook 0.9, ${model.label}`, own.ms, own.groups);
+          else ctx.log(`${model.label}: the reply to Nook 0.9's prompt didn't check out (${own.problem}).`);
+        },
+        shared.contextWindow,
+      );
+    } catch (error) {
+      ctx.log(`${model.label} failed: ${error}`);
+    }
   }
   return { tabs: tabs.length, results: summary };
 }
