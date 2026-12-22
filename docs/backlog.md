@@ -33,8 +33,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Tab grouping
 
-- 2B splits related topics and depends on tab order (E8). Naming the topics first and then assigning each tab one of them, in two requests, was tried on a CPU and is not worth it: F1 0.53 against 0.52 for the shipped prompt on 2B, and 0.72 against 0.81 on 4B. Not yet tried: a worked example in the prompt.
-- **Grouping by similarity.** An embedding model finds the tabs that belong together and the chat model only names the groups. E12 in the bench measures it with Harrier 0.6B and 270M. Using it in Nook would add a second download and change the locked decision that defers embeddings, so it waits for those results.
+- **More clues for which tabs go together.** The tab that opened another, and tabs side by side, may say what titles don't; neither can be measured on made-up windows. A page's own description might help too, but reading it needs access to every site. Naming what a site is for, the words two titles share and the same site were tried and added little (Harrier 270M, pair F1 0.71 to 0.78 against 0.76).
 
 ## Bench
 

@@ -38,7 +38,7 @@ These are fixed. If one turns out not to work, raise it with a concrete reason r
 - **Restore by keeping the original nodes.** Never rebuild elements from saved `innerHTML`; keep the original nodes and swap their text back.
 - **Chrome Web Store ready from the start.** Minimal, justified permissions. No remotely hosted code: JS and Wasm (including WebLLM `model_lib` files) ship inside the package; only model weights are downloaded.
 - **Helium is the first browser to validate on.** Keep other Chromium browsers possible.
-- **Embeddings are deferred.** Tab grouping uses rules plus the LLM, so there is one model to download and keep loaded.
+- **An embedding model finds the tab groups; the LLM only names them.** Harrier 270M, Nook's own conversion, comes with every model's download. Nook uses embeddings for nothing else for now.
 - **Tabs only move when the user asks.** No automatic grouping of new tabs.
 
 ## Stack
