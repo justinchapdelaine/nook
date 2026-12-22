@@ -24,6 +24,7 @@ Nook is a Chromium extension (Helium first) that adds AI features running only o
 - **Reversible.** Tab moves, tab closes and page translations can always be undone or restored.
 - **User work first.** When work competes for the GPU, what the user is waiting on goes first.
 - **Modular.** The inference runtime and the model can be swapped without touching feature code.
+- **Same for every model, any site.** Features behave the same whichever model is chosen; differences between models belong in the model config. Fixes work for sites in general, never for one site.
 - **Modern stack.** Prefer current tooling and web platform features, checked against what Helium actually supports.
 
 ## Locked decisions
@@ -57,6 +58,7 @@ Chosen after discovery; the reasoning is in [docs/discovery.md](docs/discovery.m
 - Keep changes to the requested work, with explicit contracts between modules rather than hidden coupling.
 - Keep it simple, and build only what is needed now. Remove duplication where it helps, not by reflex.
 - For all code that runs in the browser (the extension and the bench), use the Modern Web Guidance skills, including its Chrome extensions skill, at every step: building, fixes, simplify passes and code reviews. Don't rely on memory of the APIs. Node scripts, CI, test and build config, and docs don't need it.
+- Before opening a PR, run `npm run check`, `npm test` and `npm run test:e2e`. They need Node 26.
 - Update docs when a change makes them wrong. Record important knowledge in the repo or in code comments, not only in conversation.
 
 ## Git and pull requests
