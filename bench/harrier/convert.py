@@ -37,6 +37,8 @@ from harrier_model import GEMMA_SHRINK, HarrierModel, is_gemma  # noqa: E402
 # For half precision, MLC merges "add, then normalize" into one step that only handles a single text
 # or a single token at a time. We send several whole texts, which makes it fail when it runs.
 pipeline.FuseAddRMSNorm = lambda target: tvm_tirx.transform.Sequential([])
+# MLC's Qwen3 name mapping reads the parameter names from this class.
+qwen3_loader.Qwen3LMHeadModel = HarrierModel
 
 # Texts longer than CONTEXT tokens are refused; WebLLM sends BATCH texts at a time.
 CONTEXT = 256
@@ -56,13 +58,8 @@ def gemma_norm(shrink: int, weight, dtype):
 
 
 def parameter_map(config, quantization):
-    """MLC's own Qwen3 name mapping, taking the parameter names from HarrierModel."""
-    original = qwen3_loader.Qwen3LMHeadModel
-    qwen3_loader.Qwen3LMHeadModel = HarrierModel
-    try:
-        mapping = qwen3_loader.huggingface_embedding(config, quantization)
-    finally:
-        qwen3_loader.Qwen3LMHeadModel = original
+    """MLC's own Qwen3 name mapping, plus Gemma's norms."""
+    mapping = qwen3_loader.huggingface_embedding(config, quantization)
     if is_gemma(config):
         for name, func in mapping.map_func.items():
             if name.endswith("norm.weight"):
