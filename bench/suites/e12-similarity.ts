@@ -151,7 +151,15 @@ async function scoreHarrier(ctx: RunContext) {
 export async function runSimilarity(ctx: RunContext) {
   const problem = await harrierProblem(ctx);
   if (problem) ctx.log(`Skipping Harrier: ${problem}.`);
-  const harrier = problem ? null : await scoreHarrier(ctx);
+  // Harrier failing (for example running out of GPU memory) shouldn't lose the chat models' results.
+  let harrierError: string | null = null;
+  const harrier = problem
+    ? null
+    : await scoreHarrier(ctx).catch((error) => {
+        harrierError = String(error);
+        ctx.log(`Harrier failed: ${error}`);
+        return null;
+      });
   const runs = Number(ctx.options.e12Runs ?? 3);
   const models: Record<string, unknown> = {};
   for (const model of chatModels(ctx)) {
@@ -193,6 +201,7 @@ export async function runSimilarity(ctx: RunContext) {
   return {
     runs,
     skipped: problem,
+    harrierError,
     windows: Object.fromEntries([...WINDOWS, ...NEW_WINDOWS].map((w) => [w.id, w.tabs.length])),
     harrier: harrier?.report ?? null,
     models,
