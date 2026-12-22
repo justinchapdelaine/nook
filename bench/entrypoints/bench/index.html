@@ -231,10 +231,10 @@
           with this package, so they need no download. Runs 2B and 4B if they are downloaded.
         </p>
         <label class="toggle"><input type="checkbox" name="e12Shipped" /> Also run Nook's own prompt on the newer windows</label>
-        <label>Its runs per window <select name="e12Runs"><option selected>3</option><option>1</option></select></label>
+        <label>Runs per window for Nook's own prompt <select name="e12Runs"><option selected>3</option><option>1</option></select></label>
         <button type="button" data-run>Run</button>
-        <button type="button" id="own-tabs">Try it on this window's tabs</button>
-        <p class="note">
+        <button type="button" id="own-tabs" aria-describedby="own-tabs-note">Try it on this window's tabs</button>
+        <p class="note" id="own-tabs-note">
           Trying it on your tabs moves nothing. It asks for permission to read tab titles and addresses, shows the
           groups below, and puts only counts and times in the results, no titles.
         </p>

@@ -44,5 +44,6 @@ export function cluster(distances: readonly (readonly number[])[], linkage: Link
     const [joined] = clusters.splice(closest.j, 1);
     clusters[closest.i]?.push(...(joined as number[]));
   }
-  return clusters.map((items) => items.toSorted((a, b) => a - b)).toSorted((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
+  // Still in order of their first items: a cluster always joins one that starts earlier.
+  return clusters.map((items) => items.toSorted((a, b) => a - b));
 }

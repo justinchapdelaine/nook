@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { groupingPrompt } from "../../extension/core/tasks/group-tabs";
 import { NEW_WINDOWS, WINDOWS } from "./fixtures";
 import { keyPartition } from "./grouping-quality";
-import { joinSameNames, namingPrompt, parseName, similarityGroups, tabTexts } from "./similarity-groups";
+import { namingPrompt, parseName, similarityGroups, tabTexts } from "./similarity-groups";
 
 describe("tabTexts", () => {
   it("is the instruction, the title and the address, without tracking or private parameters", () => {
@@ -53,18 +53,5 @@ describe("naming", () => {
     expect(parseName('{"name":" Trip "}')).toBe("Trip");
     for (const reply of ['{"name":" "}', '{"name":["Trip"]}', '{"name":"Trip', "null"])
       expect(parseName(reply)).toBeNull();
-  });
-
-  it("joins groups with the same name, whatever the capitals", () => {
-    expect(
-      joinSameNames([
-        { name: "Kitchen", tabs: [0, 1] },
-        { name: "Trip", tabs: [2, 3] },
-        { name: "kitchen", tabs: [4, 5] },
-      ]),
-    ).toEqual([
-      { name: "Kitchen", tabs: [0, 1, 4, 5] },
-      { name: "Trip", tabs: [2, 3] },
-    ]);
   });
 });

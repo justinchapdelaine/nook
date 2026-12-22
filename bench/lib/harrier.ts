@@ -2,25 +2,32 @@
 // bench/harrier. Nothing hosts them, so their files are packed into the bench when they were built
 // (see bench/harrier/README.md) and loading them downloads nothing.
 import type { AppConfig } from "@mlc-ai/web-llm";
-import { deleteModelAllInfoInCache, MLCEngine, ModelType } from "@mlc-ai/web-llm";
+import { MLCEngine, ModelType } from "@mlc-ai/web-llm";
+import { harrierFolder } from "./harrier-builds";
 import type { EmbedResult, HarrierBuild } from "./protocol";
 import { PRELOAD_FLAG } from "./protocol";
 
-const IDS = ["harrier-0.6b", "harrier-270m"];
-const folder = (id: string) => `/harrier/${id}/resolve/main/`; // WebLLM looks for model files under resolve/<version>/.
-
-/** The Harrier models in this package, none for a bench built without them. */
-export async function harrierBuilds(): Promise<HarrierBuild[]> {
-  const builds: HarrierBuild[] = [];
-  for (const id of IDS) {
-    try {
-      const response = await fetch(`${folder(id)}build.json`);
-      if (response.ok) builds.push(await response.json());
-    } catch {
-      // A missing file in an extension package fails the fetch instead of answering 404.
-    }
+/**
+ * Empties the IndexedDB stores WebLLM (0.2.89) keeps model files in, which only Harrier uses here.
+ * WebLLM's own delete leaves the list of weight files behind, and a later package's would be read by it.
+ */
+async function clearStoredFiles(): Promise<void> {
+  for (const name of ["webllm/model", "webllm/config", "webllm/wasm"]) {
+    await new Promise<void>((resolve, reject) => {
+      const opening = indexedDB.open(name, 1);
+      // As WebLLM creates it, in case this comes first.
+      opening.onupgradeneeded = () => opening.result.createObjectStore("urls", { keyPath: "url" });
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const db = opening.result;
+        const clearing = db.transaction("urls", "readwrite");
+        clearing.objectStore("urls").clear();
+        clearing.oncomplete = () => resolve();
+        clearing.onabort = () => reject(clearing.error);
+        db.close();
+      };
+    });
   }
-  return builds;
 }
 
 export function createEmbedder(origin: string) {
@@ -32,9 +39,9 @@ export function createEmbedder(origin: string) {
     cacheBackend: "indexeddb",
     model_list: [
       {
-        model: `${origin}${folder(id)}`,
+        model: `${origin}${harrierFolder(id)}`,
         model_id: id,
-        model_lib: `${origin}${folder(id)}${lib}`,
+        model_lib: `${origin}${harrierFolder(id)}${lib}`,
         model_type: ModelType.embedding,
         required_features: needsF16 ? ["shader-f16"] : undefined,
       },
@@ -50,6 +57,8 @@ export function createEmbedder(origin: string) {
   return {
     async load(build: HarrierBuild, onProgress: (text: string) => void): Promise<{ ms: number }> {
       await unload();
+      // Files left by a run that was cut short would make this load look faster than a first one.
+      if (!current) await clearStoredFiles();
       current = build;
       const start = performance.now();
       Object.assign(globalThis, { [PRELOAD_FLAG]: true });
@@ -77,10 +86,11 @@ export function createEmbedder(origin: string) {
         ms: performance.now() - start,
       };
     },
-    /** Unloads the model. `forget` also drops WebLLM's stored copy, so a later package's files are read afresh. */
-    async unload(forget: boolean): Promise<void> {
+    /** Unloads the model and drops WebLLM's stored copy of it, so a later package's files are read afresh. */
+    async unload(): Promise<void> {
       await unload();
-      if (forget && current) await deleteModelAllInfoInCache(current.id, appConfig(current));
+      await clearStoredFiles();
+      current = undefined;
     },
   };
 }

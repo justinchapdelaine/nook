@@ -1,6 +1,7 @@
 // What every experiment gets from the page: hosts, logging, prompts for
 // manual readings, and the models available to it.
 import type { HostClient } from "../lib/client";
+import type { GroupingRequest } from "../lib/grouping-quality";
 import type { BenchModel } from "../lib/models";
 import { CANDIDATES, MODELS } from "../lib/models";
 import type { GenerateRequest, GenerateResult } from "../lib/protocol";
@@ -55,6 +56,12 @@ export function request(
 ): { type: "generate"; request: GenerateRequest } {
   return { type: "generate", request: { messages, maxTokens, temperature: 0, enableThinking: false, ...extra } };
 }
+
+/** Sends grouping requests (E8 and E12) to the model loaded in `client`. */
+export const groupingGenerator =
+  (client: HostClient) =>
+  ({ messages, jsonSchema, maxTokens }: GroupingRequest): Promise<GenerateResult> =>
+    client.request(request(messages, maxTokens, { jsonSchema }));
 
 export { mean, median } from "../lib/stats";
 

@@ -44,7 +44,8 @@ export type HostRequest =
   /** E12: an embedding model, which has its own engine next to the chat model's (see lib/harrier.ts). */
   | { type: "embedderLoad"; build: HarrierBuild }
   | { type: "embed"; texts: string[] }
-  | { type: "embedderUnload"; forget: boolean };
+  /** Unloads it and deletes its stored copy. */
+  | { type: "embedderUnload" };
 
 /** One converted Harrier model, as bench/harrier writes it next to the model files (build.json). */
 export type HarrierBuild = {

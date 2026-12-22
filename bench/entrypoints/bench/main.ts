@@ -1,10 +1,6 @@
 // The benchmark page: downloads models on request, runs one experiment at a
 // time, and keeps the results block up to date.
 import { TABS_PERMISSION } from "../../../extension/core/permissions";
-import { itemsThatFit } from "../../../extension/core/tasks/group-tabs";
-import { NO_GROUP } from "../../../extension/features/tabs/group-by-site";
-import { prepareTopics } from "../../../extension/features/tabs/group-by-topic";
-import { isWebUrl } from "../../../extension/features/tabs/urls";
 import { HostClient } from "../../lib/client";
 import { gpuInfo } from "../../lib/gpu";
 import { MODELS } from "../../lib/models";
@@ -321,24 +317,17 @@ function showGrouping({ how, seconds, groups, left }: OwnGrouping): void {
 async function runOnOwnTabs(card: HTMLElement): Promise<void> {
   if (busy) return;
   // First, while the click still counts as a user gesture.
-  if (!(await chrome.permissions.request(TABS_PERMISSION))) {
-    $(".status", card).textContent = "Reading your tabs' titles needs the permission. Nothing was run.";
+  let problem = "";
+  const granted = await chrome.permissions.request(TABS_PERMISSION).catch((error: unknown) => {
+    problem = ` (${error})`;
+    return false;
+  });
+  if (!granted) {
+    $(".status", card).textContent = `Reading your tabs' titles needs the permission${problem}. Nothing was run.`;
     return;
   }
   $("#own-groups").replaceChildren();
-  await run(card, "e12OwnTabs", async (ctx) => {
-    const open = await chrome.tabs.query({ currentWindow: true });
-    const web = open.flatMap(({ title = "", url }) => (isWebUrl(url) ? [{ title, url, topic: null }] : []));
-    // Every method gets the same tabs: as many, from the first, as one request to the chat model takes.
-    const { items } = prepareTopics(
-      web.map((tab, id) => ({ id, ...tab, pinned: false, groupId: NO_GROUP })),
-      [],
-    );
-    const tabs = web.slice(0, itemsThatFit(items, []));
-    if (tabs.length < 2) throw new Error("This window has fewer than two web pages open");
-    if (tabs.length < web.length) ctx.log(`Using the first ${tabs.length} of ${web.length} tabs.`);
-    return runOwnTabs(ctx, tabs, showGrouping);
-  });
+  await run(card, "e12OwnTabs", (ctx) => runOwnTabs(ctx, showGrouping));
 }
 
 // ---- Manual answers (E7) ----

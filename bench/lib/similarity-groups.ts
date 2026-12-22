@@ -2,13 +2,11 @@
 // the vectors that point the same way, and the chat model only names the groups. Pure, so the unit
 // tests run it in Node.
 import { MAX_NAME_CHARS } from "../../extension/core/tasks/group-tabs";
-import type { GroupCandidate } from "../../extension/features/tabs/group-by-site";
-import { NO_GROUP } from "../../extension/features/tabs/group-by-site";
-import { prepareTopics } from "../../extension/features/tabs/group-by-topic";
 import type { Linkage } from "./cluster";
 import { cluster } from "./cluster";
 import type { WindowTab } from "./fixtures";
 import type { Partition } from "./grouping-quality";
+import { prepareTabs } from "./grouping-quality";
 import type { ChatMessage } from "./protocol";
 
 /** What Harrier is told to compare the tabs by. It was trained on instructions in this shape. */
@@ -17,12 +15,12 @@ const INSTRUCTION = "Instruct: Identify the topic of the browser tab\nQuery: ";
 const MAX_TITLE_CHARS = 120;
 const MAX_ADDRESS_CHARS = 80;
 const MAX_NAMED_TITLE_CHARS = 80;
+/** Cut without the "…" that oneLine in extension/core ends with, so the models see only the tab's own words. */
 const cut = (text: string, max: number) => [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("");
 
 /** The text embedded for each tab: its title, then its address as Nook's grouping prompt shows it. */
 export function tabTexts(tabs: readonly Pick<WindowTab, "title" | "url">[]): string[] {
-  const candidates: GroupCandidate[] = tabs.map((tab, id) => ({ id, ...tab, pinned: false, groupId: NO_GROUP }));
-  return prepareTopics(candidates, []).items.map(
+  return prepareTabs(tabs).items.map(
     (item) => `${INSTRUCTION}${cut(item.title, MAX_TITLE_CHARS)} ${cut(item.address, MAX_ADDRESS_CHARS)}`,
   );
 }
@@ -69,17 +67,4 @@ export function parseName(reply: string): string | null {
   } catch {
     return null;
   }
-}
-
-export type NamedGroup = { name: string; tabs: number[] };
-
-/** Joins groups that got the same name, as Nook does with the groups its own prompt names. */
-export function joinSameNames(groups: readonly NamedGroup[]): NamedGroup[] {
-  const byName = new Map<string, NamedGroup>();
-  for (const { name, tabs } of groups) {
-    const key = name.toLowerCase();
-    const same = byName.get(key);
-    byName.set(key, { name: same?.name ?? name, tabs: [...(same?.tabs ?? []), ...tabs] });
-  }
-  return [...byName.values()];
 }

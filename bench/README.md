@@ -75,7 +75,7 @@ E8's scores left 2B well behind 4B, and no prompt closed the gap. E12 tries anot
 - **Names.** The chat model names one group per request, with the rule for names in Nook's grouping prompt and the same length limit. Asked for all names at once, 2B gave some to the wrong group. As in Nook, groups that get the same name are joined, and `named` scores the groups after that.
 - **Not covered.** Nook's prompt also adds tabs to groups that already exist, which these windows don't have.
 - **Times.** `firstLoadMs` includes copying the files out of the package; `loadMs` is a repeat load. `medianMs` is grouping one window, without naming, which `medianMs` under `named` gives for each chat model.
-- **This window's tabs.** The second button asks for the `tabs` permission, then groups the open web pages with each Harrier size and with the shipped prompt, one under the other on the page. It moves nothing, and the results block gets only counts and times.
+- **This window's tabs.** The second button asks for the `tabs` permission, then groups the open web pages with each Harrier size and with the shipped prompt, one under the other on the page. It moves nothing, and the results block gets only counts and times. Run E7 first if you want both: once granted, the permission stays, and E7 checks that the browser asks for it.
 
 ## Inline formatting (E9)
 
