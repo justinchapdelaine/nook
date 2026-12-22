@@ -185,3 +185,22 @@ test("E11: the summary run also tries the candidate models, skipping those not d
   await expect.poll(async () => (await results(page)).e11?.models).toEqual({});
   expect((await results(page)).e11.jobs).toHaveLength(6);
 });
+
+test("E12: the similarity run skips Harrier and the chat models when they can't run, and lists its windows", async ({
+  page,
+  extensionId,
+}) => {
+  // Harrier is packed only on a machine that has converted it, and its q4f16 build needs a GPU
+  // feature the test browser lacks, so it is skipped either way.
+  await openBench(page, extensionId);
+  const card = page.locator('[data-exp="e12"]');
+  await card.getByRole("checkbox", { name: "Also run Nook's own prompt" }).check();
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
+  await expect(card.locator(".log")).toContainText("Skipping Harrier");
+  await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
+  await expect.poll(async () => (await results(page)).e12?.models).toEqual({});
+  const { harrier, windows } = (await results(page)).e12;
+  expect(harrier).toEqual({});
+  expect(Object.keys(windows)).toHaveLength(11);
+});

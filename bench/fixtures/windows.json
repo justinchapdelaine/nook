@@ -1,5 +1,5 @@
 {
-  "$comment": "Made-up browser windows for the tab grouping quality run (E8). Each tab's topic is the answer key: tabs with the same topic belong in one group, and a null topic is a tab that fits no group. Names, people and stores are invented or generic.",
+  "$comment": "Made-up browser windows for the tab grouping quality runs: E8 uses windows, E12 both lists. newWindows were written later, to check settings picked on the first five. Each tab's topic is the answer key: tabs with the same topic belong in one group, and a null topic is a tab that fits no group. Names, people and stores are invented or generic.",
   "windows": [
     {
       "id": "trip",
@@ -508,6 +508,461 @@
           "url": "https://www.theweathernetwork.com/en/city/ca/quebec/montreal/7-days",
           "topic": null
         }
+      ]
+    }
+  ],
+  "newWindows": [
+    {
+      "id": "reno",
+      "about": "A kitchen renovation, half marathon training and a mortgage, with some odd tabs",
+      "tabs": [
+        {
+          "title": "Shaker cabinet doors - Home Depot Canada",
+          "url": "https://homedepot.ca/en/home/categories/kitchen/cabinets/doors",
+          "topic": "Kitchen reno"
+        },
+        {
+          "title": "How to install a tile backsplash - YouTube",
+          "url": "https://youtube.com/watch?v=t1leB4ck",
+          "topic": "Kitchen reno"
+        },
+        {
+          "title": "Quartz vs granite countertops: pros and cons",
+          "url": "https://bobvila.com/articles/quartz-vs-granite",
+          "topic": "Kitchen reno"
+        },
+        {
+          "title": "SEKTION planner - IKEA",
+          "url": "https://ikea.com/ca/en/planners/kitchen-planner",
+          "topic": "Kitchen reno"
+        },
+        {
+          "title": "Average cost of a small kitchen renovation in 2026",
+          "url": "https://houzz.com/magazine/kitchen-cost",
+          "topic": "Kitchen reno"
+        },
+        {
+          "title": "r/HomeImprovement - Contractor wants 50% up front, normal?",
+          "url": "https://reddit.com/r/HomeImprovement/comments/1abx",
+          "topic": "Kitchen reno"
+        },
+        {
+          "title": "r/running - Couch to 5k week 6 is killing me",
+          "url": "https://reddit.com/r/running/comments/9kd2",
+          "topic": "Half marathon"
+        },
+        {
+          "title": "Half marathon training plan for beginners, 12 weeks",
+          "url": "https://runnersworld.com/training/half-marathon-plan",
+          "topic": "Half marathon"
+        },
+        {
+          "title": "Register - Okanagan Half Marathon",
+          "url": "https://raceroster.com/events/okanagan-half",
+          "topic": "Half marathon"
+        },
+        { "title": "Garmin Connect", "url": "https://connect.garmin.com/modern/activities", "topic": "Half marathon" },
+        {
+          "title": "How to avoid shin splints - YouTube",
+          "url": "https://youtube.com/watch?v=sh1nSp",
+          "topic": "Half marathon"
+        },
+        {
+          "title": "Mortgage renewal calculator - Ratehub.ca",
+          "url": "https://ratehub.ca/mortgage-renewal-calculator",
+          "topic": "Mortgage"
+        },
+        {
+          "title": "Fixed vs variable rate in 2026 | MoneySense",
+          "url": "https://moneysense.ca/fixed-vs-variable",
+          "topic": "Mortgage"
+        },
+        {
+          "title": "TD Mortgage rates",
+          "url": "https://td.com/ca/en/personal-banking/products/mortgages/mortgage-rates",
+          "topic": "Mortgage"
+        },
+        { "title": "Inbox (12) - Gmail", "url": "https://mail.google.com/mail/u/0", "topic": null },
+        {
+          "title": "Google Calendar - December 2026",
+          "url": "https://calendar.google.com/calendar/u/0/r/month",
+          "topic": null
+        },
+        { "title": "New Tab", "url": "https://example.com/", "topic": null }
+      ]
+    },
+    {
+      "id": "student",
+      "about": "A student window: an essay, biology, flat hunting and a game",
+      "tabs": [
+        {
+          "title": "Photosynthesis - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Photosynthesis",
+          "topic": "Biology"
+        },
+        {
+          "title": "Calvin cycle animation - YouTube",
+          "url": "https://youtube.com/watch?v=c4lv1n",
+          "topic": "Biology"
+        },
+        {
+          "title": "BIOL 111 Lab report 3 - Google Docs",
+          "url": "https://docs.google.com/document/d/bio111lab3",
+          "topic": "Biology"
+        },
+        {
+          "title": "Light-dependent reactions (article) | Khan Academy",
+          "url": "https://khanacademy.org/science/ap-biology/light-dependent-reactions",
+          "topic": "Biology"
+        },
+        {
+          "title": "Causes of the First World War - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Causes_of_World_War_I",
+          "topic": "History essay"
+        },
+        {
+          "title": "HIST 120 essay draft - Google Docs",
+          "url": "https://docs.google.com/document/d/hist120essay",
+          "topic": "History essay"
+        },
+        {
+          "title": "The assassination of Archduke Franz Ferdinand | Britannica",
+          "url": "https://britannica.com/event/assassination-of-Franz-Ferdinand",
+          "topic": "History essay"
+        },
+        {
+          "title": "JSTOR: The July Crisis Reconsidered",
+          "url": "https://jstor.org/stable/2638817",
+          "topic": "History essay"
+        },
+        {
+          "title": "Chicago citation generator",
+          "url": "https://scribbr.com/citation/generator/chicago",
+          "topic": "History essay"
+        },
+        {
+          "title": "Studio apartments for rent near UBC",
+          "url": "https://craigslist.org/search/apa?query=ubc+studio",
+          "topic": "Finding a place"
+        },
+        {
+          "title": "Room for rent in Kitsilano - Facebook Marketplace",
+          "url": "https://facebook.com/marketplace/item/88213",
+          "topic": "Finding a place"
+        },
+        {
+          "title": "Tenant rights in British Columbia",
+          "url": "https://gov.bc.ca/gov/content/housing-tenancy",
+          "topic": "Finding a place"
+        },
+        {
+          "title": "Rentals.ca - Vancouver apartments under $1800",
+          "url": "https://rentals.ca/vancouver?max=1800",
+          "topic": "Finding a place"
+        },
+        {
+          "title": "Discord | #general | Biology study group",
+          "url": "https://discord.com/channels/2231/88",
+          "topic": "Biology"
+        },
+        {
+          "title": "Elden Ring wiki - Malenia",
+          "url": "https://eldenring.wiki.fextralife.com/Malenia",
+          "topic": "Elden Ring"
+        },
+        {
+          "title": "Elden Ring best dex build after patch",
+          "url": "https://pcgamer.com/elden-ring-dex-build",
+          "topic": "Elden Ring"
+        },
+        { "title": "Canvas dashboard", "url": "https://canvas.ubc.ca/", "topic": null }
+      ]
+    },
+    {
+      "id": "french",
+      "about": "A French window: a Paris trip, holiday meals and a car",
+      "tabs": [
+        {
+          "title": "Vol Montréal Paris pas cher | Air Transat",
+          "url": "https://airtransat.com/fr-CA/vols-montreal-paris",
+          "topic": "Voyage à Paris"
+        },
+        {
+          "title": "Que faire à Paris en 4 jours",
+          "url": "https://lonelyplanet.fr/article/paris-4-jours",
+          "topic": "Voyage à Paris"
+        },
+        {
+          "title": "Musée d'Orsay - Billets en ligne",
+          "url": "https://billetterie.musee-orsay.fr",
+          "topic": "Voyage à Paris"
+        },
+        {
+          "title": "Appartement dans le Marais - Airbnb",
+          "url": "https://airbnb.ca/rooms/7712290",
+          "topic": "Voyage à Paris"
+        },
+        {
+          "title": "Passe Navigo : tarifs et zones",
+          "url": "https://ratp.fr/titres-et-tarifs",
+          "topic": "Voyage à Paris"
+        },
+        {
+          "title": "Recette de tourtière du Lac-Saint-Jean | Ricardo",
+          "url": "https://ricardocuisine.com/recettes/tourtiere",
+          "topic": "Repas des Fêtes"
+        },
+        {
+          "title": "Bûche de Noël facile au chocolat",
+          "url": "https://marmiton.org/recettes/buche-de-noel",
+          "topic": "Repas des Fêtes"
+        },
+        {
+          "title": "Quel vin servir avec la dinde ?",
+          "url": "https://saq.com/fr/accords/dinde",
+          "topic": "Repas des Fêtes"
+        },
+        {
+          "title": "Dinde rôtie : temps de cuisson",
+          "url": "https://troisfoisparjour.com/dinde-rotie",
+          "topic": "Repas des Fêtes"
+        },
+        {
+          "title": "Pneus d'hiver 225/45R17 - Canadian Tire",
+          "url": "https://canadiantire.ca/fr/pneus/hiver",
+          "topic": "Auto"
+        },
+        {
+          "title": "Changement de pneus : date limite au Québec",
+          "url": "https://saaq.gouv.qc.ca/pneus-hiver",
+          "topic": "Auto"
+        },
+        { "title": "Comparer les assurances auto", "url": "https://clicassure.com/assurance-auto", "topic": "Auto" },
+        {
+          "title": "Météo Montréal - MétéoMédia",
+          "url": "https://meteomedia.com/ca/meteo/quebec/montreal",
+          "topic": null
+        },
+        { "title": "Radio-Canada.ca | Actualités", "url": "https://ici.radio-canada.ca/", "topic": null },
+        { "title": "Boîte de réception (4) - Outlook", "url": "https://outlook.live.com/mail/0", "topic": null }
+      ]
+    },
+    {
+      "id": "mixedlang",
+      "about": "A Kyoto trip, a Python scraper and guitar lessons, with titles in two languages",
+      "tabs": [
+        {
+          "title": "Python asyncio gather vs TaskGroup - Stack Overflow",
+          "url": "https://stackoverflow.com/questions/76112",
+          "topic": "Python scraper"
+        },
+        {
+          "title": "asyncio — Asynchronous I/O — Python docs",
+          "url": "https://docs.python.org/3/library/asyncio.html",
+          "topic": "Python scraper"
+        },
+        {
+          "title": "scraper.py - price-watch - GitHub",
+          "url": "https://github.com/me/price-watch/blob/main/scraper.py",
+          "topic": "Python scraper"
+        },
+        {
+          "title": "HTTP 429 Too Many Requests - MDN",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429",
+          "topic": "Python scraper"
+        },
+        {
+          "title": "Beautiful Soup Documentation",
+          "url": "https://crummy.com/software/BeautifulSoup/bs4/doc",
+          "topic": "Python scraper"
+        },
+        {
+          "title": "京都 観光 おすすめスポット 20選",
+          "url": "https://jalan.net/news/article/kyoto",
+          "topic": "Kyoto trip"
+        },
+        {
+          "title": "Kyoto ryokan with private onsen - Booking.com",
+          "url": "https://booking.com/searchresults?ss=kyoto+ryokan",
+          "topic": "Kyoto trip"
+        },
+        {
+          "title": "JR Pass: is it still worth it?",
+          "url": "https://japan-guide.com/e/e2361.html",
+          "topic": "Kyoto trip"
+        },
+        { "title": "Fushimi Inari Taisha - opening hours", "url": "https://inari.jp/en", "topic": "Kyoto trip" },
+        {
+          "title": "Cours de guitare débutant : les accords ouverts",
+          "url": "https://youtube.com/watch?v=gu1t4re",
+          "topic": "Learning guitar"
+        },
+        {
+          "title": "Wonderwall chords by Oasis - Ultimate Guitar",
+          "url": "https://tabs.ultimate-guitar.com/tab/oasis/wonderwall",
+          "topic": "Learning guitar"
+        },
+        {
+          "title": "Yamaha FG800 review",
+          "url": "https://guitarworld.com/reviews/yamaha-fg800",
+          "topic": "Learning guitar"
+        },
+        {
+          "title": "Online guitar tuner - Fender",
+          "url": "https://fender.com/online-guitar-tuner",
+          "topic": "Learning guitar"
+        },
+        { "title": "Slack | #random | Northwind", "url": "https://app.slack.com/client/T01/C02", "topic": null },
+        { "title": "Netflix", "url": "https://netflix.com/browse", "topic": null },
+        {
+          "title": "Untitled spreadsheet - Google Sheets",
+          "url": "https://docs.google.com/spreadsheets/d/abcd",
+          "topic": null
+        }
+      ]
+    },
+    {
+      "id": "family",
+      "about": "A new baby, a puppy and TV shows, with some odd tabs",
+      "tabs": [
+        {
+          "title": "Canada Child Benefit payment dates 2026",
+          "url": "https://canada.ca/en/revenue-agency/services/child-family-benefits",
+          "topic": "New baby"
+        },
+        {
+          "title": "Best strollers for snow | Wirecutter",
+          "url": "https://nytimes.com/wirecutter/reviews/best-strollers",
+          "topic": "New baby"
+        },
+        {
+          "title": "Newborn sleep schedule by week",
+          "url": "https://takingcarababies.com/newborn-schedule",
+          "topic": "New baby"
+        },
+        {
+          "title": "Convertible car seat recall list - Transport Canada",
+          "url": "https://tc.canada.ca/en/recalls/car-seats",
+          "topic": "New baby"
+        },
+        { "title": "Baby names popular in BC 2025", "url": "https://vs.gov.bc.ca/babynames", "topic": "New baby" },
+        {
+          "title": "Labrador puppy crate training tips",
+          "url": "https://akc.org/expert-advice/training/crate-training",
+          "topic": "Puppy"
+        },
+        {
+          "title": "Puppy vaccination schedule",
+          "url": "https://vcahospitals.com/know-your-pet/puppy-vaccination",
+          "topic": "Puppy"
+        },
+        {
+          "title": "Royal Canin puppy food large breed - PetSmart",
+          "url": "https://petsmart.ca/dog/food/royal-canin-puppy",
+          "topic": "Puppy"
+        },
+        {
+          "title": "Why is my puppy eating grass? : r/puppy101",
+          "url": "https://reddit.com/r/puppy101/comments/77c",
+          "topic": "Puppy"
+        },
+        {
+          "title": "EI parental leave - standard or extended?",
+          "url": "https://canada.ca/en/services/benefits/ei/ei-maternity-parental",
+          "topic": "New baby"
+        },
+        {
+          "title": "The Bear season 5 review",
+          "url": "https://theguardian.com/tv/the-bear-season-5",
+          "topic": "TV shows"
+        },
+        {
+          "title": "Severance season 3 release date",
+          "url": "https://tvline.com/severance-season-3",
+          "topic": "TV shows"
+        },
+        {
+          "title": "What to watch this week - Rotten Tomatoes",
+          "url": "https://rottentomatoes.com/browse/tv",
+          "topic": "TV shows"
+        },
+        { "title": "Weather - Victoria BC", "url": "https://weather.gc.ca/city/pages/bc-85", "topic": null },
+        { "title": "Amazon.ca - Your Orders", "url": "https://amazon.ca/gp/css/order-history", "topic": null },
+        { "title": "Speedtest by Ookla", "url": "https://speedtest.net", "topic": null }
+      ]
+    },
+    {
+      "id": "business",
+      "about": "A small pottery shop: making, bookkeeping and its website",
+      "tabs": [
+        {
+          "title": "QuickBooks Online - Invoices",
+          "url": "https://qbo.intuit.com/app/invoices",
+          "topic": "Bookkeeping"
+        },
+        {
+          "title": "GST/HST filing deadlines for small businesses - CRA",
+          "url": "https://canada.ca/en/revenue-agency/gst-hst-filing",
+          "topic": "Bookkeeping"
+        },
+        {
+          "title": "Home office deduction for sole proprietors",
+          "url": "https://turbotax.intuit.ca/tips/home-office",
+          "topic": "Bookkeeping"
+        },
+        {
+          "title": "Stripe Dashboard - Payouts",
+          "url": "https://dashboard.stripe.com/payouts",
+          "topic": "Bookkeeping"
+        },
+        {
+          "title": "Squarespace - Edit site: Fern & Clay Pottery",
+          "url": "https://fernandclay.squarespace.com/config",
+          "topic": "Shop website"
+        },
+        {
+          "title": "How to write product descriptions that sell",
+          "url": "https://shopify.com/blog/product-descriptions",
+          "topic": "Shop website"
+        },
+        {
+          "title": "Free ceramic mug mockup - Freepik",
+          "url": "https://freepik.com/search?query=ceramic+mug+mockup",
+          "topic": "Shop website"
+        },
+        {
+          "title": "Google Search Console - fernandclay.ca",
+          "url": "https://search.google.com/search-console?resource_id=fernandclay.ca",
+          "topic": "Shop website"
+        },
+        {
+          "title": "Cone 6 glaze recipes - Glazy",
+          "url": "https://glazy.org/recipes?cone=6",
+          "topic": "Pottery making"
+        },
+        {
+          "title": "Why is my glaze crawling? - Ceramic Arts Network",
+          "url": "https://ceramicartsnetwork.org/daily/glaze-crawling",
+          "topic": "Pottery making"
+        },
+        {
+          "title": "Skutt kiln KM1027 firing schedule",
+          "url": "https://skutt.com/kilns/km1027",
+          "topic": "Pottery making"
+        },
+        {
+          "title": "Throwing a teapot spout - YouTube",
+          "url": "https://youtube.com/watch?v=t3ap0t",
+          "topic": "Pottery making"
+        },
+        {
+          "title": "Shimpo VL Whisper wheel used - Kijiji",
+          "url": "https://kijiji.ca/v-hobbies/shimpo-whisper",
+          "topic": "Pottery making"
+        },
+        { "title": "Canada Post - Track a package", "url": "https://canadapost-postescanada.ca/track", "topic": null },
+        { "title": "LinkedIn", "url": "https://linkedin.com/feed", "topic": null },
+        { "title": "Flu shot appointments - London Drugs", "url": "https://londondrugs.com/flu-shots", "topic": null }
       ]
     }
   ]

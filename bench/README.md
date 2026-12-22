@@ -1,6 +1,6 @@
 # Nook Bench
 
-A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E11, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8 and E9 import its shipped code, but the rest need not follow it.
+A test harness, not the Nook extension. It measures what [docs/discovery.md](../docs/discovery.md#experiments) left open, on a real GPU, from one page: experiments E1 to E12, plus a package check (E0). Nook itself is in [extension/](../extension); the bench shares its model list, and E8, E9, E11 and E12 import its shipped code, but the rest need not follow it.
 
 ## Install in Helium
 
@@ -31,6 +31,7 @@ GPU memory can't be read from JavaScript, so with the toggle on, the page pauses
 | E9 | offscreen | Inline formatting: 24 sentences with a link and bold text, through Nook's shipped page translation requests, into five languages. Compares ways of writing the tags (real HTML, as Nook sends them, Nook's own numbered tags, brackets) and wordings of the prompt's tag rule: tags kept, repaired and lost, texts sent again, words inside tags left untranslated, and chrF against plain translation. See [Inline formatting](#inline-formatting-e9). |
 | E10 | offscreen | The first-load freeze: how long the browser stops drawing while a model loads, split by load step (weights to the GPU, compiling GPU programs, first and second reply), with WebLLM's own compiling and two paced ways. See [First-load freeze](#first-load-freeze-e10). |
 | E11 | offscreen | Summaries: Nook's own summary code on the three E2 screens, into English, French and Japanese, and a selection. Keeps each summary with its time, bullet count and Nook's checks, to read side by side; no score. The bench host replies whole, so a reply is cut where Nook would have stopped it while streaming, and its time up to that point is estimated from the share of text kept. |
+| E12 | offscreen | Tab grouping by similarity: Harrier, an embedding model packed with the bench in two sizes, finds the tabs that belong together, and 2B and 4B only name the groups. Scored as E8 is, on its windows and six new ones, and optionally next to Nook's shipped prompt on the new ones. A second button tries both on this window's own tabs. See [Tab grouping by similarity](#tab-grouping-by-similarity-e12). |
 
 All generation uses temperature 0 unless the results say otherwise. The q4f16 models run only on GPUs with `shader-f16`; the page picks q4f32 otherwise.
 
@@ -38,7 +39,7 @@ All generation uses temperature 0 unless the results say otherwise. The q4f16 mo
 
 - Both hosts run the same code ([lib/host.ts](lib/host.ts)): one WebLLM engine that serves requests over a runtime port named `host:sw` or `host:offscreen`. The offscreen document relays its port to a dedicated worker, so inference stays off the document's main thread.
 - The bench loads the models Nook ships, from [models/models.json](../models/models.json), plus its own extras in [models.json](models.json). Model libraries are not committed: `npm run bench:fetch:libs` downloads them into `public/model-libs/` and checks each against its pinned SHA-256, and the build packages them. Only weights are fetched at run time.
-- Fixtures ship in the package: [fixtures/flores.json](fixtures/flores.json) (24 FLORES-200 devtest sentences in 11 languages, CC BY-SA 4.0, made by `scripts/make-flores-fixture.ts`), [fixtures/screens.json](fixtures/screens.json) (article text written for this), [fixtures/tabs.json](fixtures/tabs.json) (made-up tabs) and [fixtures/windows.json](fixtures/windows.json) (made-up windows with an answer key, for E8).
+- Fixtures ship in the package: [fixtures/flores.json](fixtures/flores.json) (24 FLORES-200 devtest sentences in 11 languages, CC BY-SA 4.0, made by `scripts/make-flores-fixture.ts`), [fixtures/screens.json](fixtures/screens.json) (article text written for this), [fixtures/tabs.json](fixtures/tabs.json) (made-up tabs) and [fixtures/windows.json](fixtures/windows.json) (made-up windows with an answer key, for E8 and E12).
 
 Three things learned while building it, which Nook's own model host builds on:
 
@@ -63,6 +64,18 @@ E8 measures the grouping Nook ships, not a bench copy of it: it imports the prom
 - **Variants.** `shipped`; `plainNames` (folder-style names, never a page title, site, store or brand); `merge` (look over the groups and merge any about the same subject, person, show or activity); both together; and `perTab`, another reply format: the model gives one topic per tab, in order, exactly one per tab (the schema's length), and code groups tabs with the same topic, with "Other" for a tab that fits nothing. Its tab lines are the shipped prompt's. Their examples avoid the fixtures' own topics, so a variant can't score by echoing an example. The shipped prompt's "Lisbon trip" example does match the trip window, which flatters `shipped` there a little.
 - **Runs.** Temperature 0, as Nook's first try, with the reply held to the schema. At temperature 0 the same prompt always gets the same reply, so run 1 uses the fixture's tab order and each later run a fixed shuffle (the same on every machine). Retries are not made: a reply that doesn't check out is counted.
 - **Scores.** The groups are what Nook would make: groups with the same name join, and a group of one tab is not made. Agreement with the key is pair F1: over every pair of tabs, precision is the share of pairs grouped together that the key also puts together (low when unrelated tabs merge), recall the share of the key's pairs that are grouped together (low when a topic is split or left out). `f1` averages the replies that checked out, and `f1AllRuns` counts each reply that didn't as 0, so read it beside `valid`. `consistency` is the same F1 between every two runs of a window. `exactKeyGroups` counts key groups reproduced exactly. `siteNames` counts names that contain one of their tabs' site names ("Twitch streams"), and `titleCopies` names of three or more words copied from a tab title ("Staples Next-Day Shipping"); both are rough hints, so the results also list every name.
+
+## Tab grouping by similarity (E12)
+
+E8's scores left 2B well behind 4B, and no prompt closed the gap. E12 tries another split of the work: an embedding model turns each tab's title and address into a list of numbers that is close for tabs about the same thing, plain code groups the close ones, and the chat model only names the groups.
+
+- **Models.** Microsoft's Harrier 0.6B and 270M in WebLLM's own embedding pipeline, converted from the official weights by [harrier/](harrier/README.md). Their files ship inside the package when they were built, so they download nothing; a package without them skips them. Each runs in its own WebLLM engine, unloaded before the next model loads.
+- **Grouping.** Average linkage: the two closest groups join, over and over, until the closest two are farther apart than a cutoff ([lib/cluster.ts](lib/cluster.ts)). A tab left alone stays ungrouped. Each size has its own cutoff (0.24 for 0.6B, 0.2 for 270M), picked on E8's five windows only. `otherSettings` gives the scores at other cutoffs, and for complete linkage, to show how much the pick matters.
+- **Windows.** E8's five, and six written afterwards (`newWindows`), with French and mixed-language tabs and many tabs that belong to no group. Read the new windows' scores first: nothing was tuned on them. Harrier's groups don't depend on tab order, so each window runs once; the shipped prompt runs as in E8.
+- **Names.** The chat model names one group per request, with the rule for names in Nook's grouping prompt and the same length limit. Asked for all names at once, 2B gave some to the wrong group. As in Nook, groups that get the same name are joined, and `named` scores the groups after that.
+- **Not covered.** Nook's prompt also adds tabs to groups that already exist, which these windows don't have.
+- **Times.** `firstLoadMs` includes copying the files out of the package; `loadMs` is a repeat load. `medianMs` is grouping one window, without naming, which `medianMs` under `named` gives for each chat model.
+- **This window's tabs.** The second button asks for the `tabs` permission, then groups the open web pages with each Harrier size and with the shipped prompt, one under the other on the page. It moves nothing, and the results block gets only counts and times. Run E7 first if you want both: once granted, the permission stays, and E7 checks that the browser asks for it.
 
 ## Inline formatting (E9)
 
@@ -94,4 +107,4 @@ npm run test:e2e     # build Nook and the bench, then load both in headless Chro
 npm run check        # Biome and TypeScript
 ```
 
-The cloud test environment has no GPU (WebGPU there is SwiftShader, without `shader-f16`), so the automated bench tests cover the package check, the page, the E7 automatic checks and skipping of missing models, but no model ever loads there. E8's scoring runs in the unit tests against a fake model.
+The cloud test environment has no GPU (WebGPU there is SwiftShader, without `shader-f16`), so the automated bench tests cover the package check, the page, the E7 automatic checks and skipping of missing models, but no model ever loads there. E8's and E12's scoring runs in the unit tests against a fake model.

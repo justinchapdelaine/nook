@@ -1,5 +1,6 @@
 // The benchmark page: downloads models on request, runs one experiment at a
 // time, and keeps the results block up to date.
+import { TABS_PERMISSION } from "../../../extension/core/permissions";
 import { HostClient } from "../../lib/client";
 import { gpuInfo } from "../../lib/gpu";
 import { MODELS } from "../../lib/models";
@@ -20,6 +21,8 @@ import { runGroupingQuality } from "../../suites/e8-grouping";
 import { runFormatting } from "../../suites/e9-formatting";
 import { runLoadFreeze } from "../../suites/e10-load-freeze";
 import { runSummaries } from "../../suites/e11-summaries";
+import type { OwnGrouping } from "../../suites/e12-similarity";
+import { runOwnTabs, runSimilarity } from "../../suites/e12-similarity";
 
 const SUITES: Record<string, (ctx: RunContext) => Promise<unknown>> = {
   e0: runPackageCheck,
@@ -34,6 +37,7 @@ const SUITES: Record<string, (ctx: RunContext) => Promise<unknown>> = {
   e9: runFormatting,
   e10: runLoadFreeze,
   e11: runSummaries,
+  e12: runSimilarity,
 };
 const EVENT_KEYS = [KEYS.menus, KEYS.tabMenu, KEYS.tabsPermission, KEYS.probe];
 
@@ -211,7 +215,7 @@ async function askStep(instructions: string): Promise<boolean> {
 
 function setBusy(value: boolean): void {
   busy = value;
-  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-run], #models button"))
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-run], #own-tabs, #models button"))
     button.disabled = value;
 }
 
@@ -223,8 +227,8 @@ function options(card: HTMLElement): Record<string, string | boolean> {
   return values;
 }
 
-async function run(card: HTMLElement): Promise<void> {
-  const key = card.dataset.exp ?? "";
+/** Runs an experiment from its card and saves what it returns as the results section `key`. */
+async function run(card: HTMLElement, key: string, suite: (ctx: RunContext) => Promise<unknown>): Promise<void> {
   if (busy) return;
   setBusy(true);
   const status = $(".status", card);
@@ -263,8 +267,6 @@ async function run(card: HTMLElement): Promise<void> {
   write("Started.");
   try {
     await saveSection("env", await environment());
-    const suite = SUITES[key];
-    if (!suite) throw new Error(`Unknown experiment ${key}`);
     const result = await suite(ctx);
     await saveSection(key, {
       ranAt: new Date(start).toISOString(),
@@ -286,6 +288,46 @@ async function run(card: HTMLElement): Promise<void> {
     await refreshModels();
     await renderResults();
   }
+}
+
+// ---- The user's own tabs (E12) ----
+
+function showGrouping({ how, seconds, groups, left }: OwnGrouping): void {
+  const block = document.createElement("section");
+  const title = document.createElement("h3");
+  title.textContent = `${how} (${seconds.toFixed(1)} s)`;
+  block.append(title);
+  for (const { name, titles } of [...groups, ...(left.length ? [{ name: "Left where they are", titles: left }] : [])]) {
+    const heading = document.createElement("h4");
+    heading.textContent = name;
+    const list = document.createElement("ul");
+    list.append(
+      ...titles.map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }),
+    );
+    block.append(heading, list);
+  }
+  $("#own-groups").append(block);
+}
+
+/** Groups this window's tabs without moving any. Their titles stay on this page, out of the results block. */
+async function runOnOwnTabs(card: HTMLElement): Promise<void> {
+  if (busy) return;
+  // First, while the click still counts as a user gesture.
+  let problem = "";
+  const granted = await chrome.permissions.request(TABS_PERMISSION).catch((error: unknown) => {
+    problem = ` (${error})`;
+    return false;
+  });
+  if (!granted) {
+    $(".status", card).textContent = `Reading your tabs' titles needs the permission${problem}. Nothing was run.`;
+    return;
+  }
+  $("#own-groups").replaceChildren();
+  await run(card, "e12OwnTabs", (ctx) => runOwnTabs(ctx, showGrouping));
 }
 
 // ---- Manual answers (E7) ----
@@ -360,8 +402,12 @@ document.addEventListener(
 // ---- Start ----
 
 for (const card of document.querySelectorAll<HTMLElement>(".exp")) {
-  $("[data-run]", card).addEventListener("click", () => run(card));
+  const key = card.dataset.exp ?? "";
+  const suite = SUITES[key];
+  if (!suite) throw new Error(`Unknown experiment ${key}`);
+  $("[data-run]", card).addEventListener("click", () => run(card, key, suite));
 }
+$("#own-tabs").addEventListener("click", () => runOnOwnTabs($('[data-exp="e12"]')));
 $("#clear").addEventListener("click", async () => {
   // Clicking blurs a field just typed in, which saves it; the clear is queued after that save.
   await clearResults();

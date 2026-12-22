@@ -13,6 +13,7 @@ import {
   maxTokensForGrouping,
 } from "../../extension/core/tasks/group-tabs";
 import { NO_GROUP } from "../../extension/features/tabs/group-by-site";
+import type { PreparedTopics } from "../../extension/features/tabs/group-by-topic";
 import { planTopicGroups, prepareTopics } from "../../extension/features/tabs/group-by-topic";
 import type { TestWindow, WindowTab } from "./fixtures";
 import { WINDOWS } from "./fixtures";
@@ -185,9 +186,29 @@ export function tabOrder(count: number, run: number): number[] {
 export type GroupingRequest = { messages: ChatMessage[]; jsonSchema: string; maxTokens: number };
 export type GroupingReply = { text: string; finishReason: string | null; totalMs: number; completionTokens: number };
 
+/** A group with its name, its tabs as in a Partition. */
+export type NamedGroup = { name: string; tabs: number[] };
+
+/** A window's tabs, taken in `order`, as Nook would hand them to a model: ungrouped, in a window with no groups. */
+export const prepareTabs = (
+  tabs: readonly Pick<WindowTab, "title" | "url">[],
+  order: readonly number[] = [...tabs.keys()],
+): PreparedTopics =>
+  prepareTopics(
+    order.map((i) => ({ id: i, url: tabs[i]?.url, title: tabs[i]?.title, pinned: false, groupId: NO_GROUP })),
+    [],
+  );
+
+/** The groups Nook would make of a model's answer: names that match become one group, and a group of one tab is not made. */
+export const plannedGroups = (prepared: PreparedTopics, topics: readonly TopicGroup[]): NamedGroup[] =>
+  planTopicGroups(prepared, topics, []).map((group) => ({
+    name: group.title,
+    tabs: group.tabIds.toSorted((a, b) => a - b),
+  }));
+
 export type RunResult = {
   /** Groups Nook would make, with their names; tabs in no group are left out. Null when the reply didn't check out. */
-  groups: { name: string; tabs: number[] }[] | null;
+  groups: NamedGroup[] | null;
   problem?: string;
   reply: string;
   ms: number;
@@ -197,8 +218,7 @@ export type RunResult = {
 /**
  * Asks for one grouping of `window`, its tabs in `order`, the way Nook does
  * on its first try (temperature 0, the reply held to the schema), and turns
- * the reply into the groups Nook would make: names that match become one
- * group, and a group of one tab is not made. Every window fits one request,
+ * the reply into the groups Nook would make. Every window fits one request,
  * so the itemsThatFit cut never applies.
  */
 export async function groupWindow(
@@ -207,14 +227,7 @@ export async function groupWindow(
   order: number[],
   generate: (request: GroupingRequest) => Promise<GroupingReply>,
 ): Promise<RunResult> {
-  const tabs = order.map((i) => ({
-    id: i,
-    url: window.tabs[i]?.url,
-    title: window.tabs[i]?.title,
-    pinned: false,
-    groupId: NO_GROUP,
-  }));
-  const prepared = prepareTopics(tabs, []);
+  const prepared = prepareTabs(window.tabs, order);
   const count = prepared.items.length;
   const reply = await generate({
     messages: applyVariant(variant, groupingPrompt(prepared.items, [])),
@@ -227,11 +240,7 @@ export async function groupWindow(
     ? parsePerTab(reply.text, reply.finishReason, count)
     : checkReply(reply.text, reply.finishReason, count);
   if (!Array.isArray(parsed)) return { ...base, groups: null, problem: parsed.problem };
-  const groups = planTopicGroups(prepared, parsed, []).map((group) => ({
-    name: group.title,
-    tabs: group.tabIds.toSorted((a, b) => a - b),
-  }));
-  return { ...base, groups };
+  return { ...base, groups: plannedGroups(prepared, parsed) };
 }
 
 // ---- Scores ----
@@ -313,8 +322,7 @@ export function copiesTitle(name: string, tabs: readonly WindowTab[]): boolean {
 // ---- Scoring a variant ----
 
 /** A group as the results show it: its name and tab numbers from 1, in fixture order. */
-const describe = (group: { name: string; tabs: number[] }) =>
-  `${group.name}: ${group.tabs.map((i) => i + 1).join(" ")}`;
+export const describeGroup = (group: NamedGroup) => `${group.name}: ${group.tabs.map((i) => i + 1).join(" ")}`;
 
 /** What one run that checked out scored. */
 type Checked = PairScore & {
@@ -326,7 +334,7 @@ type Checked = PairScore & {
 };
 
 /**
- * Runs every window `runs` times with one variant and scores the replies.
+ * Runs every one of `windows` (E8's, unless given) `runs` times with one variant and scores the replies.
  * Scores cover the replies that checked out; the others are counted and
  * their problems listed.
  */
@@ -335,6 +343,7 @@ export async function scoreVariant(
   runs: number,
   generate: (request: GroupingRequest) => Promise<GroupingReply>,
   progress: (message: string) => void = () => {},
+  windows: readonly TestWindow[] = WINDOWS,
 ) {
   const perWindow: Record<string, unknown> = {};
   const checked: Checked[] = [];
@@ -343,7 +352,7 @@ export async function scoreVariant(
   let keyGroups = 0;
   // A variant that no longer fits the shipped prompt stops the run here, not one reply at a time.
   applyVariant(variant, groupingPrompt([], []));
-  for (const window of WINDOWS) {
+  for (const window of windows) {
     const key = keyPartition(window);
     const results: RunResult[] = [];
     for (let run = 0; run < runs; run++) {
@@ -384,7 +393,7 @@ export async function scoreVariant(
       consistency: agreement,
       keyGroups: key.length,
       names: [...new Set(groups.flat().map((group) => group.name))],
-      firstChecked: groups[0]?.map(describe) ?? null,
+      firstChecked: groups[0]?.map(describeGroup) ?? null,
       problems: results.flatMap((result, run) =>
         result.problem ? [{ run, problem: result.problem, reply: result.reply.slice(0, 200) }] : [],
       ),
@@ -397,11 +406,11 @@ export async function scoreVariant(
     summary: {
       f1: mean(checked.map((score) => score.f1)),
       // The same with each run that didn't check out as 0, so failing on hard windows doesn't raise the score.
-      f1AllRuns: checked.reduce((sum, score) => sum + score.f1, 0) / (runs * WINDOWS.length),
+      f1AllRuns: checked.reduce((sum, score) => sum + score.f1, 0) / (runs * windows.length),
       precision: mean(checked.map((score) => score.precision)),
       recall: mean(checked.map((score) => score.recall)),
       consistency: mean(agreements),
-      valid: `${checked.length}/${runs * WINDOWS.length}`,
+      valid: `${checked.length}/${runs * windows.length}`,
       exactKeyGroups: `${total("exact")}/${keyGroups}`,
       siteNames: `${total("siteNames")}/${total("names")}`,
       titleCopies: `${total("titleCopies")}/${total("names")}`,

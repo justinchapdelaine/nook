@@ -6,7 +6,7 @@ import shared from "../../models/models.json";
 import { WINDOWS } from "../lib/fixtures";
 import { scoreVariant, VARIANTS } from "../lib/grouping-quality";
 import type { RunContext } from "./context";
-import { preferredVariant, request, usable, withCandidates, withModel } from "./context";
+import { groupingGenerator, preferredVariant, usable, withCandidates, withModel } from "./context";
 
 export async function runGroupingQuality(ctx: RunContext) {
   const runs = Number(ctx.options.e8Runs ?? 3);
@@ -29,12 +29,8 @@ export async function runGroupingQuality(ctx: RunContext) {
         model,
         async () => {
           for (const variant of VARIANTS) {
-            const scored = await scoreVariant(
-              variant,
-              runs,
-              async ({ messages, jsonSchema, maxTokens }) =>
-                client.request(request(messages, maxTokens, { jsonSchema })),
-              (message) => ctx.status(`${model.label}: ${message}`),
+            const scored = await scoreVariant(variant, runs, groupingGenerator(client), (message) =>
+              ctx.status(`${model.label}: ${message}`),
             );
             const { f1, valid } = scored.summary;
             ctx.log(`${model.label} ${variant.id}: pair F1 ${f1?.toFixed(2) ?? "n/a"}, ${valid} replies checked out.`);

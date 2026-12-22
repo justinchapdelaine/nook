@@ -331,3 +331,42 @@ Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences
 - **It costs speed and memory**, about the same as Gemma: 1.4 times slower per screen than 2B and about 1.6 GB more GPU memory, but a smaller download than Gemma and no model host changes.
 
 Following this round, Nook offers 4B as an option beside 2B, and sends its tags as real HTML with the worked example (E9's `htmlExample`, now `shipped`; the old tags are `numbered`), since that format keeps 4B's tags best and costs 2B nothing.
+
+## Tab grouping by similarity (E12, bench 0.1.27)
+
+Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [bench/harrier](../bench/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).
+
+| | Harrier 0.6B | Shipped prompt, 2B | Shipped prompt, 4B |
+| --- | --- | --- | --- |
+| Pair F1, E8's windows | **0.83** | 0.45 (earlier run) | 0.78 (earlier run) |
+| Pair F1, new windows | **0.77** | 0.55 | 0.66 |
+| Agreement between tab orders, new windows | the same by design | 0.45 | 0.64 |
+| Time per window | 0.1 s, plus 0.3 to 2.9 s for names | 2.7 s | 2.3 s |
+| Load (warm) | 1.3 s | 1.8 s | 3.0 s |
+| GPU memory, all programs (1.1 to 1.5 GB before any model) | 1.5 GB, 1.7 GB after grouping | 2.3 GB | 3.7 GB |
+
+- **Harrier groups better than either chat model** on the made-up windows, new ones included, and needs far less memory than 4B.
+- **Its mistakes are merges and loose ends.** It put the French window's trip and car tabs in one group (precision 0.37), and mixed groceries with gifts in the shopping window (F1 0.57), where every model struggles.
+- **The cutoff matters.** Average linkage does best at 0.22 to 0.24 on both sets and drops quickly outside 0.20 to 0.26.
+- **2B misnames groups.** Asked for all the names in one reply, it called a cooking group "Canadian Tax Services" and gave a group of TV shows another group's page title. 4B's names mostly fit. Asking for one name per request fixed this in the next round.
+- **On one real window** of 13 tabs, scored by hand, 4B's prompt did best (0.95), then Harrier (0.86, one unrelated tab joined to a group of eight), then 2B's prompt (0.24).
+
+### Two sizes of Harrier, and one name per request (bench 0.1.28)
+
+Run 2026-12-22 on the same machine. Each size has its own cutoff, picked on E8's five windows. 1.2 GB of GPU memory was in use before any model loaded, and it is taken off here.
+
+| | Harrier 0.6B | Harrier 270M |
+| --- | --- | --- |
+| Pair F1, E8's windows | **0.83** | 0.80 |
+| Pair F1, new windows | **0.77** | 0.70 |
+| Pair F1, one real window of 13 tabs, scored by hand | **0.86** | 0.64 |
+| Time per window | 0.10 s | 0.05 s |
+| Naming all groups of a window, 2B / 4B | 0.7 / 1.1 s | 0.6 / 1.1 s |
+| Load (warm) | 1.3 s | 1.4 s |
+| GPU memory | about 0.6 GB | about 0.4 GB |
+| Download | 336 MB | 151 MB |
+
+- **270M comes close, but leaves more tabs out of their group.** Where it scores lower it mostly splits a topic up: three of the five Python tabs were left loose or grouped with something else. On the real window it also made a group of four mostly unrelated tabs.
+- **It is not worse everywhere.** 0.6B scored higher on six windows and 270M on four, with one tie. 270M kept the French window's trip and car tabs apart, which 0.6B did not.
+- **The saving is small in use:** about 0.2 GB of GPU memory and 0.06 s per window. By comparison, 2B took about 1.2 GB and 4B about 2.7 GB.
+- **One name per request works.** Neither chat model gave a group another group's name. Groups that mix topics still get odd names, such as "Travel Diary" for a mail and a calendar tab, and some of 2B's are vague ("Online Shopping").

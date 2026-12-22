@@ -6,7 +6,7 @@ import { PRELOAD_FLAG } from "./lib/protocol.ts";
 const MINIMUM_CHROME = "153";
 
 // Nook Bench: a test harness, not the Nook extension. It measures what
-// docs/discovery.md left open (experiments E1 to E10) on real hardware.
+// docs/discovery.md left open (experiments E1 to E12) on real hardware.
 export default defineConfig({
   imports: false,
   vite: () => ({
@@ -23,7 +23,7 @@ export default defineConfig({
   manifest: {
     name: "Nook Bench",
     // Bump when the harness changes; the results block records it.
-    version: "0.1.26",
+    version: "0.1.29",
     description: "Benchmarks for Nook: on-device model hosting, speed, memory and translation quality.",
     minimum_chrome_version: MINIMUM_CHROME,
     permissions: [

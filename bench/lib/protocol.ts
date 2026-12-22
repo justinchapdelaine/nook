@@ -40,7 +40,25 @@ export type HostRequest =
   | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing; preloadAll?: boolean }
   | { type: "unload" }
   | { type: "deleteModel"; modelId: string }
-  | { type: "generate"; request: GenerateRequest };
+  | { type: "generate"; request: GenerateRequest }
+  /** E12: an embedding model, which has its own engine next to the chat model's (see lib/harrier.ts). */
+  | { type: "embedderLoad"; build: HarrierBuild }
+  | { type: "embed"; texts: string[] }
+  /** Unloads it and deletes its stored copy. */
+  | { type: "embedderUnload" };
+
+/** One converted Harrier model, as bench/harrier writes it next to the model files (build.json). */
+export type HarrierBuild = {
+  name: string;
+  /** Also the folder it is packed in. */
+  id: string;
+  quantization: string;
+  lib: string;
+  needsF16: boolean;
+  bytes: number;
+  /** The model's first and last tokens. Its tokenizer adds them, but not through WebLLM. */
+  wrap: [string, string];
+};
 
 export type HostStatus = {
   host: HostName;
@@ -84,6 +102,9 @@ export type GenerateResult = {
   totalMs: number;
 };
 
+/** One vector per text, in order. */
+export type EmbedResult = { vectors: number[][]; tokens: number; ms: number };
+
 export type HostResults = {
   status: HostStatus;
   gpu: GpuInfo;
@@ -101,6 +122,9 @@ export type HostResults = {
   unload: { ms: number };
   deleteModel: null;
   generate: GenerateResult;
+  embedderLoad: { ms: number };
+  embed: EmbedResult;
+  embedderUnload: null;
 };
 
 export type RequestEnvelope = { id: number; request: HostRequest };
