@@ -29,7 +29,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Model host
 
-- **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-preload-all.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)).
+- **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-preload-all.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). Owner decision (2026-12-17): not for now.
 
 ## Tab grouping
 

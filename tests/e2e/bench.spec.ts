@@ -125,8 +125,7 @@ test("model experiments skip models that are not downloaded, and results survive
   await card.getByRole("button", { name: "Run" }).click();
   await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
-  // The results box refreshes just after the status line, so wait for it.
-  await expect.poll(async () => (await results(page)).e2?.models).toEqual({});
+  expect((await results(page)).e2.models).toEqual({});
   await page.reload();
   await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
   expect((await results(page)).e2.models).toEqual({});
@@ -141,7 +140,7 @@ test("E8: the grouping run skips models that are not downloaded and lists its wi
   await card.getByRole("button", { name: "Run" }).click();
   await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
-  await expect.poll(async () => (await results(page)).e8?.models).toEqual({});
+  expect((await results(page)).e8.models).toEqual({});
   expect((await results(page)).e8.windows).toEqual({ trip: 18, work: 20, shopping: 22, streaming: 18, mixed: 25 });
 });
 
@@ -154,7 +153,7 @@ test("E9: the formatting run collects its sentences with Nook's own code and ski
   await card.getByRole("button", { name: "Run" }).click();
   await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
-  await expect.poll(async () => (await results(page)).e9?.models).toEqual({});
+  expect((await results(page)).e9.models).toEqual({});
   const { sentences, example } = (await results(page)).e9;
   expect(sentences).toBe(24);
   expect(example).toMatch(/<b1>.*<a2>.*<\/a2>.*<\/b1>/);
@@ -167,7 +166,7 @@ test("E10: the load freeze run skips models not downloaded", async ({ page, exte
   await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 0.8B");
-  await expect.poll(async () => (await results(page)).e10?.models).toEqual({});
+  expect((await results(page)).e10.models).toEqual({});
   expect((await results(page)).e10.modes.stock).toBe("all at once");
 });
 
@@ -182,7 +181,7 @@ test("E11: the summary run also tries the candidate models, skipping those not d
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
   await expect(card.locator(".log")).toContainText("Skipping Gemma 4 E2B");
   await expect(card.locator(".log")).toContainText("Skipping LFM3 1.7B");
-  await expect.poll(async () => (await results(page)).e11?.models).toEqual({});
+  expect((await results(page)).e11.models).toEqual({});
   expect((await results(page)).e11.jobs).toHaveLength(6);
 });
 
@@ -199,7 +198,7 @@ test("E12: the similarity run skips Harrier and the chat models when they can't 
   await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
   await expect(card.locator(".log")).toContainText("Skipping Harrier");
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
-  await expect.poll(async () => (await results(page)).e12?.models).toEqual({});
+  expect((await results(page)).e12.models).toEqual({});
   const { harrier, windows } = (await results(page)).e12;
   expect(harrier).toEqual({});
   expect(Object.keys(windows)).toHaveLength(11);

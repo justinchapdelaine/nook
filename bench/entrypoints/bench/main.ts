@@ -264,6 +264,7 @@ async function run(card: HTMLElement, key: string, suite: (ctx: RunContext) => P
     options: options(card),
   };
   const start = Date.now();
+  let outcome = "Finished. Results updated below.";
   write("Started.");
   try {
     await saveSection("env", await environment());
@@ -274,9 +275,8 @@ async function run(card: HTMLElement, key: string, suite: (ctx: RunContext) => P
       ...(warnings.length ? { warnings } : {}),
       ...(result as object),
     });
-    write("Finished. Results updated below.");
   } catch (error) {
-    write(`Stopped with an error: ${error}`);
+    outcome = `Stopped with an error: ${error}`;
     await saveSection(key, {
       ranAt: new Date(start).toISOString(),
       error: String(error),
@@ -284,9 +284,14 @@ async function run(card: HTMLElement, key: string, suite: (ctx: RunContext) => P
       options: ctx.options,
     });
   } finally {
-    setBusy(false);
-    await refreshModels();
-    await renderResults();
+    // The status says the results are below, so they are shown first.
+    try {
+      await renderResults();
+    } finally {
+      write(outcome);
+      setBusy(false);
+      await refreshModels();
+    }
   }
 }
 
