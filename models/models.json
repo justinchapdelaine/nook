@@ -10,11 +10,11 @@
     "wrap": ["<bos>", "<eos>"],
     "maxTokens": 256,
     "cutoff": 0.2,
-    "libSource": "https://huggingface.co/HOST-NOT-CHOSEN/harrier-270m-MLC/resolve/main/lib/",
+    "libSource": "https://huggingface.co/Plateule/harrier-270m-MLC/resolve/main/lib/",
     "builds": [
       {
         "id": "harrier-270m-q4f16_1-MLC",
-        "weights": "https://huggingface.co/HOST-NOT-CHOSEN/harrier-270m-MLC/resolve/main/q4f16_1/",
+        "weights": "https://huggingface.co/Plateule/harrier-270m-MLC/resolve/main/q4f16_1/",
         "lib": "harrier-270m-q4f16_1-ctx256-batch16-webgpu.wasm",
         "sha256": "48edbb05c72cc9fd13b4afc9b40ef35c59ff3fb2f1383a7ac162f96f7856b8b2",
         "needsF16": true,
@@ -23,7 +23,7 @@
       },
       {
         "id": "harrier-270m-q4f32_1-MLC",
-        "weights": "https://huggingface.co/HOST-NOT-CHOSEN/harrier-270m-MLC/resolve/main/q4f32_1/",
+        "weights": "https://huggingface.co/Plateule/harrier-270m-MLC/resolve/main/q4f32_1/",
         "lib": "harrier-270m-q4f32_1-ctx256-batch16-webgpu.wasm",
         "sha256": "8eb28b23dfb504125f4a4572cfdbe2d8e1bc306e6411c5f57734c32ab11b7fd8",
         "needsF16": false,
