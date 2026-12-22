@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EMBEDDER } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
 import type { HostState } from "./host";
@@ -287,7 +288,26 @@ describe("host", () => {
       expect(engine.loads).toHaveLength(1);
     });
 
-    it("loads again after it failed", async () => {
+    it("is fetched alone when only it is missing, without loading the family", async () => {
+      const engine = fakeEngine();
+      await download(
+        createHost(engine, () => {}),
+        1,
+      );
+      for (const build of EMBEDDER.builds) await engine.remove(build);
+      engine.loads.length = 0;
+      // A new host, as after a restart: nothing is loaded.
+      const host = createHost(engine, () => {});
+      const progress = (await download(host, 2)).flatMap((m) => (m.kind === "progress" ? [m.fraction] : []));
+      expect(progress).toEqual([1]);
+      expect(engine.loads).toEqual([]);
+      expect(await downloaded(host, 3)).toBe(true);
+      // With nothing missing, asking again loads the family.
+      await download(host, 4);
+      expect(engine.loads).toHaveLength(1);
+    });
+
+    it("is unloaded when it fails, then loads again", async () => {
       const engine = fakeEngine();
       const host = createHost(engine, () => {});
       await download(host, 1);
@@ -298,7 +318,7 @@ describe("host", () => {
       };
       expect((await embed(host, 2)).at(-1)).toMatchObject({ kind: "error", error: "Device lost" });
       expect((await embed(host, 3)).at(-1)).toMatchObject({ kind: "result" });
-      expect(engine.embedder).toEqual(["load", "unload", "load", "load"]);
+      expect(engine.embedder).toEqual(["load", "unload", "load", "unload", "load"]);
     });
 
     it("is deleted with the last family", async () => {

@@ -88,6 +88,11 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
     setEmbedderLoaded(false);
   }
 
+  /** Fails with "not-downloaded" when a build's files aren't there. Only the settings page's download, which the user agreed to, may fetch them. */
+  async function requireDownloaded(build: ModelBuild | EmbedderBuild, label: string): Promise<void> {
+    if (!(await engine.isCached(build))) throw new HostError("not-downloaded", `${label} isn't downloaded yet`);
+  }
+
   /** Fails with "no-space" before a download that can't fit, rather than near its end. */
   async function checkSpace(downloadMB: number): Promise<void> {
     if (downloadMB === 0) return;
@@ -135,7 +140,9 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
               failure = error;
             });
           }
-          await load(build, part(embedderMB, familyMB));
+          // With only the embedding model to fetch, the family can wait until it is needed. With nothing
+          // to fetch, loading the family is what was asked for.
+          if (familyMB > 0 || embedderMB === 0) await load(build, part(embedderMB, familyMB));
           if (failure !== undefined) throw failure;
           return null;
         },
@@ -204,9 +211,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
-              // Translation never downloads; the user agrees to that on the settings page.
-              if (!(await engine.isCached(build)))
-                throw new HostError("not-downloaded", `${familyOf(family).label} isn't downloaded yet`);
+              await requireDownloaded(build, familyOf(family).label);
               await load(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }
             // Cancelled or preempted while the model loaded: don't start the reply.
@@ -229,8 +234,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           run: async (signal): Promise<HostResults["embed"]> => {
             const build = await embedderBuild();
             if (!embedderLoaded) {
-              if (!(await engine.isCached(build)))
-                throw new HostError("not-downloaded", `${EMBEDDER.label} isn't downloaded yet`);
+              await requireDownloaded(build, EMBEDDER.label);
               await loadEmbedder(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }
             // Cancelled while the model loaded: nobody reads the result.
@@ -238,7 +242,9 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             try {
               return await engine.embed(texts);
             } catch (error) {
-              // As for a failed reply below: load it again next time.
+              // As for a failed reply above, load it again next time. It has an engine of its own, so
+              // nothing else frees its GPU memory.
+              await engine.unloadEmbedder().catch(() => {});
               setEmbedderLoaded(false);
               throw error;
             }

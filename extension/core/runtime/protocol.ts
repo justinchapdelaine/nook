@@ -53,7 +53,8 @@ export type HostRequest =
   /** Download state of every model, for this GPU. */
   | { type: "models" }
   /**
-   * Downloads (if needed) and loads a family, and downloads the embedding model with it. Only the settings page sends this, after the user agreed.
+   * Downloads whichever of a family and the embedding model is missing, and loads the family, unless
+   * the embedding model was all there was to fetch. Only the settings page sends this, after the user agreed.
    * A download keeps going when its page closes; asking again for the same family follows it.
    */
   | { type: "download"; family: string }
@@ -63,7 +64,7 @@ export type HostRequest =
    */
   | { type: "delete"; family: string }
   | { type: "generate"; request: GenerateRequest }
-  /** Turns each text into a vector, with the embedding model. For what the user is waiting on. */
+  /** Turns each text into a vector, with the embedding model: each at most EMBED_MAX_TOKENS long. For what the user is waiting on. */
   | { type: "embed"; texts: string[] };
 
 /** Why a reply ended: it was done, it reached the token limit, or it was stopped. */
