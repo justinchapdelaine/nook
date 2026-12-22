@@ -16,6 +16,7 @@ const INSTRUCTION = "Instruct: Identify the topic of the browser tab\nQuery: ";
 // Well inside the model library's 256 tokens, even in scripts that take a token a character.
 const MAX_TITLE_CHARS = 120;
 const MAX_ADDRESS_CHARS = 80;
+const MAX_NAMED_TITLE_CHARS = 80;
 const cut = (text: string, max: number) => [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("");
 
 /** The text embedded for each tab: its title, then its address as Nook's grouping prompt shows it. */
@@ -35,47 +36,50 @@ export const similarityGroups = (distances: number[][], { linkage, cutoff }: Gro
 
 // ---- Names ----
 
-/** Asks the chat model to name groups that are already made: one short name each. */
-export function namingPrompt(groups: readonly (readonly string[])[]): ChatMessage[] {
-  const lists = groups.map((titles, i) => `Group ${i + 1}:\n${titles.map((t) => `- ${cut(t, 80)}`).join("\n")}`);
-  return [
-    {
-      role: "system",
-      content:
-        "Name each group of browser tabs in one to three plain words for what its tabs are about, " +
-        "such as Kitchen remodel or Learning piano, not for a website or store. " +
-        'Reply with JSON only, one name per group in order, in this shape: {"names":["Name of group 1","Name of group 2"]}',
-    },
-    { role: "user", content: lists.join("\n\n") },
-  ];
-}
+/**
+ * Asks the chat model to name one group that is already made, with the rule Nook's grouping prompt
+ * has for names. One group a request: asked for several names at once, 2B gave some to the wrong group.
+ */
+export const namingPrompt = (titles: readonly string[]): ChatMessage[] => [
+  {
+    role: "system",
+    content:
+      "Name this group of browser tabs in one to three words for what its tabs are about, " +
+      "such as Lisbon trip or Kitchen shopping, not for the website they are on. " +
+      'Reply with JSON only, in this shape: {"name":"Short name"}',
+  },
+  { role: "user", content: titles.map((title) => `- ${cut(title, MAX_NAMED_TITLE_CHARS)}`).join("\n") },
+];
 
-export const namingSchema = (count: number): string =>
-  JSON.stringify({
-    type: "object",
-    properties: {
-      names: {
-        type: "array",
-        minItems: count,
-        maxItems: count,
-        items: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
-      },
-    },
-    required: ["names"],
-    additionalProperties: false,
-  });
+export const NAMING_SCHEMA = JSON.stringify({
+  type: "object",
+  properties: { name: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS } },
+  required: ["name"],
+  additionalProperties: false,
+});
 
-/** Room for every name at its longest. */
-export const maxTokensForNaming = (count: number) => 32 + count * 24;
+/** Room for a name at its longest. */
+export const MAX_NAMING_TOKENS = 64;
 
-/** The names in a reply, or null when it doesn't hold one per group. */
-export function parseNames(reply: string, count: number): string[] | null {
+/** The name in a reply, or null when it doesn't hold one. */
+export function parseName(reply: string): string | null {
   try {
-    const { names } = JSON.parse(reply) as { names?: unknown };
-    return Array.isArray(names) && names.length === count && names.every((name) => typeof name === "string")
-      ? names
-      : null;
+    const { name } = JSON.parse(reply) as { name?: unknown };
+    return typeof name === "string" && name.trim() ? name.trim() : null;
   } catch {
     return null;
   }
+}
+
+export type NamedGroup = { name: string; tabs: number[] };
+
+/** Joins groups that got the same name, as Nook does with the groups its own prompt names. */
+export function joinSameNames(groups: readonly NamedGroup[]): NamedGroup[] {
+  const byName = new Map<string, NamedGroup>();
+  for (const { name, tabs } of groups) {
+    const key = name.toLowerCase();
+    const same = byName.get(key);
+    byName.set(key, { name: same?.name ?? name, tabs: [...(same?.tabs ?? []), ...tabs] });
+  }
+  return [...byName.values()];
 }

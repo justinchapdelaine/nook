@@ -224,13 +224,14 @@
       </section>
 
       <section class="exp" data-exp="e12" aria-labelledby="e12-title">
-        <h2 id="e12-title">E12 · Tab grouping by similarity <span class="time">about 3 minutes per model</span></h2>
+        <h2 id="e12-title">E12 · Tab grouping by similarity <span class="time">about 2 minutes per model</span></h2>
         <p>
-          Harrier 0.6B, a small model that only compares texts, finds which tabs belong together; the chat model then
-          just names the groups. Scored on E8's five windows and six newer ones, next to Nook's own prompt on the newer
-          six. Harrier comes with this package, so it needs no download. Runs 2B and 4B if they are downloaded.
+          Harrier, a small model that only compares texts, finds which tabs belong together; the chat model then names
+          each group. Compares Harrier's two sizes, 0.6B and 270M, on E8's five windows and six newer ones. Both come
+          with this package, so they need no download. Runs 2B and 4B if they are downloaded.
         </p>
-        <label>Runs per window <select name="e12Runs"><option selected>3</option><option>1</option></select></label>
+        <label class="toggle"><input type="checkbox" name="e12Shipped" /> Also run Nook's own prompt on the newer windows</label>
+        <label>Its runs per window <select name="e12Runs"><option selected>3</option><option>1</option></select></label>
         <button type="button" data-run>Run</button>
         <button type="button" id="own-tabs">Try it on this window's tabs</button>
         <p class="note">

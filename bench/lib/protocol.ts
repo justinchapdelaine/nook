@@ -41,10 +41,23 @@ export type HostRequest =
   | { type: "unload" }
   | { type: "deleteModel"; modelId: string }
   | { type: "generate"; request: GenerateRequest }
-  /** E12: the embedding model, which has its own engine next to the chat model's (see lib/harrier.ts). */
-  | { type: "embedderLoad" }
+  /** E12: an embedding model, which has its own engine next to the chat model's (see lib/harrier.ts). */
+  | { type: "embedderLoad"; build: HarrierBuild }
   | { type: "embed"; texts: string[] }
   | { type: "embedderUnload"; forget: boolean };
+
+/** One converted Harrier model, as bench/harrier writes it next to the model files (build.json). */
+export type HarrierBuild = {
+  name: string;
+  /** Also the folder it is packed in. */
+  id: string;
+  quantization: string;
+  lib: string;
+  needsF16: boolean;
+  bytes: number;
+  /** The model's first and last tokens. Its tokenizer adds them, but not through WebLLM. */
+  wrap: [string, string];
+};
 
 export type HostStatus = {
   host: HostName;

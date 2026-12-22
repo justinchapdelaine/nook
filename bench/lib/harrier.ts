@@ -1,41 +1,40 @@
-// The embedding model for E12: Microsoft's Harrier 0.6B, converted for WebLLM by bench/harrier.
-// Nothing hosts it, so its files are packed into the bench when they were built (see
-// bench/harrier/README.md) and loading it downloads nothing.
+// The embedding models for E12: Microsoft's Harrier 0.6B and 270M, converted for WebLLM by
+// bench/harrier. Nothing hosts them, so their files are packed into the bench when they were built
+// (see bench/harrier/README.md) and loading them downloads nothing.
 import type { AppConfig } from "@mlc-ai/web-llm";
 import { deleteModelAllInfoInCache, MLCEngine, ModelType } from "@mlc-ai/web-llm";
-import type { EmbedResult } from "./protocol";
+import type { EmbedResult, HarrierBuild } from "./protocol";
 import { PRELOAD_FLAG } from "./protocol";
 
-const FOLDER = "/harrier/resolve/main/"; // WebLLM looks for model files under resolve/<version>/.
-const MODEL_ID = "harrier-oss-v1-0.6b";
-// Harrier's answer is read from this closing token. Its tokenizer adds it, but not through WebLLM.
-const END_OF_TEXT = "<|endoftext|>";
+const IDS = ["harrier-0.6b", "harrier-270m"];
+const folder = (id: string) => `/harrier/${id}/resolve/main/`; // WebLLM looks for model files under resolve/<version>/.
 
-/** Written next to the model files by the conversion. */
-export type HarrierBuild = { quantization: string; lib: string; needsF16: boolean; bytes: number };
-
-/** What the package holds, or null for a bench built without the model. */
-export async function harrierBuild(): Promise<HarrierBuild | null> {
-  try {
-    const response = await fetch(`${FOLDER}build.json`);
-    return response.ok ? await response.json() : null;
-  } catch {
-    // A missing file in an extension package fails the fetch instead of answering 404.
-    return null;
+/** The Harrier models in this package, none for a bench built without them. */
+export async function harrierBuilds(): Promise<HarrierBuild[]> {
+  const builds: HarrierBuild[] = [];
+  for (const id of IDS) {
+    try {
+      const response = await fetch(`${folder(id)}build.json`);
+      if (response.ok) builds.push(await response.json());
+    } catch {
+      // A missing file in an extension package fails the fetch instead of answering 404.
+    }
   }
+  return builds;
 }
 
 export function createEmbedder(origin: string) {
   let engine: MLCEngine | undefined;
+  let current: HarrierBuild | undefined;
 
-  const appConfig = ({ lib, needsF16 }: HarrierBuild): AppConfig => ({
+  const appConfig = ({ id, lib, needsF16 }: HarrierBuild): AppConfig => ({
     // The Cache API refuses chrome-extension: addresses; IndexedDB takes them.
     cacheBackend: "indexeddb",
     model_list: [
       {
-        model: `${origin}${FOLDER}`,
-        model_id: MODEL_ID,
-        model_lib: `${origin}${FOLDER}${lib}`,
+        model: `${origin}${folder(id)}`,
+        model_id: id,
+        model_lib: `${origin}${folder(id)}${lib}`,
         model_type: ModelType.embedding,
         required_features: needsF16 ? ["shader-f16"] : undefined,
       },
@@ -49,10 +48,9 @@ export function createEmbedder(origin: string) {
   };
 
   return {
-    async load(onProgress: (text: string) => void): Promise<{ ms: number }> {
-      const build = await harrierBuild();
-      if (!build) throw new Error("This bench package was built without the Harrier model");
+    async load(build: HarrierBuild, onProgress: (text: string) => void): Promise<{ ms: number }> {
       await unload();
+      current = build;
       const start = performance.now();
       Object.assign(globalThis, { [PRELOAD_FLAG]: true });
       const next = new MLCEngine({
@@ -60,7 +58,7 @@ export function createEmbedder(origin: string) {
         initProgressCallback: (report) => onProgress(report.text),
       });
       try {
-        await next.reload(MODEL_ID);
+        await next.reload(build.id);
       } catch (error) {
         await next.unload().catch(() => {});
         throw error;
@@ -69,9 +67,10 @@ export function createEmbedder(origin: string) {
       return { ms: performance.now() - start };
     },
     async embed(texts: string[]): Promise<EmbedResult> {
-      if (!engine) throw new Error("Harrier isn't loaded");
+      if (!engine || !current) throw new Error("Harrier isn't loaded");
+      const [first, last] = current.wrap;
       const start = performance.now();
-      const { data, usage } = await engine.embeddings.create({ input: texts.map((text) => text + END_OF_TEXT) });
+      const { data, usage } = await engine.embeddings.create({ input: texts.map((text) => first + text + last) });
       return {
         vectors: data.map((item) => item.embedding as number[]),
         tokens: usage.prompt_tokens,
@@ -81,8 +80,7 @@ export function createEmbedder(origin: string) {
     /** Unloads the model. `forget` also drops WebLLM's stored copy, so a later package's files are read afresh. */
     async unload(forget: boolean): Promise<void> {
       await unload();
-      const build = forget && (await harrierBuild());
-      if (build) await deleteModelAllInfoInCache(MODEL_ID, appConfig(build));
+      if (forget && current) await deleteModelAllInfoInCache(current.id, appConfig(current));
     },
   };
 }

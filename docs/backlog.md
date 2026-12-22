@@ -34,7 +34,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 ## Tab grouping
 
 - 2B splits related topics and depends on tab order (E8). Naming the topics first and then assigning each tab one of them, in two requests, was tried on a CPU and is not worth it: F1 0.53 against 0.52 for the shipped prompt on 2B, and 0.72 against 0.81 on 4B. Not yet tried: a worked example in the prompt.
-- **Grouping by similarity.** An embedding model finds the tabs that belong together and the chat model only names the groups. E12 in the bench measures it with Harrier 0.6B. Using it in Nook would add a second download and change the locked decision that defers embeddings, so it waits for those results.
+- **Grouping by similarity.** An embedding model finds the tabs that belong together and the chat model only names the groups. E12 in the bench measures it with Harrier 0.6B and 270M. Using it in Nook would add a second download and change the locked decision that defers embeddings, so it waits for those results.
 
 ## Bench
 

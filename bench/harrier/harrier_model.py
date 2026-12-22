@@ -1,4 +1,4 @@
-"""Harrier 0.6B (Qwen3 layers) as a WebLLM embedding model.
+"""Harrier 0.6B (Qwen3 layers) and 270M (Gemma 3 layers) as WebLLM embedding models.
 
 WebLLM calls `prefill(ids, mask)` with right-padded batches and reads the output at position 0
 of each row. MLC's own Qwen3 embedding model needs a KV cache and leaves pooling to its server
@@ -17,6 +17,10 @@ from tvm.relax.frontend.nn import Tensor, op
 from tvm.relax.frontend.nn.llm._prefill_kernels import _attention_sequence_prefill
 from tvm_tirx import ir, tirx
 from tvm_tirx.target import Target
+
+# Gemma's running values reach about 130,000, past half precision's 65,504, so everything added to
+# them is made this much smaller. The answer is the same: each layer, and the end, normalizes them.
+GEMMA_SHRINK = 8
 
 
 def rotary(x: Tensor, theta: float) -> Tensor:
@@ -100,6 +104,41 @@ class Layer(nn.Module):
         return x + self.mlp(self.post_attention_layernorm(x))
 
 
+class GemmaMLP(nn.Module):
+    """Qwen3MLP's layout, so its loader fits, with Gemma's activation."""
+
+    def __init__(self, config: Qwen3Config):
+        self.gate_up_proj = nn.Linear(config.hidden_size, 2 * config.intermediate_size, bias=False)
+        self.down_proj = nn.Linear(config.intermediate_size, config.hidden_size, bias=False)
+
+    def forward(self, x: Tensor) -> Tensor:
+        gate, up = op.split(self.gate_up_proj(x), 2, axis=-1)
+        return self.down_proj(op.gelu(gate, approximate="tanh") * up)
+
+
+class GemmaLayer(nn.Module):
+    """Gemma 3 also normalizes what a step adds. The loader (convert.py) shrinks those norms' weights
+    by GEMMA_SHRINK, and adds the 1 that Gemma leaves out of every norm's weight."""
+
+    def __init__(self, config: Qwen3Config):
+        norm = lambda: nn.RMSNorm(config.hidden_size, -1, config.rms_norm_eps, bias=False)  # noqa: E731
+        self.self_attn = Attention(config)
+        self.mlp = GemmaMLP(config)
+        self.input_layernorm = norm()
+        self.post_attention_layernorm = norm()
+        self.pre_feedforward_layernorm = norm()
+        self.post_feedforward_layernorm = norm()
+
+    def forward(self, x: Tensor) -> Tensor:
+        x = x + self.post_attention_layernorm(self.self_attn(self.input_layernorm(x)))
+        return x + self.post_feedforward_layernorm(self.mlp(self.pre_feedforward_layernorm(x)))
+
+
+def is_gemma(config: Qwen3Config) -> bool:
+    # MLC drops model_type from the config when compiling; only Gemma has this activation.
+    return config.hidden_act == "gelu_pytorch_tanh"
+
+
 def embed(table: nn.Module, ids: Tensor) -> Tensor:
     """Looks the tokens up. MLC's own lookup unpacks the whole compressed table (300 MB) for every
     request here, because the compiler doesn't merge the two steps, so take the rows first."""
@@ -120,11 +159,16 @@ def embed(table: nn.Module, ids: Tensor) -> Tensor:
 class Backbone(nn.Module):
     def __init__(self, config: Qwen3Config):
         self.embed_tokens = Qwen3Embedding(config.vocab_size, config.hidden_size)
-        self.layers = nn.ModuleList([Layer(config) for _ in range(config.num_hidden_layers)])
+        layer = GemmaLayer if is_gemma(config) else Layer
+        self.layers = nn.ModuleList([layer(config) for _ in range(config.num_hidden_layers)])
+        # Gemma scales its token vectors up by the square root of their length.
+        self.scale = math.sqrt(config.hidden_size) / GEMMA_SHRINK if is_gemma(config) else None
         self.norm = nn.RMSNorm(config.hidden_size, -1, config.rms_norm_eps, bias=False)
 
     def forward(self, ids: Tensor) -> Tensor:
         x = embed(self.embed_tokens, ids)
+        if self.scale is not None:
+            x = x * self.scale
         for layer in self.layers:
             x = layer(x)
         return self.norm(x)
@@ -132,7 +176,7 @@ class Backbone(nn.Module):
 
 def pool_last(hidden: Tensor, mask: Tensor) -> Tensor:
     """The last real token of each row, normalized, at every position of that row (WebLLM reads
-    position 0). The sum runs over 1024 squared values, so it is done in float32."""
+    position 0). The sum runs over many squared values, so it is done in float32."""
 
     def last(h: te.Tensor, mask: te.Tensor):
         b, s, n = h.shape

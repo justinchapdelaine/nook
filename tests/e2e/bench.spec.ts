@@ -200,6 +200,6 @@ test("E12: the similarity run skips Harrier and the chat models when they can't 
   await expect(card.locator(".log")).toContainText("Skipping Qwen3.5 2B");
   await expect.poll(async () => (await results(page)).e12?.models).toEqual({});
   const { harrier, windows } = (await results(page)).e12;
-  expect(harrier).toBeNull();
+  expect(harrier).toEqual({});
   expect(Object.keys(windows)).toHaveLength(11);
 });

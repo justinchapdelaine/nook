@@ -1,14 +1,16 @@
-"""Converts Microsoft's Harrier 0.6B into the files Nook Bench packs for E12. See README.md.
+"""Converts one of Microsoft's Harrier models (0.6B or 270M) into the files Nook Bench packs for E12. See README.md.
 
     python convert.py <folder with the original model> <output folder> [--quantization q4f16_1]
 """
 
 import argparse
 import dataclasses
+import functools
 import json
 import os
 import shutil
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -30,7 +32,7 @@ from mlc_llm.quantization import QUANTIZATION, make_quantization_functions  # no
 from mlc_llm.support.auto_target import detect_target_and_host  # noqa: E402
 from tvm_tirx.runtime import cpu  # noqa: E402
 
-from harrier_model import HarrierModel  # noqa: E402
+from harrier_model import GEMMA_SHRINK, HarrierModel, is_gemma  # noqa: E402
 
 # For half precision, MLC merges "add, then normalize" into one step that only handles a single text
 # or a single token at a time. We send several whole texts, which makes it fail when it runs.
@@ -40,15 +42,33 @@ pipeline.FuseAddRMSNorm = lambda target: tvm_tirx.transform.Sequential([])
 CONTEXT = 256
 BATCH = 16
 
+# By the model_type in the original config.json. WebLLM leaves the tokenizer's own first and last
+# tokens out, so the bench puts them around each text.
+HARRIERS = {
+    "qwen3": {"name": "Harrier 0.6B", "id": "harrier-0.6b", "wrap": ["", "<|endoftext|>"]},
+    "gemma3_text": {"name": "Harrier 270M", "id": "harrier-270m", "wrap": ["<bos>", "<eos>"]},
+}
+
+
+def gemma_norm(shrink: int, weight, dtype):
+    """Gemma stores a norm's weight without the 1 that belongs in it."""
+    return ((weight + 1) / shrink).astype(dtype)
+
 
 def parameter_map(config, quantization):
     """MLC's own Qwen3 name mapping, taking the parameter names from HarrierModel."""
     original = qwen3_loader.Qwen3LMHeadModel
     qwen3_loader.Qwen3LMHeadModel = HarrierModel
     try:
-        return qwen3_loader.huggingface_embedding(config, quantization)
+        mapping = qwen3_loader.huggingface_embedding(config, quantization)
     finally:
         qwen3_loader.Qwen3LMHeadModel = original
+    if is_gemma(config):
+        for name, func in mapping.map_func.items():
+            if name.endswith("norm.weight"):
+                shrink = GEMMA_SHRINK if "layernorm" in name and ".post_" in name else 1
+                mapping.map_func[name] = functools.partial(gemma_norm, shrink, **func.keywords)
+    return mapping
 
 
 def chat_config(config: dict, quantization: str) -> dict:
@@ -91,6 +111,9 @@ def main() -> None:
     source, output = args.source.resolve(), args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     config = json.loads((source / "config.json").read_text())
+    known = HARRIERS[config["model_type"]]
+    # Gemma's name for the setting MLC's Qwen3 config needs.
+    config.setdefault("hidden_act", config.get("hidden_activation"))
     quantization = QUANTIZATION[args.quantization]
     model = dataclasses.replace(
         MODELS["qwen3-embedding"],
@@ -100,17 +123,20 @@ def main() -> None:
         quantize=make_quantization_functions(HarrierModel),
     )
 
-    convert_weight(
-        config=source / "config.json",
-        quantization=quantization,
-        model=model,
-        device=cpu(),
-        source=source / "model.safetensors",
-        source_format="huggingface-safetensor",
-        output=output,
-    )
+    with tempfile.TemporaryDirectory() as folder:
+        config_file = Path(folder) / "config.json"
+        config_file.write_text(json.dumps(config))
+        convert_weight(
+            config=config_file,
+            quantization=quantization,
+            model=model,
+            device=cpu(),
+            source=source / "model.safetensors",
+            source_format="huggingface-safetensor",
+            output=output,
+        )
 
-    lib = f"harrier-0.6b-{args.quantization}-ctx{CONTEXT}-batch{BATCH}-webgpu.wasm"
+    lib = f"{known['id']}-{args.quantization}-ctx{CONTEXT}-batch{BATCH}-webgpu.wasm"
     target, build = detect_target_and_host("webgpu")
     sizes = {
         "context_window_size": CONTEXT,
@@ -137,6 +163,9 @@ def main() -> None:
     size = json.loads((output / "tensor-cache.json").read_text())["metadata"]["ParamBytes"]
     # What the bench reads to know which build it was packed with (bench/lib/harrier.ts).
     summary = {
+        "name": known["name"],
+        "id": known["id"],
+        "wrap": known["wrap"],
         "quantization": args.quantization,
         "lib": lib,
         "needsF16": "f16" in args.quantization,

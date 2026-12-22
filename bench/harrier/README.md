@@ -1,8 +1,8 @@
-# Converting Harrier 0.6B for WebLLM
+# Converting Harrier for WebLLM
 
-E12 tries grouping tabs with an embedding model: [Harrier 0.6B](https://huggingface.co/microsoft/harrier-oss-v1-0.6b) from Microsoft (MIT licence). WebLLM has no build of it, so this folder makes one from Microsoft's own weights with [MLC](https://github.com/mlc-ai/mlc-llm), the tools WebLLM's models are made with. The result, about 336 MB, is not committed. It is packed into the bench only when it is in `bench/public/harrier/`, and E12 says so and skips Harrier when it isn't.
+E12 tries grouping tabs with an embedding model: Microsoft's Harrier, in two sizes, [0.6B](https://huggingface.co/microsoft/harrier-oss-v1-0.6b) and [270M](https://huggingface.co/microsoft/harrier-oss-v1-270m). WebLLM has no build of either, so this folder makes them from Microsoft's own weights with [MLC](https://github.com/mlc-ai/mlc-llm), the tools WebLLM's models are made with. The results, about 336 and 151 MB, are not committed. Each is packed into the bench only when it is in `bench/public/harrier/`, and E12 says so and skips Harrier when neither is.
 
-- [harrier_model.py](harrier_model.py): the model, as WebLLM's embedding pipeline calls it. Harrier has Qwen3's design, and MLC lists a Qwen3 embedding type, but that one is written for MLC's server: it needs a cache and leaves the last step, picking and scaling the answer, to the server. This version does both in the model, so WebLLM needs no changes.
+- [harrier_model.py](harrier_model.py): the model, as WebLLM's embedding pipeline calls it. The two sizes share a name but not a design: 0.6B is built like Qwen3 and 270M like Gemma 3. MLC lists a Qwen3 embedding type, but it is written for MLC's server: it needs a cache and leaves the last step, picking and scaling the answer, to the server. This version does both in the model, so WebLLM needs no changes.
 - [convert.py](convert.py): converts the weights to 4 bits and compiles the model code, in one command of about 3 minutes.
 
 ## Once: the tools
@@ -21,15 +21,19 @@ M=/path/to/mlc-llm
 export MLC_LLM_SOURCE_DIR=$M TVM_HOME=$M/3rdparty/tvm
 export TVM_LIBRARY_PATH=$TVM_HOME/build/lib TVM_TIRX_LIBRARY_PATH=$TVM_HOME/build/lib
 export PYTHONPATH=$TVM_HOME/python:$TVM_HOME/3rdparty/tvm-tirx/python:$M/python
-hf download microsoft/harrier-oss-v1-0.6b --revision f9b9dc8d367d443f2479d27aa5d8d2850c0774ee --local-dir harrier
-python bench/harrier/convert.py harrier bench/public/harrier/resolve/main
+hf download microsoft/harrier-oss-v1-0.6b --revision f9b9dc8d367d443f2479d27aa5d8d2850c0774ee --local-dir harrier-0.6b
+hf download microsoft/harrier-oss-v1-270m --revision 31de22b673913c7d658c0f03f792d77c2dcf8ebd --local-dir harrier-270m
+python bench/harrier/convert.py harrier-0.6b bench/public/harrier/harrier-0.6b/resolve/main
+python bench/harrier/convert.py harrier-270m bench/public/harrier/harrier-270m/resolve/main
 npm run bench:zip
 ```
 
-`--quantization q4f32_1` makes the build for a GPU without `shader-f16`, such as the software one in the cloud test environment. The package holds one build at a time.
+`--quantization q4f32_1` makes the build for a GPU without `shader-f16`, such as the software one in the cloud test environment. The package holds one build of each size.
 
 ## How it was checked
 
-The converted model's answers were compared with the original model run in PyTorch, with its weights rounded to 4 bits the same way. On E12's 200 tabs, through WebLLM on a software GPU, the vectors have a cosine similarity of 0.999 on average with that reference (0.998 at worst), and of 0.98 with the uncompressed model. Grouping E12's eleven windows from them scores a pair F1 of 0.78, the same as the reference, and 0.82 without compression.
+The converted models' answers were compared with the original models run in PyTorch, with their weights rounded to 4 bits the same way. On E12's 200 tabs, through WebLLM on a software GPU, the vectors have a cosine similarity of 0.999 on average with that reference and of 0.97 to 0.98 with the uncompressed model, for both sizes. Grouping E12's eleven windows from them scores a pair F1 of 0.78 for 0.6B and 0.74 for 270M (0.82 and 0.70 without compression, so differences this small are partly luck).
 
-Two things in MLC's defaults had to be avoided, both explained in the code: its token lookup unpacks the whole 300 MB table on every request, and in half precision it merges two steps in a way that stops with an error when several texts are sent at once. WebLLM also leaves out the closing token Harrier needs, so [lib/harrier.ts](../lib/harrier.ts) adds it.
+For 270M, the running values are also made 8 times smaller, because Gemma's grow past what half precision can hold.
+
+Two things in MLC's defaults had to be avoided, both explained in the code: its token lookup unpacks the whole 300 MB table on every request, and in half precision it merges two steps in a way that stops with an error when several texts are sent at once. WebLLM also leaves out the tokens Harrier needs at the ends of a text, so [lib/harrier.ts](../lib/harrier.ts) adds them.
