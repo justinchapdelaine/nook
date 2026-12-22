@@ -12,6 +12,8 @@ import {
   namesSite,
   pairScore,
   parsePerTab,
+  plannedGroups,
+  prepareTabs,
   scoreVariant,
   tabOrder,
   VARIANTS,
@@ -174,6 +176,24 @@ describe("groupWindow", () => {
       reply('{"groups":[{"name":"A","tabs":[9]}]}'),
     );
     expect(bad.problem).toBe("unknown tab 9");
+  });
+});
+
+describe("plannedGroups", () => {
+  const prepared = prepareTabs(
+    ["a", "b", "c", "d", "e", "f"].map((title) => ({ title, url: `https://${title}.example/` })),
+  );
+
+  it("joins groups with the same name, whatever the capitals, with their tabs in order", () => {
+    const topics = [
+      { name: "Kitchen", items: [0, 5] },
+      { name: "Trip", items: [1, 4] },
+      { name: "kitchen", items: [2, 3] },
+    ];
+    expect(plannedGroups(prepared, topics)).toEqual([
+      { name: "Kitchen", tabs: [0, 2, 3, 5] },
+      { name: "Trip", tabs: [1, 4] },
+    ]);
   });
 });
 

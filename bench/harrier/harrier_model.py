@@ -204,12 +204,6 @@ def pool_last(hidden: Tensor, mask: Tensor) -> Tensor:
 class HarrierModel(nn.Module):
     def __init__(self, config: Qwen3Config):
         self.model = Backbone(config)
-        self.dtype = config.dtype
-
-    def to(self, dtype=None):
-        super().to(dtype=dtype)
-        if dtype is not None:
-            self.dtype = dtype
 
     def prefill(self, inputs: Tensor, attention_mask: Tensor) -> Tensor:
         op_ext.configure()

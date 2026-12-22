@@ -3,25 +3,35 @@
 // written later, for each Harrier size in the package, next to the prompt Nook had before this,
 // when asked for. A second button tries it on the browser's open tabs; those results are shown on the page and
 // never saved.
-
 import { cosineDistances } from "../../extension/core/tasks/cluster";
 import { MAX_NAMING_TOKENS, NAMING_SCHEMA, namingPrompt, parseName } from "../../extension/core/tasks/group-tabs";
+import { isWebUrl } from "../../extension/features/tabs/urls";
 import shared from "../../models/models.json";
 import type { TestWindow, WindowTab } from "../lib/fixtures";
 import { NEW_WINDOWS, WINDOWS } from "../lib/fixtures";
-import type { Partition, Variant } from "../lib/grouping-quality";
-import { groupWindow, keyPartition, pairScore, scoreVariant, VARIANTS } from "../lib/grouping-quality";
-import { harrierBuilds } from "../lib/harrier";
+import type { NamedGroup, Partition, Variant } from "../lib/grouping-quality";
+import {
+  describeGroup,
+  groupWindow,
+  keyPartition,
+  pairScore,
+  plannedGroups,
+  prepareTabs,
+  scoreVariant,
+  VARIANTS,
+} from "../lib/grouping-quality";
+import { harrierBuilds } from "../lib/harrier-builds";
 import type { BenchModel } from "../lib/models";
 import type { HarrierBuild } from "../lib/protocol";
-import type { NamedGroup } from "../lib/similarity-groups";
-import { joinSameNames, similarityGroups, tabTexts } from "../lib/similarity-groups";
+import { similarityGroups, tabTexts } from "../lib/similarity-groups";
+import { itemsThatFit } from "../lib/window-prompt";
 import type { RunContext } from "./context";
-import { clip, mean, median, preferredVariant, request, usable, withModel } from "./context";
+import { clip, groupingGenerator, mean, median, preferredVariant, request, usable, withModel } from "./context";
 
 /**
- * How far apart each model's groups may be on average and still join. Nook's own for the model it ships. Picked on E8's windows with the original models' weights
- * compressed the same way, before the new windows were scored.
+ * How far apart each model's groups may be on average and still join; Nook's own setting for the
+ * model it ships. Picked on E8's windows with the original models' weights compressed the same way,
+ * before the new windows were scored.
  */
 const PICKED: Record<string, number> = {
   "harrier-0.6b": 0.24,
@@ -39,14 +49,16 @@ const picked = ({ id }: HarrierBuild): number => {
   return cutoff;
 };
 
-/** Runs `body`, which loads a Harrier model, then unloads it and drops WebLLM's stored copy of its files. */
-async function withHarrier<T>(ctx: RunContext, body: () => Promise<T>): Promise<T> {
+/** Loads a Harrier model, runs `body` with how long that took, then unloads it and drops WebLLM's stored copy. */
+async function withHarrier<T>(ctx: RunContext, build: HarrierBuild, body: (loadMs: number) => Promise<T>): Promise<T> {
   try {
-    return await body();
+    ctx.log(`Loading ${build.name} from the package…`);
+    const { ms } = await ctx.offscreen.request({ type: "embedderLoad", build }, ctx.status);
+    return await body(ms);
   } finally {
     // A failed clean-up must not replace the results (or the error) of the run.
     try {
-      await ctx.offscreen.request({ type: "embedderUnload", forget: true });
+      await ctx.offscreen.request({ type: "embedderUnload" });
     } catch (error) {
       ctx.warn(`Unloading Harrier failed (${error}); its GPU memory may still be in use.`);
     }
@@ -61,7 +73,7 @@ async function embed(ctx: RunContext, build: HarrierBuild, tabs: readonly Window
   return { distances, groups, tokens, ms, groupingMs: performance.now() - start };
 }
 
-/** Asks the loaded chat model for a name for each group, one at a time. */
+/** Asks the loaded chat model for a name for each group, one at a time. `joined` is what Nook would make of them. */
 async function nameGroups(ctx: RunContext, tabs: readonly WindowTab[], groups: Partition) {
   const named: NamedGroup[] = [];
   const problems: string[] = [];
@@ -76,13 +88,12 @@ async function nameGroups(ctx: RunContext, tabs: readonly WindowTab[], groups: P
     if (!name) problems.push(clip(reply.text));
     named.push({ name: name ?? `Group ${i + 1}`, tabs: group });
   }
-  return { named, ms, problems };
+  const joined = plannedGroups(
+    prepareTabs(tabs),
+    named.map((group) => ({ name: group.name, items: group.tabs })),
+  );
+  return { named, joined, ms, problems };
 }
-
-const generate =
-  (ctx: RunContext): Parameters<typeof scoreVariant>[2] =>
-  ({ messages, jsonSchema, maxTokens }) =>
-    ctx.offscreen.request(request(messages, maxTokens, { jsonSchema }));
 
 const chatModels = (ctx: RunContext): BenchModel[] =>
   CHAT_FAMILIES.flatMap((family) => usable(ctx, preferredVariant(ctx, family), family) ?? []);
@@ -98,9 +109,9 @@ async function usableHarriers(ctx: RunContext): Promise<HarrierBuild[]> {
   });
 }
 
-/** Mean pair F1 over `windows` at one cutoff. */
-const meanF1 = (windows: readonly TestWindow[], distances: Map<string, number[][]>, cutoff: number) =>
-  mean(windows.map((w) => pairScore(similarityGroups(distances.get(w.id) as number[][], cutoff), keyPartition(w)).f1));
+/** Mean pair F1 over `windows`, with the groups `groupsOf` gives for each. */
+const meanF1 = (windows: readonly TestWindow[], groupsOf: (window: TestWindow) => Partition) =>
+  mean(windows.map((window) => pairScore(groupsOf(window), keyPartition(window)).f1));
 
 const scoreSets = (score: (windows: readonly TestWindow[]) => number | null) => ({
   e8Windows: score(WINDOWS),
@@ -108,13 +119,13 @@ const scoreSets = (score: (windows: readonly TestWindow[]) => number | null) => 
 });
 
 async function scoreHarrier(ctx: RunContext, build: HarrierBuild) {
-  return withHarrier(ctx, async () => {
-    ctx.log(`Loading ${build.name} from the package…`);
-    const first = await ctx.offscreen.request({ type: "embedderLoad", build }, ctx.status);
+  return withHarrier(ctx, build, async (firstLoadMs) => {
     // The first load also copies the files out of the package; the second is what a user would wait for.
     const again = await ctx.offscreen.request({ type: "embedderLoad", build }, ctx.status);
-    ctx.log(`Loaded in ${(first.ms / 1000).toFixed(1)} s, then again in ${(again.ms / 1000).toFixed(1)} s.`);
+    ctx.log(`Loaded in ${(firstLoadMs / 1000).toFixed(1)} s, then again in ${(again.ms / 1000).toFixed(1)} s.`);
     const distances = new Map<string, number[][]>();
+    const grouped = (cutoff: number) => (window: TestWindow) =>
+      similarityGroups(distances.get(window.id) as number[][], cutoff);
     const groups = new Map<string, Partition>();
     const windows: Record<string, unknown> = {};
     const times: number[] = [];
@@ -131,7 +142,7 @@ async function scoreHarrier(ctx: RunContext, build: HarrierBuild) {
       };
     }
     const vramGB = await ctx.askVram(`${build.name} after grouping`);
-    const f1 = scoreSets((set) => meanF1(set, distances, picked(build)));
+    const f1 = scoreSets((set) => meanF1(set, grouped(picked(build))));
     ctx.log(
       `${build.name}: pair F1 ${f1.e8Windows?.toFixed(2)} on E8's windows, ${f1.newWindows?.toFixed(2)} on the new ones.`,
     );
@@ -140,7 +151,7 @@ async function scoreHarrier(ctx: RunContext, build: HarrierBuild) {
       groups,
       report: {
         build,
-        firstLoadMs: first.ms,
+        firstLoadMs,
         loadMs: again.ms,
         vramGB,
         cutoff: picked(build),
@@ -148,7 +159,7 @@ async function scoreHarrier(ctx: RunContext, build: HarrierBuild) {
         medianMs: median(times),
         // [E8's windows, the new ones] at each cutoff, to see how much the picked one matters.
         otherCutoffs: Object.fromEntries(
-          CUTOFFS.map((cutoff) => [cutoff, [WINDOWS, NEW_WINDOWS].map((set) => meanF1(set, distances, cutoff))]),
+          CUTOFFS.map((cutoff) => [cutoff, [WINDOWS, NEW_WINDOWS].map((set) => meanF1(set, grouped(cutoff)))]),
         ),
         windows,
       },
@@ -158,27 +169,23 @@ async function scoreHarrier(ctx: RunContext, build: HarrierBuild) {
 
 /** Names every window's groups, and scores them again once groups with the same name are joined. */
 async function scoreNames(ctx: RunContext, label: string, groups: Map<string, Partition>) {
-  const scores = new Map<string, number>();
+  const joined = new Map<string, Partition>();
   const times: number[] = [];
   const names: Record<string, string[]> = {};
   const problems: string[] = [];
   for (const window of ALL_WINDOWS) {
     ctx.status(`${label}: ${window.id}`);
     const result = await nameGroups(ctx, window.tabs, groups.get(window.id) ?? []);
-    const joined = joinSameNames(result.named);
-    scores.set(
+    joined.set(
       window.id,
-      pairScore(
-        joined.map((group) => group.tabs),
-        keyPartition(window),
-      ).f1,
+      result.joined.map((group) => group.tabs),
     );
-    names[window.id] = result.named.map(({ name, tabs }) => `${name}: ${tabs.map((i) => i + 1).join(" ")}`);
+    names[window.id] = result.named.map(describeGroup);
     times.push(result.ms);
     problems.push(...result.problems);
   }
   return {
-    f1: scoreSets((set) => mean(set.map((window) => scores.get(window.id) ?? 0))),
+    f1: scoreSets((set) => meanF1(set, (window) => joined.get(window.id) ?? [])),
     medianMs: median(times),
     names,
     problems,
@@ -203,30 +210,31 @@ export async function runSimilarity(ctx: RunContext) {
   }
   const runs = Number(ctx.options.e12Runs ?? 3);
   const models: Record<string, unknown> = {};
-  for (const model of chatModels(ctx)) {
+  if (!scored.length && !ctx.options.e12Shipped) ctx.log("Skipping the chat models: there are no groups to name.");
+  for (const model of scored.length || ctx.options.e12Shipped ? chatModels(ctx) : []) {
+    // Kept outside withModel, so a failure partway keeps what is already scored.
+    const named: Record<string, unknown> = {};
     try {
       const run = await withModel(
         ctx,
         ctx.offscreen,
         model,
         async () => {
-          const named: Record<string, unknown> = {};
           for (const { build, groups } of scored)
             named[build.id] = await scoreNames(ctx, `${model.label}, naming ${build.name}'s groups`, groups);
-          const own =
-            ctx.options.e12Shipped &&
-            (await scoreVariant(
-              shipped,
-              runs,
-              generate(ctx),
-              (message) => ctx.status(`${model.label}: ${message}`),
-              NEW_WINDOWS,
-            ));
-          return { named, own: own || undefined };
+          return ctx.options.e12Shipped
+            ? await scoreVariant(
+                shipped,
+                runs,
+                groupingGenerator(ctx.offscreen),
+                (message) => ctx.status(`${model.label}: ${message}`),
+                NEW_WINDOWS,
+              )
+            : undefined;
         },
         shared.contextWindow,
       );
-      const { named, own } = run.result;
+      const own = run.result;
       if (own)
         ctx.log(
           `${model.label}, Nook 0.9's prompt on the new windows: pair F1 ${own.summary.f1?.toFixed(2) ?? "n/a"}, ${own.summary.valid} replies checked out.`,
@@ -234,7 +242,7 @@ export async function runSimilarity(ctx: RunContext) {
       models[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, named, shippedOnNewWindows: own };
     } catch (error) {
       ctx.log(`${model.label} failed: ${error}`);
-      models[model.id] = { error: String(error) };
+      models[model.id] = { error: String(error), named };
     }
   }
   return {
@@ -256,12 +264,23 @@ export type OwnGrouping = {
   left: string[];
 };
 
+/** This window's web pages: as many, from the first, as one request to the chat model takes, so every method gets the same ones. */
+async function openWebTabs(ctx: RunContext): Promise<WindowTab[]> {
+  const open = await chrome.tabs.query({ currentWindow: true });
+  const web = open.flatMap(({ title = "", url }) => (isWebUrl(url) ? [{ title, url, topic: null }] : []));
+  const tabs = web.slice(0, itemsThatFit(prepareTabs(web).items));
+  if (tabs.length < 2) throw new Error("This window has fewer than two web pages open");
+  if (tabs.length < web.length) ctx.log(`Using the first ${tabs.length} of ${web.length} tabs.`);
+  return tabs;
+}
+
 /**
- * Groups `tabs` with each Harrier model and with each downloaded chat model and the prompt Nook had before. Moves
- * nothing. `show` gets each result for the page; the return value, for the results block, has no
- * titles, names or addresses in it.
+ * Groups this window's tabs with each Harrier model and with each downloaded chat model and the
+ * prompt Nook had before. Needs the tabs permission. Moves nothing. `show` gets each result for the
+ * page; the return value, for the results block, has no titles, names or addresses in it.
  */
-export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (result: OwnGrouping) => void) {
+export async function runOwnTabs(ctx: RunContext, show: (result: OwnGrouping) => void) {
+  const tabs = await openWebTabs(ctx);
   const window: TestWindow = { id: "own", about: "", tabs };
   const summary: { how: string; seconds: number; groups: number[]; left: number }[] = [];
   const add = (how: string, ms: number, groups: NamedGroup[]) => {
@@ -275,9 +294,7 @@ export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (resu
   const similar: { name: string; ms: number; groups: Partition }[] = [];
   for (const build of await usableHarriers(ctx)) {
     try {
-      const { ms, groups } = await withHarrier(ctx, async () => {
-        ctx.log(`Loading ${build.name} from the package…`);
-        await ctx.offscreen.request({ type: "embedderLoad", build }, ctx.status);
+      const { ms, groups } = await withHarrier(ctx, build, () => {
         ctx.status(`${build.name}: comparing your tabs`);
         return embed(ctx, build, tabs);
       });
@@ -286,15 +303,8 @@ export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (resu
       ctx.log(`${build.name} failed: ${error}`);
     }
   }
-  const models = chatModels(ctx);
-  if (!models.length)
-    for (const { name, ms, groups } of similar)
-      add(
-        `${name}, unnamed`,
-        ms,
-        groups.map((group, i) => ({ name: `Group ${i + 1}`, tabs: group })),
-      );
-  for (const model of models) {
+  const shown = new Set<string>();
+  for (const model of chatModels(ctx)) {
     // One model failing shouldn't lose the groups already found.
     try {
       await withModel(
@@ -305,14 +315,15 @@ export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (resu
           for (const { name, ms, groups } of similar) {
             ctx.status(`${model.label}: naming ${name}'s groups`);
             const result = await nameGroups(ctx, tabs, groups);
-            add(`${name}, named by ${model.label}`, ms + result.ms, joinSameNames(result.named));
+            add(`${name}, named by ${model.label}`, ms + result.ms, result.joined);
+            shown.add(name);
           }
           ctx.status(`${model.label}: Nook 0.9's prompt`);
           const own = await groupWindow(
             window,
             shipped,
             tabs.map((_, i) => i),
-            generate(ctx),
+            groupingGenerator(ctx.offscreen),
           );
           if (own.groups) add(`Nook 0.9, ${model.label}`, own.ms, own.groups);
           else ctx.log(`${model.label}: the reply to Nook 0.9's prompt didn't check out (${own.problem}).`);
@@ -322,6 +333,15 @@ export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (resu
     } catch (error) {
       ctx.log(`${model.label} failed: ${error}`);
     }
+  }
+  // Groups no chat model named, because none is downloaded or because it failed.
+  for (const { name, ms, groups } of similar) {
+    if (shown.has(name)) continue;
+    add(
+      `${name}, unnamed`,
+      ms,
+      groups.map((group, i) => ({ name: `Group ${i + 1}`, tabs: group })),
+    );
   }
   return { tabs: tabs.length, results: summary };
 }

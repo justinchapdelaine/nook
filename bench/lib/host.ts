@@ -121,7 +121,7 @@ export function createHost(host: HostName) {
       case "embed":
         return embedder.embed(request.texts);
       case "embedderUnload":
-        await embedder.unload(request.forget);
+        await embedder.unload();
         return null;
     }
   }
