@@ -307,18 +307,35 @@ describe("host", () => {
       expect(engine.loads).toHaveLength(1);
     });
 
-    it("is unloaded when it fails, then loads again", async () => {
+    it("is loaded afresh once when it fails after an earlier use, and the family with it", async () => {
       const engine = fakeEngine();
       const host = createHost(engine, () => {});
       await download(host, 1);
-      const embed0 = engine.embed;
-      engine.embed = async () => {
-        engine.embed = embed0;
-        throw new Error("Device lost");
+      const answers = engine.embed;
+      const failOnce = () => {
+        engine.embed = async () => {
+          engine.embed = answers;
+          throw new Error("Device lost");
+        };
       };
+      failOnce();
+      // Just loaded, so loading it again wouldn't help.
       expect((await embed(host, 2)).at(-1)).toMatchObject({ kind: "error", error: "Device lost" });
+      expect(engine.embedder).toEqual(["load", "unload", "load", "unload"]);
       expect((await embed(host, 3)).at(-1)).toMatchObject({ kind: "result" });
-      expect(engine.embedder).toEqual(["load", "unload", "load", "unload", "load"]);
+      failOnce();
+      engine.embedder.length = 0;
+      expect((await embed(host, 4)).at(-1)).toMatchObject({ kind: "result" });
+      expect(engine.embedder).toEqual(["unload", "load"]);
+      await call(host, 1, 5, { id: 5, request: { type: "generate", request: generate("user") } }).done;
+      expect(engine.loads).toHaveLength(2);
+    });
+
+    it("doesn't stop a family from loading when it can't be unloaded", async () => {
+      const engine = fakeEngine();
+      engine.unloadEmbedder = () => Promise.reject(new Error("Device lost"));
+      const host = createHost(engine, () => {});
+      expect((await download(host, 1)).at(-1)).toMatchObject({ kind: "result" });
     });
 
     it("is deleted with the last family", async () => {

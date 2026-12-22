@@ -2,7 +2,7 @@
 // file is the only code allowed to import WebLLM (enforced by Biome), so
 // the runtime can be swapped without touching features.
 import type { AppConfig, ChatOptions } from "@mlc-ai/web-llm";
-import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine, ModelType } from "@mlc-ai/web-llm";
+import { hasModelInCache, MLCEngine, ModelType } from "@mlc-ai/web-llm";
 import type { EmbedderBuild, ModelBuild } from "../models";
 import { CONTEXT_WINDOW, EMBEDDER, FAMILIES, libUrl } from "../models";
 import type { Engine } from "./engine";
@@ -10,6 +10,9 @@ import { HostError } from "./engine";
 import { explainLoadError } from "./load-errors";
 import type { FinishReason } from "./protocol";
 import { createThinkFilter } from "./think";
+
+/** Where WebLLM keeps what it downloads: weights and tokenizers, and configs. Libraries come from the package. */
+const WEBLLM_CACHES = ["webllm/model", "webllm/config"];
 
 function appConfig(origin: string): AppConfig {
   const record = (build: ModelBuild | EmbedderBuild) => ({
@@ -65,7 +68,16 @@ export function createEngine(): Engine {
     unload: () => engine.unload(),
     loadEmbedder: (build, progress) => embedder.load(build.id, progress),
     unloadEmbedder: () => embedder.engine.unload(),
-    remove: (build) => deleteModelAllInfoInCache(build.id, config),
+    // Not WebLLM's own delete: that one fetches a build's file list from the network when the build
+    // was never downloaded, and leaves the list in the cache.
+    async remove(build) {
+      const weights = build.weights.replace(/\/?$/, "/");
+      for (const name of WEBLLM_CACHES) {
+        const cache = await caches.open(name);
+        const files = (await cache.keys()).filter(({ url }) => url.startsWith(weights));
+        await Promise.all(files.map((file) => cache.delete(file)));
+      }
+    },
     async generate(request, onDelta, signal) {
       const stop = () => void engine.interruptGenerate();
       signal.addEventListener("abort", stop, { once: true });

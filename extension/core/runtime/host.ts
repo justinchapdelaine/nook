@@ -84,8 +84,11 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
 
   async function unloadEmbedder(): Promise<void> {
     if (!embedderLoaded) return;
-    await engine.unloadEmbedder();
     setEmbedderLoaded(false);
+    // A failure must not stop what it makes way for; the next load starts it afresh anyway.
+    await engine
+      .unloadEmbedder()
+      .catch((error: unknown) => console.warn("Nook: couldn't unload the embedding model", error));
   }
 
   /** Fails with "not-downloaded" when a build's files aren't there. Only the settings page's download, which the user agreed to, may fetch them. */
@@ -233,20 +236,25 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           priority: "user",
           run: async (signal): Promise<HostResults["embed"]> => {
             const build = await embedderBuild();
-            if (!embedderLoaded) {
-              await requireDownloaded(build, EMBEDDER.label);
-              await loadEmbedder(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
-            }
-            // Cancelled while the model loaded: nobody reads the result.
-            if (signal.aborted) return [];
-            try {
-              return await engine.embed(texts);
-            } catch (error) {
-              // As for a failed reply above, load it again next time. It has an engine of its own, so
-              // nothing else frees its GPU memory.
-              await engine.unloadEmbedder().catch(() => {});
-              setEmbedderLoaded(false);
-              throw error;
+            while (true) {
+              const loadedBefore = embedderLoaded;
+              if (!embedderLoaded) {
+                await requireDownloaded(build, EMBEDDER.label);
+                await loadEmbedder(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
+              }
+              // Cancelled while the model loaded: nobody reads the result.
+              if (signal.aborted) return [];
+              try {
+                return await engine.embed(texts);
+              } catch (error) {
+                // It has an engine of its own, so nothing else frees its GPU memory.
+                await unloadEmbedder();
+                if (!loadedBefore) throw error;
+                // The GPU device was most likely lost since the last use (after sleep, say), and the
+                // language model's with it. So load this one afresh and try once more, and the other
+                // when it is next needed.
+                setLoaded(undefined);
+              }
             }
           },
         });
