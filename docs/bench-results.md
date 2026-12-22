@@ -331,3 +331,22 @@ Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences
 - **It costs speed and memory**, about the same as Gemma: 1.4 times slower per screen than 2B and about 1.6 GB more GPU memory, but a smaller download than Gemma and no model host changes.
 
 Following this round, Nook offers 4B as an option beside 2B, and sends its tags as real HTML with the worked example (E9's `htmlExample`, now `shipped`; the old tags are `numbered`), since that format keeps 4B's tags best and costs 2B nothing.
+
+## Tab grouping by similarity (E12, bench 0.1.27)
+
+Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [bench/harrier](../bench/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).
+
+| | Harrier 0.6B | Shipped prompt, 2B | Shipped prompt, 4B |
+| --- | --- | --- | --- |
+| Pair F1, E8's windows | **0.83** | 0.45 (earlier run) | 0.78 (earlier run) |
+| Pair F1, new windows | **0.77** | 0.55 | 0.66 |
+| Agreement between tab orders, new windows | the same by design | 0.45 | 0.64 |
+| Time per window | 0.1 s, plus 0.3 to 2.9 s for names | 2.7 s | 2.3 s |
+| Load (warm) | 1.3 s | 1.8 s | 3.0 s |
+| GPU memory, read in Task Manager | 1.5 GB, 1.7 GB after grouping | 2.3 GB | 3.7 GB |
+
+- **Harrier groups better than either chat model** on the made-up windows, new ones included, and needs far less memory than 4B.
+- **Its mistakes are merges and loose ends.** It put the French window's trip and car tabs in one group (precision 0.37), and mixed groceries with gifts in the shopping window (F1 0.57), where every model struggles.
+- **The cutoff matters.** Average linkage does best at 0.22 to 0.24 on both sets and drops quickly outside 0.20 to 0.26.
+- **2B misnames groups.** Asked for all the names in one reply, it called a cooking group "Canadian Tax Services" and gave a group of TV shows another group's page title. 4B's names mostly fit. Asking for one name per request is the next thing to try.
+- **On one real window** of 13 tabs, scored by hand, 4B's prompt did best (0.95), then Harrier (0.86, one unrelated tab joined to a group of eight), then 2B's prompt (0.24).
