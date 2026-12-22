@@ -78,7 +78,17 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
 
   async function loadEmbedder(build: EmbedderBuild, progress: Progress): Promise<void> {
     if (embedderLoaded) return;
-    await engine.loadEmbedder(build, progress);
+    try {
+      await engine.loadEmbedder(build, progress);
+    } catch (error) {
+      if (!loaded || !(error instanceof HostError && error.code === "gpu-memory")) throw error;
+      // This GPU can't hold both, so the family makes way in turn, and loads again when next needed.
+      setLoaded(undefined);
+      await engine
+        .unload()
+        .catch((reason: unknown) => console.warn("Nook: couldn't unload the language model", reason));
+      await engine.loadEmbedder(build, progress);
+    }
     setEmbedderLoaded(true);
   }
 

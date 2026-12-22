@@ -331,6 +331,27 @@ describe("host", () => {
       expect(engine.loads).toHaveLength(2);
     });
 
+    it("takes turns with the family on a GPU that can't hold both", async () => {
+      const engine = fakeEngine();
+      const host = createHost(engine, () => {});
+      await download(host, 1);
+      const inTurn = engine.loadEmbedder;
+      let familyLoaded = true;
+      engine.unload = async () => {
+        familyLoaded = false;
+      };
+      engine.loadEmbedder = async (build, onProgress) => {
+        if (familyLoaded) throw new HostError("gpu-memory", "The WebGPU device was lost");
+        await inTurn(build, onProgress);
+      };
+      expect((await embed(host, 2)).at(-1)).toMatchObject({ kind: "result" });
+      engine.embedder.length = 0;
+      const reply = await call(host, 1, 3, { id: 3, request: { type: "generate", request: generate("user") } }).done;
+      expect(reply.at(-1)).toMatchObject({ kind: "result" });
+      expect(engine.embedder).toEqual(["unload"]);
+      expect(engine.loads).toHaveLength(2);
+    });
+
     it("doesn't stop a family from loading when it can't be unloaded", async () => {
       const engine = fakeEngine();
       engine.unloadEmbedder = () => Promise.reject(new Error("Device lost"));
