@@ -1,244 +1,150 @@
-// groupByTopic(): asks the model to sort tabs into named groups by topic, with
-// the reply held to a JSON schema, and checks the answer. Features call this
-// and never see the model, the prompt or the host.
+// groupByTopic(): sorts tabs into named groups by topic. The embedding model
+// turns each tab into a vector, code puts the tabs whose vectors point the
+// same way together (cluster.ts), and the language model only names the
+// groups made. Features call this and never see the models, the prompt or
+// the host.
+import { EMBEDDER } from "../models";
 import type { ChatMessage } from "../runtime/protocol";
-import { estimateTokens, fitsContext, MAX_OUTPUT_TOKENS, oneLine, promptTokens } from "./budget";
-import { generate, TaskError } from "./host";
+import { estimateTokens, oneLine } from "./budget";
+import { cluster, cosineDistances } from "./cluster";
+import { embed, generate } from "./host";
 
-/** One line of the prompt: one tab. */
+/** What the models see of a tab. */
 export interface TabItem {
   title: string;
   /** Its address as words, such as "en.wikipedia.org/wiki/Lisbon". */
   address: string;
 }
 
-/** A group the model made: its name and the indexes (from 0) of the items in it. */
-export interface TopicGroup {
-  name: string;
-  items: number[];
+/** Items (by index, from 0) that go together: in a new group with a name, or in an existing one, by its index. */
+export type TopicGroup = { items: number[] } & ({ name: string } | { existing: number });
+
+// ---- Which tabs go together ----
+
+const MAX_TITLE_CHARS = 120;
+const MAX_ADDRESS_BYTES = 80;
+/**
+ * Room for the tab in the embedding model's longest text. A token covers at
+ * least one byte in any script, so a text this many bytes long always fits,
+ * without a tokenizer to count with.
+ */
+const MAX_TAB_BYTES = EMBEDDER.maxTokens - EMBEDDER.wrap.length - estimateTokens(EMBEDDER.instruction);
+
+const encoder = new TextEncoder();
+/** Text on one line, cut to `maxBytes` of UTF-8 without splitting a character. */
+function cutBytes(text: string, maxBytes: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  // encodeInto stops before a character that doesn't fit.
+  const { read } = encoder.encodeInto(line, new Uint8Array(maxBytes));
+  return line.slice(0, read);
+}
+const cutChars = (text: string, max: number) => [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("");
+
+/** The text the embedding model compares a tab by: what to look for, then its title and address. */
+export function tabText({ title, address }: TabItem): string {
+  const place = cutBytes(address, MAX_ADDRESS_BYTES);
+  const room = MAX_TAB_BYTES - encoder.encode(place).length - 1;
+  return `${EMBEDDER.instruction}${cutBytes(cutChars(title, MAX_TITLE_CHARS), room)} ${place}`;
 }
 
-/** Reply tokens for the JSON around the groups, and for each item in a group of its own (see maxTokensForGrouping). */
-const REPLY_BASE_TOKENS = 64;
-const TOKENS_PER_ITEM = 32;
+// ---- Names ----
 
-/**
- * Most items one request takes: the most for which maxTokensForGrouping
- * still leaves room for every item in a group of its own. Fewer go when
- * long lines would not fit the context window (see itemsThatFit); the rest
- * go in further requests.
- */
-export const MAX_ITEMS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_ITEM);
-const MAX_TITLE_CHARS = 80;
-const MAX_ADDRESS_CHARS = 80;
 export const MAX_NAME_CHARS = 40;
-
-/** A group name as the prompt shows it and a reply's names come back: on one line, cut to MAX_NAME_CHARS. */
-const shortName = (name: string) => oneLine(name, MAX_NAME_CHARS);
-
-// One tab a line: a line standing for several tabs led the model to repeat its number once per tab.
-function itemLine(item: TabItem, n: number): string {
-  const title = oneLine(item.title, MAX_TITLE_CHARS) || "Untitled";
-  return `${n}. ${title} (${oneLine(item.address, MAX_ADDRESS_CHARS)})`;
-}
+const MAX_NAMED_TITLE_CHARS = 80;
+/** A group's first titles say enough to name it. */
+const MAX_NAMED_TITLES = 20;
+/** Room for a name at its longest. */
+export const MAX_NAMING_TOKENS = 64;
 
 /**
- * The number and title of each item line in a grouping prompt, as itemLine
- * writes them. For the end-to-end tests' fake engine; an address with " ("
- * in it would run into the title, which the tests' addresses don't have.
+ * Asks for the name of one group. One group a request: asked for several
+ * names at once, a small model gives some of them to the wrong group.
  */
-export const readItemLines = (prompt: string) =>
-  [...prompt.matchAll(/^(\d+)\. (.*) \(.*\)$/gm)].map(([, n, title]) => ({ n: Number(n), title: title ?? "" }));
+export const namingPrompt = (titles: readonly string[]): ChatMessage[] => [
+  {
+    role: "system",
+    content:
+      "Name this group of browser tabs in one to three words for what its tabs are about, " +
+      "such as Lisbon trip or Kitchen shopping, not for the website they are on. " +
+      'Reply with JSON only, in this shape: {"name":"Short name"}',
+  },
+  {
+    role: "user",
+    content: titles
+      .slice(0, MAX_NAMED_TITLES)
+      .map((title) => `- ${cutChars(title, MAX_NAMED_TITLE_CHARS) || "Untitled"}`)
+      .join("\n"),
+  },
+];
 
-export function groupingPrompt(items: readonly TabItem[], existing: readonly string[]): ChatMessage[] {
-  const lines = items.map((item, i) => itemLine(item, i + 1));
-  const names = existing.map(shortName).filter(Boolean);
-  return [
-    {
-      role: "system",
-      content:
-        "You sort browser tabs into groups by topic, such as a trip, a project, shopping, news or a subject. " +
-        "Each numbered line is one tab: its title, then its address in brackets. " +
-        "Put every number in exactly one group, once. Make as few groups as make sense: put a tab with others whenever it is " +
-        "related to them, even when the sites differ, and give a tab a group of its own only when it fits nothing else. " +
-        "Name each group in one to three words for what its tabs are about, such as Lisbon trip or Kitchen shopping, " +
-        "not for the website they are on. To add tabs to an existing group, use its name exactly. " +
-        'Reply with JSON only, in this shape: {"groups":[{"name":"Short name","tabs":[1,2]}]}',
-    },
-    {
-      role: "user",
-      content: `${names.length > 0 ? `Existing groups: ${names.join(", ")}\n\n` : ""}Tabs:\n${lines.join("\n")}`,
-    },
-  ];
-}
+export const NAMING_SCHEMA = JSON.stringify({
+  type: "object",
+  properties: { name: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS } },
+  required: ["name"],
+  additionalProperties: false,
+});
 
-/**
- * How many of `items`, from the first, one request can take, at most
- * MAX_ITEMS: the prompt and the longest reply for that many must fit the
- * context window. Short lines all fit; long titles and addresses, above all
- * in scripts that take a token a character, can make it fewer.
- */
-export function itemsThatFit(items: readonly TabItem[], existing: readonly string[]): number {
-  let used = promptTokens(groupingPrompt([], existing));
-  const count = Math.min(items.length, MAX_ITEMS);
-  for (let n = 1; n <= count; n++) {
-    used += estimateTokens(itemLine(items[n - 1] as TabItem, n)) + 1;
-    if (!fitsContext(used, maxTokensForGrouping(n))) return n - 1;
-  }
-  return count;
-}
-
-/**
- * The reply's JSON schema: groups with a name and line numbers from 1 to
- * `count`. The caps on groups and numbers stop a small model that starts
- * repeating groups from running on until the token limit cuts the reply off.
- */
-export function groupingSchema(count: number): string {
-  const numbers = Array.from({ length: count }, (_, i) => i + 1);
-  return JSON.stringify({
-    type: "object",
-    properties: {
-      groups: {
-        type: "array",
-        maxItems: count,
-        items: {
-          type: "object",
-          properties: {
-            name: { type: "string", minLength: 1, maxLength: MAX_NAME_CHARS },
-            tabs: { type: "array", maxItems: count, items: { type: "integer", enum: numbers } },
-          },
-          required: ["name", "tabs"],
-          additionalProperties: false,
-        },
-      },
-    },
-    required: ["groups"],
-    additionalProperties: false,
-  });
-}
-
-/**
- * Enough tokens for every item in a group of its own, which is the longest
- * sensible reply, even when the model spreads the JSON over indented lines
- * (the grammar allows whitespace between elements). itemsThatFit keeps the
- * prompt small enough to leave this much room.
- */
-export const maxTokensForGrouping = (count: number) =>
-  Math.min(MAX_OUTPUT_TOKENS, REPLY_BASE_TOKENS + count * TOKENS_PER_ITEM);
-
-/**
- * Checks a reply and turns it into groups, or returns why it doesn't check
- * out. Every name must be non-empty and every number known. A number the
- * reply leaves out is fine: that item stays where it was. A number in two
- * groups stays in the first; small models often repeat one, and throwing the
- * whole answer away for it lost good groupings.
- * A name that matches an existing group as the prompt showed it (ignoring
- * case) comes back as that group's full title.
- */
-export function parseGrouping(
-  reply: string,
-  count: number,
-  existing: readonly string[] = [],
-): TopicGroup[] | { problem: string } {
-  const key = (name: string) => shortName(name).toLowerCase();
-  // Two titles that look the same once shortened both map to the first.
-  const titles = new Map(existing.toReversed().map((title) => [key(title), title]));
-  let parsed: unknown;
+/** The name in a reply, or undefined when it doesn't hold one. */
+export function parseName(reply: string): string | undefined {
   try {
-    parsed = JSON.parse(reply);
+    const name = (JSON.parse(reply) as { name?: unknown } | null)?.name;
+    return (typeof name === "string" && oneLine(name, MAX_NAME_CHARS)) || undefined;
   } catch {
-    return { problem: "not JSON" };
+    return undefined;
   }
-  const groups = (parsed as { groups?: unknown } | null)?.groups;
-  if (!Array.isArray(groups)) return { problem: "no groups" };
-  const used = new Set<number>();
-  const result: TopicGroup[] = [];
-  for (const group of groups as { name?: unknown; tabs?: unknown }[]) {
-    const name = typeof group?.name === "string" ? shortName(group.name) : "";
-    if (!name) return { problem: "a group without a name" };
-    if (!Array.isArray(group.tabs)) return { problem: `${name} has no tabs` };
-    const items: number[] = [];
-    for (const n of group.tabs) {
-      if (!Number.isInteger(n) || n < 1 || n > count) return { problem: `unknown tab ${String(n)}` };
-      if (used.has(n)) continue;
-      used.add(n);
-      items.push(n - 1);
-    }
-    if (items.length > 0) result.push({ name: titles.get(key(name)) ?? name, items });
-  }
-  return result;
 }
 
-/** Checks a finished reply as parseGrouping does; one cut off at the length limit never checks out. */
-export function checkReply(
-  reply: string,
-  finishReason: string | null,
-  count: number,
-  existing: readonly string[] = [],
-): TopicGroup[] | { problem: string } {
-  return finishReason === "length" ? { problem: "cut off at the length limit" } : parseGrouping(reply, count, existing);
-}
-
-/**
- * Groups `items` by topic. `existing` names the groups already in the
- * window, which the model may add to. Items go in as many requests as it
- * takes, each with the first items that fit (itemsThatFit); a later request
- * also names the groups the earlier ones made, so it can add to them. An
- * item the model leaves out is in no returned group. A reply that doesn't
- * check out is asked for once more, with some randomness so it can differ.
- * When the first request fails anyway, or the host does, this throws
- * TaskError; a later request that fails that way ends the asking, and the
- * groups so far are returned.
- */
-export async function groupByTopic(
-  items: readonly TabItem[],
-  existing: readonly string[],
-  options: { family: string },
-): Promise<TopicGroup[]> {
-  const groups: TopicGroup[] = [];
-  const names = [...existing];
-  for (let start = 0; start < items.length; ) {
-    const count = itemsThatFit(items.slice(start), names);
-    // Only when the group names alone fill the context window.
-    if (count === 0) break;
-    let batch: TopicGroup[];
-    try {
-      batch = await askForGroups(items.slice(start, start + count), names, options.family);
-    } catch (error) {
-      if (start === 0 || !(error instanceof TaskError)) throw error;
-      console.warn("Nook: tab grouping stopped early, so some tabs stay where they are", error);
-      break;
-    }
-    for (const group of batch) {
-      groups.push({ name: group.name, items: group.items.map((i) => i + start) });
-      if (!names.includes(group.name)) names.push(group.name);
-    }
-    start += count;
-  }
-  return groups;
-}
-
-/** One request: groups for `items`, which all fit it. Throws TaskError when two replies don't check out. */
-async function askForGroups(items: readonly TabItem[], existing: readonly string[], family: string) {
-  const count = items.length;
-  const messages = groupingPrompt(items, existing);
-  const jsonSchema = groupingSchema(count);
-  let problem = "";
+/** A name for a group of tabs with these titles, or undefined when two replies hold none. The second try has some randomness, so it can differ. */
+async function nameGroup(titles: readonly string[], family: string): Promise<string | undefined> {
+  const messages = namingPrompt(titles);
   for (const temperature of [0, 0.7]) {
-    const reply = await generate({
+    const { text } = await generate({
       family,
       priority: "user",
       messages,
-      maxTokens: maxTokensForGrouping(count),
+      maxTokens: MAX_NAMING_TOKENS,
       temperature,
-      jsonSchema,
+      jsonSchema: NAMING_SCHEMA,
     }).result;
-    const result = checkReply(reply.text, reply.finishReason, count, existing);
-    // Verbose level, hidden unless asked for: the prompt and reply, for judging the model's groupings.
-    console.debug("Nook: tab grouping", { prompt: messages[1]?.content, reply: reply.text });
-    if (Array.isArray(result)) return result;
-    problem = result.problem;
-    console.warn(`Nook: the model's tab grouping didn't check out (${problem})`, reply.text);
+    // Verbose level, hidden unless asked for: the tabs and the reply, for judging the groups and names.
+    console.debug("Nook: naming a tab group", { tabs: messages[1]?.content, reply: text });
+    const name = parseName(text);
+    if (name) return name;
+    console.warn("Nook: the model's name for a tab group didn't check out", text);
   }
-  throw new TaskError(`The model's grouping didn't check out (${problem})`);
+  return undefined;
+}
+
+// ---- Both ----
+
+/**
+ * Groups `items` by topic. `existing` has the tabs of each group already in
+ * the window: an item close to those joins that group, and existing groups
+ * never join each other. An item close to no other is in no returned group,
+ * nor are the items of a group that got no name. Throws TaskError when the
+ * host fails, or "not-downloaded" when either model is missing.
+ */
+export async function groupByTopic(
+  items: readonly TabItem[],
+  existing: readonly (readonly TabItem[])[],
+  { family }: { family: string },
+): Promise<TopicGroup[]> {
+  const vectors = await embed([...items, ...existing.flat()].map(tabText));
+  // Each existing group's tabs, as indexes into the vectors: they come after the items, group by group.
+  let next = items.length;
+  const seeds = existing.map((tabs) => tabs.map(() => next++));
+  const groups: TopicGroup[] = [];
+  for (const { items: members, seed } of cluster(cosineDistances(vectors), EMBEDDER.cutoff, seeds)) {
+    const moving = members.filter((i) => i < items.length);
+    if (seed !== undefined) {
+      if (moving.length > 0) groups.push({ existing: seed, items: moving });
+    } else if (moving.length >= 2) {
+      const name = await nameGroup(
+        moving.map((i) => items[i]?.title ?? ""),
+        family,
+      );
+      if (name) groups.push({ name, items: moving });
+    }
+  }
+  return groups;
 }

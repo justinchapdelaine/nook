@@ -6,6 +6,7 @@ import config from "../../models/models.json";
 
 export type ModelFamily = (typeof config.families)[number];
 export type ModelBuild = ModelFamily["builds"][number];
+export type EmbedderBuild = (typeof config.embedder.builds)[number];
 
 /** One context window for every task; changing it means reloading the model. */
 export const CONTEXT_WINDOW: number = config.contextWindow;
@@ -13,8 +14,16 @@ export const CONTEXT_WINDOW: number = config.contextWindow;
 /** The families the user picks from, in the settings page's order. Each has an id (which settings store), a label and a note for that page, and its builds. */
 export const FAMILIES: ModelFamily[] = config.families;
 
-/** Size of a family's weights to download, in MB: its largest build, as a family is shown before the GPU is known. */
-export const downloadOf = (family: ModelFamily) => Math.max(...family.builds.map((b) => b.downloadMB));
+/**
+ * The model that turns a tab's title and address into numbers to compare, so
+ * Group tabs can tell which tabs go together. The user doesn't pick it: it
+ * comes with the download of any family.
+ */
+export const EMBEDDER = config.embedder;
+
+/** Size of a model's files to download, in MB: its largest build, as a model is shown before the GPU is known. */
+export const downloadOf = (family: { builds: { downloadMB: number }[] }) =>
+  Math.max(...family.builds.map((b) => b.downloadMB));
 
 /** The default model: the first in the list. */
 export const DEFAULT_FAMILY = (FAMILIES[0] as ModelFamily).id;
@@ -37,7 +46,7 @@ export function lighterFamily(id: string): ModelFamily | undefined {
 }
 
 /** The build to load on a GPU with or without shader-f16. */
-export function pickBuild(family: ModelFamily, hasF16: boolean): ModelBuild {
+export function pickBuild<B extends { needsF16: boolean }>(family: { id: string; builds: B[] }, hasF16: boolean): B {
   const build = family.builds.find((b) => b.needsF16 === hasF16) ?? family.builds.find((b) => !b.needsF16);
   if (!build) throw new Error(`${family.id} has no build for this GPU`);
   return build;

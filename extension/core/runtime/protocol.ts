@@ -43,27 +43,40 @@ export interface ModelStatus {
   downloading: boolean;
 }
 
+export interface ModelsStatus {
+  families: ModelStatus[];
+  /** Whether the embedding model Group tabs needs is downloaded. */
+  embedderDownloaded: boolean;
+}
+
 export type HostRequest =
-  /** Download state of every model family, for this GPU. */
+  /** Download state of every model, for this GPU. */
   | { type: "models" }
   /**
-   * Downloads (if needed) and loads a family. Only the settings page sends this, after the user agreed.
+   * Downloads (if needed) and loads a family, and downloads the embedding model with it. Only the settings page sends this, after the user agreed.
    * A download keeps going when its page closes; asking again for the same family follows it.
    */
   | { type: "download"; family: string }
-  /** Removes every build of a family from the cache, unloading it first if loaded. */
+  /**
+   * Removes every build of a family from the cache, unloading it first if loaded. The embedding
+   * model goes too when no other family is left, since Group tabs needs both.
+   */
   | { type: "delete"; family: string }
-  | { type: "generate"; request: GenerateRequest };
+  | { type: "generate"; request: GenerateRequest }
+  /** Turns each text into a vector, with the embedding model. For what the user is waiting on. */
+  | { type: "embed"; texts: string[] };
 
 /** Why a reply ended: it was done, it reached the token limit, or it was stopped. */
 export type FinishReason = "stop" | "length" | "abort";
 
 export interface HostResults {
-  models: ModelStatus[];
+  models: ModelsStatus;
   download: null;
   delete: null;
   /** The reply itself arrives as deltas. */
   generate: { finishReason: FinishReason };
+  /** One vector per text, in order. */
+  embed: number[][];
 }
 
 /** Error codes a client can act on; any other failure has only a message. */

@@ -1,211 +1,121 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
+import { EMBEDDER } from "../models";
 import type { GenerateRequest } from "../runtime/protocol";
-import { fitsContext, MAX_OUTPUT_TOKENS, promptTokens } from "./budget";
 import {
   groupByTopic,
-  groupingPrompt,
-  groupingSchema,
-  itemsThatFit,
-  MAX_ITEMS,
   MAX_NAME_CHARS,
-  maxTokensForGrouping,
-  parseGrouping,
-  readItemLines,
+  MAX_NAMING_TOKENS,
+  NAMING_SCHEMA,
+  namingPrompt,
+  parseName,
+  tabText,
 } from "./group-tabs";
-import { generate, TaskError } from "./host";
+import { embed, generate, TaskError } from "./host";
 
 vi.mock("./host", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./host")>()),
+  embed: vi.fn(),
   generate: vi.fn(),
 }));
 
-/** Answers each grouping request with `answer(prompt)`, and keeps the prompts asked. */
-function scriptReplies(answer: (prompt: string) => string) {
-  const prompts: string[] = [];
-  vi.mocked(generate).mockReset();
+const TOPICS = ["trip", "code", "food"];
+const items = (...titles: string[]) => titles.map((title) => ({ title, address: "a.com" }));
+/** The titles named in each naming request, and its temperature. */
+let asked: { titles: string[]; temperature: number }[];
+let answer: (titles: string[], temperature: number) => string;
+
+beforeEach(() => {
+  asked = [];
+  // A tab's vector is the topic word in its title; one with none points away from all the others.
+  let alone = TOPICS.length;
+  vi.mocked(embed).mockImplementation(async (texts) =>
+    texts.map((text) => {
+      const topic = TOPICS.findIndex((word) => text.includes(word));
+      return Array.from({ length: 20 }, (_, i) => (i === (topic < 0 ? alone : topic) ? 1 : 0)).map((x, _, all) => {
+        if (all.indexOf(1) >= TOPICS.length) alone++;
+        return x;
+      });
+    }),
+  );
+  answer = (titles) => JSON.stringify({ name: `${titles[0]} group` });
   vi.mocked(generate).mockImplementation((request: GenerateRequest) => {
-    const prompt = request.messages[1]?.content ?? "";
-    prompts.push(prompt);
-    return { result: Promise.resolve({ text: answer(prompt), finishReason: "stop" as const }), cancel() {} };
+    const titles = (request.messages[1]?.content ?? "").split("\n").map((line) => line.slice(2));
+    asked.push({ titles, temperature: request.temperature });
+    const text = answer(titles, request.temperature);
+    return { result: Promise.resolve({ text, finishReason: "stop" as const }), cancel() {} };
   });
-  return prompts;
-}
-
-/** A reply putting every line of the prompt in one group named `name`. */
-const allIn = (name: string) => (prompt: string) =>
-  JSON.stringify({ groups: [{ name, tabs: readItemLines(prompt).map((line) => line.n) }] });
-
-test("readItemLines reads each tab's number and title back from the prompt", () => {
-  const [, user] = groupingPrompt(
-    [
-      { title: "Lentil soup (vegan)", address: "bbcgoodfood.com/soup" },
-      { title: "", address: "example.org" },
-    ],
-    ["Trip"],
-  );
-  expect(readItemLines(user?.content ?? "")).toEqual([
-    { n: 1, title: "Lentil soup (vegan)" },
-    { n: 2, title: "Untitled" },
-  ]);
 });
 
-test("the prompt numbers each tab, one a line with its address, and names existing groups", () => {
-  const [system, user] = groupingPrompt(
-    [
-      { title: "Lentil soup\nrecipe", address: "bbcgoodfood.com/soup" },
-      { title: "", address: "example.org" },
-      { title: "Doc", address: `docs.google.com/document/d/${"a".repeat(80)}` },
-    ],
-    ["Travel", "  "],
-  );
-  expect(system?.content).toContain("exactly one group");
-  expect(user?.content).toBe(
-    [
-      "Existing groups: Travel",
-      "",
-      "Tabs:",
-      "1. Lentil soup recipe (bbcgoodfood.com/soup)",
-      "2. Untitled (example.org)",
-      `3. Doc (docs.google.com/document/d/${"a".repeat(52)}…)`,
-    ].join("\n"),
+test("a tab's text is the instruction, its title and its address", () => {
+  expect(tabText({ title: " Lisbon\n hotels ", address: "example.com/stay" })).toBe(
+    `${EMBEDDER.instruction}Lisbon hotels example.com/stay`,
   );
 });
 
-test("long titles are shortened", () => {
-  const [, user] = groupingPrompt([{ title: "x".repeat(200), address: "a.com" }], []);
-  expect(user?.content).toBe(`Tabs:\n1. ${"x".repeat(79)}… (a.com)`);
+test("long titles and addresses are cut so the text always fits the model, without splitting a character", () => {
+  const text = tabText({ title: "x".repeat(500), address: `a.com/${"y".repeat(500)}` });
+  expect(text.slice(EMBEDDER.instruction.length)).toBe(`${"x".repeat(120)} a.com/${"y".repeat(74)}`);
+  for (const char of ["東", "é", "🍲"]) {
+    const tab = tabText({ title: char.repeat(500), address: char.repeat(500) }).slice(EMBEDDER.instruction.length);
+    // At worst a token a byte, beside the instruction and the tokens around the text.
+    expect(new TextEncoder().encode(tab).length).toBeLessThan(EMBEDDER.maxTokens - 20);
+    expect(new Set(tab)).toEqual(new Set([char, " "]));
+  }
 });
 
-test("a request takes every short line, up to MAX_ITEMS", () => {
-  const short = Array.from({ length: MAX_ITEMS + 5 }, (_, i) => ({ title: `Tab ${i}`, address: "a.com" }));
-  expect(itemsThatFit(short, [])).toBe(MAX_ITEMS);
-});
-
-test("long lines in a script that takes a token a character make a request take fewer", () => {
-  const long = Array.from({ length: MAX_ITEMS }, () => ({
-    title: "東".repeat(80),
-    address: `example.jp/${"記".repeat(70)}`,
-  }));
-  const fit = itemsThatFit(long, []);
-  expect(fit).toBeGreaterThan(10);
-  expect(fit).toBeLessThan(MAX_ITEMS);
-  const prompt = groupingPrompt(long.slice(0, fit), []);
-  const tokens = promptTokens(prompt);
-  expect(fitsContext(tokens, maxTokensForGrouping(fit))).toBe(true);
-});
-
-test("the schema allows only the numbers in the prompt", () => {
-  const schema = JSON.parse(groupingSchema(3));
-  expect(schema.properties.groups.items.properties.tabs.items.enum).toEqual([1, 2, 3]);
-  expect(schema.required).toEqual(["groups"]);
-  expect(schema.properties.groups.maxItems).toBe(3);
-});
-
-test("the token limit grows with the tabs and stays capped", () => {
-  expect(maxTokensForGrouping(10)).toBeGreaterThan(maxTokensForGrouping(2));
-  expect(maxTokensForGrouping(1000)).toBe(MAX_OUTPUT_TOKENS);
-  // A full request still has room for every tab in a group of its own.
-  expect(maxTokensForGrouping(MAX_ITEMS)).toBe(64 + 32 * MAX_ITEMS);
-});
-
-test("a valid reply becomes groups of indexes from 0, without empty groups", () => {
-  const reply = JSON.stringify({
-    groups: [
-      { name: " Cooking ", tabs: [1, 3] },
-      { name: "Empty", tabs: [] },
-      { name: "Code", tabs: [2] },
-    ],
-  });
-  expect(parseGrouping(reply, 4)).toEqual([
-    { name: "Cooking", items: [0, 2] },
-    { name: "Code", items: [1] },
-  ]);
-});
-
-test("a long name is shortened", () => {
-  const [group] = parseGrouping(JSON.stringify({ groups: [{ name: "n".repeat(99), tabs: [1] }] }), 1) as {
-    name: string;
-  }[];
-  expect(group?.name).toHaveLength(MAX_NAME_CHARS);
-});
-
-test.each([
-  ["{ nope", "not JSON"],
-  ["[]", "no groups"],
-  ['{"groups":[{"name":"  ","tabs":[1]}]}', "a group without a name"],
-  ['{"groups":[{"name":"A"}]}', "A has no tabs"],
-  ['{"groups":[{"name":"A","tabs":[0]}]}', "unknown tab 0"],
-  ['{"groups":[{"name":"A","tabs":[3]}]}', "unknown tab 3"],
-  ['{"groups":[{"name":"A","tabs":[1.5]}]}', "unknown tab 1.5"],
-])("rejects %s", (reply, problem) => {
-  expect(parseGrouping(reply, 2)).toEqual({ problem });
-});
-
-test("a name matching an existing group as the prompt showed it comes back as the group's full title", () => {
-  const long = "Research for the kitchen renovation and its budget";
-  const [, user] = groupingPrompt([{ title: "Tiles", address: "a.com" }], [long]);
-  const shown = user?.content.match(/^Existing groups: (.*)$/m)?.[1] ?? "";
-  expect(shown).toHaveLength(MAX_NAME_CHARS);
-  const reply = JSON.stringify({
-    groups: [
-      { name: shown.toUpperCase(), tabs: [1] },
-      { name: "Other", tabs: [] },
-    ],
-  });
-  expect(parseGrouping(reply, 1, [long, "Travel"])).toEqual([{ name: long, items: [0] }]);
-});
-
-test("shortening never splits a character made of two code units, such as an emoji", () => {
-  const name = `${"a".repeat(38)}🍲🍲`;
-  const [group] = parseGrouping(JSON.stringify({ groups: [{ name: `${name}x`, tabs: [1] }] }), 1) as { name: string }[];
-  expect(group?.name).toBe(`${"a".repeat(38)}🍲…`);
-});
-
-test("a tab in two groups stays in the first, and a group left empty by that is dropped", () => {
-  const reply = '{"groups":[{"name":"A","tabs":[1,2]},{"name":"B","tabs":[2,3]},{"name":"C","tabs":[1]}]}';
-  expect(parseGrouping(reply, 3)).toEqual([
-    { name: "A", items: [0, 1] },
-    { name: "B", items: [2] },
-  ]);
-});
-
-test("two existing groups that look the same once shortened both mean the first", () => {
-  const first = `${"x".repeat(45)} budget`;
-  const second = `${"x".repeat(45)} tiles`;
-  const reply = JSON.stringify({ groups: [{ name: `${"x".repeat(39)}…`, tabs: [1] }] });
-  expect(parseGrouping(reply, 1, [first, second])).toEqual([{ name: first, items: [0] }]);
-});
-
-const manyTabs = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Tab ${i}`, address: "a.com" }));
-
-test("tabs past what one request takes go in another, which can add to the groups the first made", async () => {
-  const prompts = scriptReplies(allIn("reading"));
-  const groups = await groupByTopic(manyTabs(MAX_ITEMS + 3), ["Work"], { family: "f" });
-  expect(prompts).toHaveLength(2);
-  expect(prompts[1]).toMatch(/^Existing groups: Work, reading\n/);
-  expect(readItemLines(prompts[1] ?? "")).toHaveLength(3);
+test("tabs that are alike become a group, named on its own, and a tab like no other is left out", async () => {
+  const groups = await groupByTopic(items("trip 1", "code 1", "trip 2", "news", "code 2"), [], { family: "f" });
   expect(groups).toEqual([
-    { name: "reading", items: Array.from({ length: MAX_ITEMS }, (_, i) => i) },
-    { name: "reading", items: [MAX_ITEMS, MAX_ITEMS + 1, MAX_ITEMS + 2] },
+    { name: "trip 1 group", items: [0, 2] },
+    { name: "code 1 group", items: [1, 4] },
   ]);
-});
-
-test("a later request that fails keeps the groups the earlier ones made", async () => {
-  const prompts = scriptReplies((prompt) => (prompt.startsWith("Existing") ? "{ not json" : allIn("Reading")(prompt)));
-  const groups = await groupByTopic(manyTabs(MAX_ITEMS + 3), [], { family: "f" });
-  expect(prompts).toHaveLength(3);
-  expect(groups).toEqual([{ name: "Reading", items: Array.from({ length: MAX_ITEMS }, (_, i) => i) }]);
-});
-
-test("a first request that fails twice throws", async () => {
-  scriptReplies(() => "{ not json");
-  await expect(groupByTopic(manyTabs(3), [], { family: "f" })).rejects.toBeInstanceOf(TaskError);
-});
-
-test("a later request that fails for a reason other than the model or host is not hidden", async () => {
-  scriptReplies((prompt) => {
-    if (prompt.startsWith("Existing")) throw new TypeError("a bug");
-    return allIn("Reading")(prompt);
+  expect(asked).toEqual([
+    { titles: ["trip 1", "trip 2"], temperature: 0 },
+    { titles: ["code 1", "code 2"], temperature: 0 },
+  ]);
+  expect(vi.mocked(generate).mock.lastCall?.[0]).toMatchObject({
+    family: "f",
+    priority: "user",
+    maxTokens: MAX_NAMING_TOKENS,
+    jsonSchema: NAMING_SCHEMA,
   });
-  await expect(groupByTopic(manyTabs(MAX_ITEMS + 3), [], { family: "f" })).rejects.toBeInstanceOf(TypeError);
+});
+
+test("a tab like those in an existing group joins it, with no name asked for", async () => {
+  const existing = [items("food 1"), items("trip 1", "trip 2")];
+  expect(await groupByTopic(items("trip 3", "news"), existing, { family: "f" })).toEqual([{ existing: 1, items: [0] }]);
+  expect(asked).toEqual([]);
+});
+
+test("a name that doesn't check out is asked for again, with some randomness", async () => {
+  answer = (_titles, temperature) => (temperature === 0 ? '{"name":"Tri' : '{"name":"Trip"}');
+  expect(await groupByTopic(items("trip 1", "trip 2"), [], { family: "f" })).toEqual([{ name: "Trip", items: [0, 1] }]);
+  expect(asked.map((each) => each.temperature)).toEqual([0, 0.7]);
+});
+
+test("a group that gets no name in two tries is left out, and the others stay", async () => {
+  answer = (titles) => (titles[0]?.startsWith("trip") ? "{}" : '{"name":"Code"}');
+  const groups = await groupByTopic(items("trip 1", "trip 2", "code 1", "code 2"), [], { family: "f" });
+  expect(groups).toEqual([{ name: "Code", items: [2, 3] }]);
+});
+
+test("a host failure is passed on", async () => {
+  vi.mocked(embed).mockRejectedValueOnce(new TaskError("missing", "not-downloaded"));
+  await expect(groupByTopic(items("trip 1", "trip 2"), [], { family: "f" })).rejects.toMatchObject({
+    reason: "not-downloaded",
+  });
+});
+
+test("the naming prompt lists the first titles, shortened, one a line", () => {
+  expect(namingPrompt(["Hotels\nin Lisbon", ""])[1]?.content).toBe("- Hotels in Lisbon\n- Untitled");
+  const lines = namingPrompt(Array.from({ length: 50 }, () => "x".repeat(200)))[1]?.content.split("\n");
+  expect(lines).toHaveLength(20);
+  expect(lines?.[0]).toBe(`- ${"x".repeat(80)}`);
+});
+
+test("a reply counts only with a name in it, which comes back on one line and not too long", () => {
+  expect(parseName('{"name":" Lisbon\\n trip "}')).toBe("Lisbon trip");
+  expect(parseName(JSON.stringify({ name: "n".repeat(99) }))).toHaveLength(MAX_NAME_CHARS);
+  for (const reply of ['{"name":" "}', '{"name":["Trip"]}', '{"name":"Trip', "null", "[]"])
+    expect(parseName(reply)).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 // What every task shares: one connection to the model host per context, one
-// way to stream a reply, and host failures turned into reasons a feature can
+// way to stream a reply and to compare texts, and host failures turned into reasons a feature can
 // act on. Features see only the tasks and TaskError, never the host or its
 // protocol.
 import type { PendingRequest } from "../runtime/client";
@@ -42,6 +42,15 @@ function toTaskError(error: unknown, family?: string): TaskError {
   if (error instanceof TaskError) return error;
   const reason = error instanceof HostRequestError ? error.code : undefined;
   return new TaskError(error instanceof Error ? error.message : String(error), reason, { family, cause: error });
+}
+
+/** One vector per text, in order: the closer two point, the more alike the texts. Rejects only with TaskError. */
+export async function embed(texts: string[]): Promise<number[][]> {
+  try {
+    return await hostClient().request({ type: "embed", texts }).result;
+  } catch (error) {
+    throw toTaskError(error);
+  }
 }
 
 /** A finished reply. */

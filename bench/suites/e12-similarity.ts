@@ -1,11 +1,12 @@
 // E12, grouping tabs by similarity: an embedding model (Harrier) finds which tabs go together, code
 // makes the groups, and the chat model only names them. Scored on E8's five windows and on six
-// written later, for each Harrier size in the package, next to Nook's own grouping prompt when asked
-// for. A second button tries it on the browser's open tabs; those results are shown on the page and
+// written later, for each Harrier size in the package, next to the prompt Nook had before this,
+// when asked for. A second button tries it on the browser's open tabs; those results are shown on the page and
 // never saved.
+
+import { cosineDistances } from "../../extension/core/tasks/cluster";
+import { MAX_NAMING_TOKENS, NAMING_SCHEMA, namingPrompt, parseName } from "../../extension/core/tasks/group-tabs";
 import shared from "../../models/models.json";
-import type { Linkage } from "../lib/cluster";
-import { cosineDistances } from "../lib/cluster";
 import type { TestWindow, WindowTab } from "../lib/fixtures";
 import { NEW_WINDOWS, WINDOWS } from "../lib/fixtures";
 import type { Partition, Variant } from "../lib/grouping-quality";
@@ -13,38 +14,29 @@ import { groupWindow, keyPartition, pairScore, scoreVariant, VARIANTS } from "..
 import { harrierBuilds } from "../lib/harrier";
 import type { BenchModel } from "../lib/models";
 import type { HarrierBuild } from "../lib/protocol";
-import type { Grouping, NamedGroup } from "../lib/similarity-groups";
-import {
-  joinSameNames,
-  MAX_NAMING_TOKENS,
-  NAMING_SCHEMA,
-  namingPrompt,
-  parseName,
-  similarityGroups,
-  tabTexts,
-} from "../lib/similarity-groups";
+import type { NamedGroup } from "../lib/similarity-groups";
+import { joinSameNames, similarityGroups, tabTexts } from "../lib/similarity-groups";
 import type { RunContext } from "./context";
 import { clip, mean, median, preferredVariant, request, usable, withModel } from "./context";
 
 /**
- * How each model's distances become groups. Picked on E8's windows with the original models' weights
+ * How far apart each model's groups may be on average and still join. Nook's own for the model it ships. Picked on E8's windows with the original models' weights
  * compressed the same way, before the new windows were scored.
  */
-const PICKED: Record<string, Grouping> = {
-  "harrier-0.6b": { linkage: "average", cutoff: 0.24 },
-  "harrier-270m": { linkage: "average", cutoff: 0.2 },
+const PICKED: Record<string, number> = {
+  "harrier-0.6b": 0.24,
+  [shared.embedder.id]: shared.embedder.cutoff,
 };
-const LINKAGES: Linkage[] = ["average", "complete"];
 const CUTOFFS = [0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26, 0.28, 0.3];
 const CHAT_FAMILIES = ["Qwen3.5-2B", "Qwen3.5-4B"];
 const ALL_WINDOWS = [...WINDOWS, ...NEW_WINDOWS];
 
 const shipped = VARIANTS[0] as Variant;
 
-const picked = ({ id }: HarrierBuild): Grouping => {
-  const grouping = PICKED[id];
-  if (!grouping) throw new Error(`No cutoff picked for ${id}`);
-  return grouping;
+const picked = ({ id }: HarrierBuild): number => {
+  const cutoff = PICKED[id];
+  if (cutoff === undefined) throw new Error(`No cutoff picked for ${id}`);
+  return cutoff;
 };
 
 /** Runs `body`, which loads a Harrier model, then unloads it and drops WebLLM's stored copy of its files. */
@@ -106,11 +98,9 @@ async function usableHarriers(ctx: RunContext): Promise<HarrierBuild[]> {
   });
 }
 
-/** Mean pair F1 over `windows` for one way of grouping. */
-const meanF1 = (windows: readonly TestWindow[], distances: Map<string, number[][]>, grouping: Grouping) =>
-  mean(
-    windows.map((w) => pairScore(similarityGroups(distances.get(w.id) as number[][], grouping), keyPartition(w)).f1),
-  );
+/** Mean pair F1 over `windows` at one cutoff. */
+const meanF1 = (windows: readonly TestWindow[], distances: Map<string, number[][]>, cutoff: number) =>
+  mean(windows.map((w) => pairScore(similarityGroups(distances.get(w.id) as number[][], cutoff), keyPartition(w)).f1));
 
 const scoreSets = (score: (windows: readonly TestWindow[]) => number | null) => ({
   e8Windows: score(WINDOWS),
@@ -153,20 +143,12 @@ async function scoreHarrier(ctx: RunContext, build: HarrierBuild) {
         firstLoadMs: first.ms,
         loadMs: again.ms,
         vramGB,
-        picked: picked(build),
+        cutoff: picked(build),
         f1,
         medianMs: median(times),
         // [E8's windows, the new ones] at each cutoff, to see how much the picked one matters.
-        otherSettings: Object.fromEntries(
-          LINKAGES.map((linkage) => [
-            linkage,
-            Object.fromEntries(
-              CUTOFFS.map((cutoff) => [
-                cutoff,
-                [WINDOWS, NEW_WINDOWS].map((set) => meanF1(set, distances, { linkage, cutoff })),
-              ]),
-            ),
-          ]),
+        otherCutoffs: Object.fromEntries(
+          CUTOFFS.map((cutoff) => [cutoff, [WINDOWS, NEW_WINDOWS].map((set) => meanF1(set, distances, cutoff))]),
         ),
         windows,
       },
@@ -247,7 +229,7 @@ export async function runSimilarity(ctx: RunContext) {
       const { named, own } = run.result;
       if (own)
         ctx.log(
-          `${model.label}, Nook's prompt on the new windows: pair F1 ${own.summary.f1?.toFixed(2) ?? "n/a"}, ${own.summary.valid} replies checked out.`,
+          `${model.label}, Nook 0.9's prompt on the new windows: pair F1 ${own.summary.f1?.toFixed(2) ?? "n/a"}, ${own.summary.valid} replies checked out.`,
         );
       models[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, named, shippedOnNewWindows: own };
     } catch (error) {
@@ -275,7 +257,7 @@ export type OwnGrouping = {
 };
 
 /**
- * Groups `tabs` with each Harrier model and with each downloaded chat model's shipped prompt. Moves
+ * Groups `tabs` with each Harrier model and with each downloaded chat model and the prompt Nook had before. Moves
  * nothing. `show` gets each result for the page; the return value, for the results block, has no
  * titles, names or addresses in it.
  */
@@ -323,15 +305,15 @@ export async function runOwnTabs(ctx: RunContext, tabs: WindowTab[], show: (resu
           const result = await nameGroups(ctx, tabs, groups);
           add(`${name}, named by ${model.label}`, ms + result.ms, joinSameNames(result.named));
         }
-        ctx.status(`${model.label}: Nook's own prompt`);
+        ctx.status(`${model.label}: Nook 0.9's prompt`);
         const own = await groupWindow(
           window,
           shipped,
           tabs.map((_, i) => i),
           generate(ctx),
         );
-        if (own.groups) add(`Nook today, ${model.label}`, own.ms, own.groups);
-        else ctx.log(`${model.label}: the reply to Nook's prompt didn't check out (${own.problem}).`);
+        if (own.groups) add(`Nook 0.9, ${model.label}`, own.ms, own.groups);
+        else ctx.log(`${model.label}: the reply to Nook 0.9's prompt didn't check out (${own.problem}).`);
       },
       shared.contextWindow,
     );

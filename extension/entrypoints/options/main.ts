@@ -3,10 +3,10 @@
 import { loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { downloadOf, FAMILIES, findFamily, gigabytes } from "../../core/models";
+import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
-import type { ModelStatus, OffscreenMessage } from "../../core/runtime/protocol";
+import type { ModelsStatus, OffscreenMessage } from "../../core/runtime/protocol";
 import { getSettings, parseSites, updateSettings } from "../../core/settings";
 import { languageLabel, TARGET_LANGUAGES } from "../../features/translate/languages";
 
@@ -155,9 +155,9 @@ async function refreshModel(failure?: string): Promise<void> {
   const check = ++checks;
   const overtaken = () => check !== checks;
   const family = await chosenFamily();
-  let statuses: ModelStatus[];
+  let status: ModelsStatus;
   try {
-    statuses = await client.request({ type: "models" }).result;
+    status = await client.request({ type: "models" }).result;
   } catch (error) {
     if (overtaken()) return;
     downloadButton.hidden = deleteButton.hidden = true;
@@ -173,25 +173,42 @@ async function refreshModel(failure?: string): Promise<void> {
   if (overtaken()) return;
   // WebGPU answered this time, so what an earlier failed check hid comes back.
   modelChoice.hidden = idleField.hidden = false;
-  for (const status of statuses) {
-    const detail = document.querySelector(`.detail[data-family="${CSS.escape(status.family)}"]`);
-    if (detail) detail.textContent = status.downloaded ? " Downloaded." : "";
+  for (const each of status.families) {
+    const detail = document.querySelector(`.detail[data-family="${CSS.escape(each.family)}"]`);
+    if (detail) detail.textContent = each.downloaded ? " Downloaded." : "";
   }
-  const status = statuses.find((s) => s.family === family.id);
+  const chosen = status.families.find((each) => each.family === family.id);
   // A download started before this page opened keeps going; show its progress again.
-  if (status?.downloading) return void downloadModel(family);
-  const downloaded = status?.downloaded ?? false;
+  if (chosen?.downloading) return void downloadModel(family);
+  const downloaded = chosen?.downloaded ?? false;
+  // The embedding model comes with the family. It is missing on its own when the family was
+  // downloaded by a version of Nook that didn't have it yet.
+  const embedderMissing = !status.embedderDownloaded;
+  const embedderSize = gigabytes(downloadOf(EMBEDDER));
   modelStatus.textContent =
     failure ??
     (downloaded
-      ? `${family.label} is downloaded and ready.`
-      : `${family.label} isn't downloaded yet. Translation and summaries need it.`);
+      ? `${family.label} is downloaded and ready.${
+          embedderMissing
+            ? ` Grouping tabs by topic also needs ${EMBEDDER.label}, a small model that finds the tabs that go together.`
+            : ""
+        }`
+      : `${family.label} isn't downloaded yet. Translation, summaries and grouping tabs by topic need it.${
+          embedderMissing
+            ? ` The download includes ${EMBEDDER.label} (${embedderSize}), a small model that finds the tabs that go together.`
+            : ""
+        }`);
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
-  downloadButton.hidden = downloaded && failure === undefined;
-  downloadButton.textContent = downloaded
-    ? `Load ${family.label} again`
-    : `Download ${family.label} (${sizeOf(family)})`;
+  downloadButton.hidden = downloaded && !embedderMissing && failure === undefined;
+  if (!downloaded) {
+    const size = downloadOf(family) + (embedderMissing ? downloadOf(EMBEDDER) : 0);
+    downloadButton.textContent = `Download ${family.label} (${gigabytes(size)})`;
+  } else {
+    downloadButton.textContent = embedderMissing
+      ? `Download ${EMBEDDER.label} (${embedderSize})`
+      : `Load ${family.label} again`;
+  }
   deleteButton.hidden = !downloaded;
   deleteButton.textContent = `Delete ${family.label}`;
 }

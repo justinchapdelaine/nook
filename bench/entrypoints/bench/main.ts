@@ -1,7 +1,6 @@
 // The benchmark page: downloads models on request, runs one experiment at a
 // time, and keeps the results block up to date.
 import { TABS_PERMISSION } from "../../../extension/core/permissions";
-import { itemsThatFit } from "../../../extension/core/tasks/group-tabs";
 import { NO_GROUP } from "../../../extension/features/tabs/group-by-site";
 import { prepareTopics } from "../../../extension/features/tabs/group-by-topic";
 import { isWebUrl } from "../../../extension/features/tabs/urls";
@@ -12,6 +11,7 @@ import type { GpuInfo } from "../../lib/protocol";
 import type { Results } from "../../lib/results";
 import { clearResults, formatResults, loadResults, saveSection, updateSection } from "../../lib/results";
 import { KEYS } from "../../lib/storage-keys";
+import { itemsThatFit } from "../../lib/window-prompt";
 import type { RunContext } from "../../suites/context";
 import { runPackageCheck } from "../../suites/e0-package";
 import { runHosting } from "../../suites/e1-hosting";
@@ -334,7 +334,7 @@ async function runOnOwnTabs(card: HTMLElement): Promise<void> {
       web.map((tab, id) => ({ id, ...tab, pinned: false, groupId: NO_GROUP })),
       [],
     );
-    const tabs = web.slice(0, itemsThatFit(items, []));
+    const tabs = web.slice(0, itemsThatFit(items));
     if (tabs.length < 2) throw new Error("This window has fewer than two web pages open");
     if (tabs.length < web.length) ctx.log(`Using the first ${tabs.length} of ${web.length} tabs.`);
     return runOwnTabs(ctx, tabs, showGrouping);

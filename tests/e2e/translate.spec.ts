@@ -27,11 +27,11 @@ test("the settings page downloads and deletes the model, and says the download i
   await openSettings(page, extensionId);
   await expect(page.locator("#model")).toContainText("That download is the only time Nook uses the network");
   await expect(page.locator("#model-status")).toHaveText(
-    "Qwen3.5 2B isn't downloaded yet. Translation and summaries need it.",
+    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Harrier 270M \(0\.2 GB\)/,
   );
   await expect(page.getByRole("radio", { name: /Qwen3\.5 2B/ })).toBeChecked();
   await expect(page.getByText(/Qwen3\.5 0\.8B.*translates noticeably worse/)).toBeVisible();
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   // The pressed button hid while it worked, so keyboard focus moves to the one shown now.
   await expect(page.getByRole("button", { name: "Delete Qwen3.5 2B" })).toBeFocused();
@@ -39,7 +39,7 @@ test("the settings page downloads and deletes the model, and says the download i
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   await page.getByRole("button", { name: "Delete Qwen3.5 2B" }).click();
   await expect(page.locator("#model-status")).toHaveText(
-    "Qwen3.5 2B isn't downloaded yet. Translation and summaries need it.",
+    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Harrier 270M \(0\.2 GB\)/,
   );
 });
 
@@ -182,7 +182,7 @@ test("with no model loaded, the model host closes well before the idle time", as
   // Checking the models opens the host, and with none downloaded it loads nothing.
   await openSettings(page, extensionId);
   await expect(page.locator("#model-status")).toHaveText(
-    "Qwen3.5 2B isn't downloaded yet. Translation and summaries need it.",
+    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Harrier 270M \(0\.2 GB\)/,
   );
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   await page.goto("about:blank");
@@ -345,7 +345,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
   await openSettings(page, extensionId);
   // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory: after the files are cached.
   await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText(
     "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B above.",
   );
@@ -357,7 +357,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
 test("a download that loses the network says so", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
   await failNextLoad(page, "network|Failed to fetch");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.1 GB)" }).click();
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" }).click();
   await expect(page.locator("#model-status")).toContainText(
     "The model's files couldn't be downloaded. Check the network connection",
   );

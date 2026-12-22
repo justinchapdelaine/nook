@@ -3,14 +3,19 @@ import type { Engine } from "./engine";
 import { HostError } from "./engine";
 import type { HostState } from "./host";
 import { createHost } from "./host";
-import type { GenerateRequest, HostMessage } from "./protocol";
+import type { GenerateRequest, HostMessage, ModelsStatus } from "./protocol";
 
-/** An engine with nothing cached until loaded, whose replies stream one word every 5 ms until aborted. */
-function fakeEngine(words = ["un", "deux", "trois"]): Engine & { loads: string[] } {
+/**
+ * An engine with nothing cached until loaded, whose replies stream one word every 5 ms until
+ * aborted. `loads` lists the builds loaded, `embedder` the embedding model's loads and unloads.
+ */
+function fakeEngine(words = ["un", "deux", "trois"]): Engine & { loads: string[]; embedder: string[] } {
   const cached = new Set<string>();
   const loads: string[] = [];
+  const embedder: string[] = [];
   return {
     loads,
+    embedder,
     hasF16: async () => true,
     isCached: async (build) => cached.has(build.id),
     load: async (build, onProgress) => {
@@ -19,6 +24,13 @@ function fakeEngine(words = ["un", "deux", "trois"]): Engine & { loads: string[]
       onProgress("done", 1);
     },
     unload: async () => {},
+    loadEmbedder: async (build, onProgress) => {
+      embedder.push("load");
+      cached.add(build.id);
+      onProgress("done", 1);
+    },
+    unloadEmbedder: async () => void embedder.push("unload"),
+    embed: async (texts) => texts.map((text) => [text.length]),
     remove: async (build) => void cached.delete(build.id),
     generate: async (_request, onDelta, signal) => {
       for (const word of words) {
@@ -85,7 +97,7 @@ describe("host", () => {
     expect((await done).at(-1)).toMatchObject({
       kind: "error",
       code: "no-space",
-      error: "the model needs 1.1 GB and 0.5 GB is free",
+      error: "the model needs 1.3 GB and 0.5 GB is free",
     });
     expect(engine.loads).toEqual([]);
   });
@@ -150,9 +162,11 @@ describe("host", () => {
     expect((await first.done).at(-1)).toMatchObject({ kind: "error", code: "cancelled" });
     const status = await call(host, 2, 1, { id: 1, request: { type: "models" } }).done;
     expect(status.at(-1)).toMatchObject({
-      result: expect.arrayContaining([
-        { family: "Qwen3.5-2B", build: expect.any(String), downloaded: false, downloading: true },
-      ]),
+      result: {
+        families: expect.arrayContaining([
+          { family: "Qwen3.5-2B", build: expect.any(String), downloaded: false, downloading: true },
+        ]),
+      },
     });
     const second = call(host, 2, 2, { id: 2, request: { type: "download", family: "Qwen3.5-2B" } });
     finish();
@@ -214,6 +228,88 @@ describe("host", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("the embedding model", () => {
+    const download = (host: ReturnType<typeof createHost>, id: number, family = "Qwen3.5-2B") =>
+      call(host, 1, id, { id, request: { type: "download", family } }).done;
+    const embed = (host: ReturnType<typeof createHost>, id: number) =>
+      call(host, 1, id, { id, request: { type: "embed", texts: ["a", "bcd"] } }).done;
+    const downloaded = async (host: ReturnType<typeof createHost>, id: number) => {
+      const reply = (await call(host, 1, id, { id, request: { type: "models" } }).done).at(-1);
+      return (reply as { result: ModelsStatus }).result.embedderDownloaded;
+    };
+
+    it("won't be downloaded to group tabs", async () => {
+      const engine = fakeEngine();
+      const messages = await embed(
+        createHost(engine, () => {}),
+        1,
+      );
+      expect(messages.at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
+      expect(engine.embedder).toEqual([]);
+    });
+
+    it("comes with a family's download, whose progress covers both", async () => {
+      const engine = fakeEngine();
+      const host = createHost(engine, () => {});
+      expect(await downloaded(host, 1)).toBe(false);
+      const progress = (await download(host, 2)).flatMap((m) => (m.kind === "progress" ? [m.fraction] : []));
+      expect(progress).toEqual([expect.closeTo(185 / (185 + 1083)), 1]);
+      expect(await downloaded(host, 3)).toBe(true);
+      // Another family needs only its own files.
+      await download(host, 4, "Qwen3.5-0.8B");
+      expect(engine.embedder.filter((event) => event === "load")).toHaveLength(1);
+    });
+
+    it("doesn't keep the family from downloading when its own download fails", async () => {
+      const engine = fakeEngine();
+      engine.loadEmbedder = async () => {
+        throw new HostError("network", "Failed to fetch");
+      };
+      const host = createHost(engine, () => {});
+      expect((await download(host, 1)).at(-1)).toMatchObject({ kind: "error", code: "network" });
+      expect(engine.loads).toHaveLength(1);
+      const reply = await call(host, 1, 2, { id: 2, request: { type: "generate", request: generate("user") } }).done;
+      expect(reply.at(-1)).toMatchObject({ kind: "result" });
+    });
+
+    it("makes way while a family loads, then loads beside it and stays", async () => {
+      const engine = fakeEngine();
+      const host = createHost(engine, () => {});
+      await download(host, 1);
+      expect(engine.embedder).toEqual(["load", "unload"]);
+      expect((await embed(host, 2)).at(-1)).toMatchObject({ kind: "result", result: [[1], [3]] });
+      await embed(host, 3);
+      expect(engine.embedder).toEqual(["load", "unload", "load"]);
+      // The family is still there, so a reply doesn't load it again.
+      await call(host, 1, 4, { id: 4, request: { type: "generate", request: generate("user") } }).done;
+      expect(engine.loads).toHaveLength(1);
+    });
+
+    it("loads again after it failed", async () => {
+      const engine = fakeEngine();
+      const host = createHost(engine, () => {});
+      await download(host, 1);
+      const embed0 = engine.embed;
+      engine.embed = async () => {
+        engine.embed = embed0;
+        throw new Error("Device lost");
+      };
+      expect((await embed(host, 2)).at(-1)).toMatchObject({ kind: "error", error: "Device lost" });
+      expect((await embed(host, 3)).at(-1)).toMatchObject({ kind: "result" });
+      expect(engine.embedder).toEqual(["load", "unload", "load", "load"]);
+    });
+
+    it("is deleted with the last family", async () => {
+      const host = createHost(fakeEngine(), () => {});
+      await download(host, 1);
+      await download(host, 2, "Qwen3.5-0.8B");
+      await call(host, 1, 3, { id: 3, request: { type: "delete", family: "Qwen3.5-2B" } }).done;
+      expect(await downloaded(host, 4)).toBe(true);
+      await call(host, 1, 5, { id: 5, request: { type: "delete", family: "Qwen3.5-0.8B" } }).done;
+      expect(await downloaded(host, 6)).toBe(false);
+    });
   });
 
   it("tells whether a model is loaded, for the document's idle time", async () => {

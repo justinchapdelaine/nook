@@ -1,6 +1,8 @@
 // Group tabs by topic, against the scripted fake engine (tests/e2e/fake-engine.ts),
-// which groups each tab by the first word of its title.
+// which finds tabs alike when their titles start with the same word, and names
+// a group after that word.
 import type { Page } from "@playwright/test";
+import { CACHE } from "./fake-engine-keys";
 import { expect, nookTest as test } from "./fixtures";
 import { badge, closeLastTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
 import { downloadModel } from "./translate-helpers";
@@ -45,7 +47,7 @@ test("with the model, tabs are grouped by topic, and undo puts them back", async
   expect(await windowTabs(page)).toEqual(before);
 });
 
-test("a new tab joins the existing group the model names", async ({ context }) => {
+test("a new tab joins the existing group whose tabs are like it, whatever the group's name", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await downloadModel(page);
   await openTabs(page, [
@@ -54,9 +56,14 @@ test("a new tab joins the existing group the model names", async ({ context }) =
   ]);
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "topic" });
 
+  await page.evaluate(async () => {
+    const [group] = await chrome.tabGroups.query({ title: "Trip" });
+    if (group) await chrome.tabGroups.update(group.id, { title: "Holiday" });
+  });
+
   await openTabs(page, [["http://c.test/", "Trip museums"]]);
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 1, by: "topic" });
-  expect(await groupsOf(page)).toEqual({ Trip: ["http://a.test/", "http://b.test/", "http://c.test/"] });
+  expect(await groupsOf(page)).toEqual({ Holiday: ["http://a.test/", "http://b.test/", "http://c.test/"] });
 });
 
 test("tabs closed while the model answers are left out, and the badge shows the wait", async ({ context }) => {
@@ -74,7 +81,7 @@ test("tabs closed while the model answers are left out, and the badge shows the 
   expect(await groupsOf(page)).toEqual({ Slow: ["http://a.test/", "http://b.test/"] });
 });
 
-test("a reply that doesn't check out is asked for again", async ({ context }) => {
+test("a name that doesn't check out is asked for again", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await downloadModel(page);
   await openTabs(page, [
@@ -85,12 +92,12 @@ test("a reply that doesn't check out is asked for again", async ({ context }) =>
   expect(await groupsOf(page)).toEqual({ Garden: ["http://a.test/", "http://b.test/"] });
 });
 
-test("when the model's answers don't check out twice, tabs are grouped by site", async ({ context }) => {
+test("when no group gets a name in two tries, tabs are grouped by site", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await downloadModel(page);
   await openTabs(page, [
-    ["http://a.example.com/", "badjson one"],
-    ["http://b.example.com/", "Two"],
+    ["http://a.example.com/", "Badjson one"],
+    ["http://b.example.com/", "Badjson two"],
     ["http://other.test/", "Three"],
   ]);
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
@@ -109,7 +116,7 @@ test("without a downloaded model, tabs are grouped by site", async ({ context })
   expect(await groupsOf(page)).toEqual({ "example.com": ["http://a.example.com/", "http://b.example.com/"] });
 });
 
-test("when the model puts every tab in a group of its own, tabs are grouped by site", async ({ context }) => {
+test("when no tab is like another, tabs are grouped by site", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await downloadModel(page);
   await openTabs(page, [
@@ -120,25 +127,45 @@ test("when the model puts every tab in a group of its own, tabs are grouped by s
   expect(await groupsOf(page)).toEqual({ "example.com": ["http://a.example.com/", "http://b.example.com/"] });
 });
 
-test("tabs past what one request takes are asked about in another, so one press groups them all", async ({
-  context,
-}) => {
+test("a big window with long titles is grouped in one press", async ({ context }) => {
   const page = context.pages()[0] as Page;
   await downloadModel(page);
-  // Long lines in a script that takes a token a character: fewer than 40 fit one request.
-  const long = "東".repeat(70);
+  const long = "東".repeat(200);
   const urls = Array.from({ length: 40 }, (_, i) => `http://t${i}.test/${long}`);
   await openTabs(
     page,
     urls.map((url) => [url, `Trip ${long}`]),
   );
   const before = await windowTabs(page);
-
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 40, by: "topic" });
-  expect(Object.keys(await groupsOf(page))).toEqual(["Trip"]);
   expect((await groupsOf(page)).Trip).toHaveLength(40);
-
-  // One undo puts back every tab from both requests.
   expect(await run(page, "undo")).toEqual({ action: "undo", count: 40 });
   expect(await windowTabs(page)).toEqual(before);
+});
+
+test("with only the language model downloaded, tabs are grouped by site and the settings offer the small model", async ({
+  context,
+}) => {
+  const page = context.pages()[0] as Page;
+  await downloadModel(page);
+  // As left by a version of Nook that had no embedding model.
+  await page.evaluate(async (name) => {
+    const cache = await caches.open(name);
+    for (const key of await cache.keys()) if (key.url.includes("harrier")) await cache.delete(key);
+  }, CACHE);
+  await openTabs(page, [
+    ["http://a.example.com/", "Trip one"],
+    ["http://b.test/", "Trip two"],
+    ["http://c.example.com/", "Three"],
+  ]);
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "site" });
+  expect(await run(page, "undo")).toEqual({ action: "undo", count: 2 });
+
+  await page.reload();
+  await expect(page.locator("#model-status")).toHaveText(
+    "Qwen3.5 2B is downloaded and ready. Grouping tabs by topic also needs Harrier 270M, a small model that finds the tabs that go together.",
+  );
+  await page.getByRole("button", { name: "Download Harrier 270M (0.2 GB)" }).click();
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "topic" });
 });

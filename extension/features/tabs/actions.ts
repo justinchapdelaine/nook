@@ -1,6 +1,6 @@
 // The tab tools, applied to a window with the tabs and tabGroups APIs.
 // The decisions are made by the pure planners beside this file and, for
-// grouping by topic, the model; this file reads the window, saves the undo
+// grouping by topic, the models; this file reads the window, saves the undo
 // record, then makes the change.
 
 import type { GroupedBy } from "../../core/messages";
@@ -22,8 +22,8 @@ function siteOf(hostname: string): string {
 }
 
 /**
- * Groups the window's ungrouped tabs: by topic with the model when one is
- * downloaded, else by site. `onAsking` is called before the model is asked,
+ * Groups the window's ungrouped tabs: by topic when the models are
+ * downloaded, else by site. `onAsking` is called before the models are asked,
  * which takes a few seconds. Returns how many tabs moved, and how.
  */
 export async function groupTabs(windowId: number, onAsking: () => void): Promise<{ count: number; by: GroupedBy }> {
@@ -31,7 +31,7 @@ export async function groupTabs(windowId: number, onAsking: () => void): Promise
   const prepared = prepareTopics(window.tabs, window.groups);
   if (worthAsking(prepared)) {
     const topics = await askForTopics(prepared, onAsking);
-    const plan = topics ? planTopicGroups(prepared, topics, window.groups) : [];
+    const plan = topics ? planTopicGroups(prepared, topics) : [];
     // A plan that moves nothing (every tab alone or left out) falls back to sites too, so a press always groups what it can.
     if (plan.length > 0) return { count: await applyPlan(windowId, plan), by: "topic" };
     // Asking can take a while; group by site from the window as it is now, tabs and groups made meanwhile included.
@@ -45,12 +45,16 @@ async function readWindow(windowId: number) {
   return { tabs: tabs.filter((t): t is chrome.tabs.Tab & { id: number } => t.id !== undefined), groups };
 }
 
-/** The model's groups, or undefined when it can't give any, so the rules decide alone. */
+/** The models' groups, or undefined when they can't give any, so the rules decide alone. */
 async function askForTopics(prepared: PreparedTopics, onAsking: () => void): Promise<TopicGroup[] | undefined> {
   onAsking();
   try {
     const { model } = await getSettings();
-    return await groupByTopic(prepared.items, prepared.existing, { family: model });
+    return await groupByTopic(
+      prepared.items,
+      prepared.existing.map((group) => group.tabs),
+      { family: model },
+    );
   } catch (error) {
     // With no model downloaded or no WebGPU, grouping by site is the expected result, not a failure.
     const reason = error instanceof TaskError ? error.reason : undefined;

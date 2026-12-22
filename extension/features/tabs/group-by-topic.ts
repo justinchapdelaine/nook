@@ -1,70 +1,74 @@
-// Group by topic with the model. Pure, so it runs in Node tests; the caller
-// asks the model in between the two steps.
+// Group by topic with the models. Pure, so it runs in Node tests; the caller
+// asks the models in between the two steps.
 //
-// 1. prepareTopics() makes one numbered item per ungrouped tab: its title and
-//    its address. Like Chrome's and Edge's tab organizers, the model sees each
-//    tab on its own and decides what goes together.
-// 2. The model puts items into named groups (groupByTopic in core/tasks/group-tabs.ts).
+// 1. prepareTopics() makes one item per ungrouped tab, its title and its
+//    address, and the same for the tabs of each group already there.
+// 2. The models put items into named or existing groups (groupByTopic in core/tasks/group-tabs.ts).
 // 3. planTopicGroups() turns that answer into groups to make or add to.
 import type { TabItem, TopicGroup } from "../../core/tasks/group-tabs";
 import type { ExistingGroup, GroupCandidate, PlannedGroup } from "./group-by-site";
 import { bigEnough, colorFor, isMovable } from "./group-by-site";
-import { pageAddress } from "./urls";
+import { isWebUrl, pageAddress } from "./urls";
 
-/** An item for the model, with the tab it stands for. */
+/** An item for the models, with the tab it stands for. */
 export interface TopicItem extends TabItem {
   tabId: number;
 }
 
-export interface PreparedTopics {
-  /** What the model is asked to place: every tab that may move, in window order. */
-  items: TopicItem[];
-  /** Titles of the window's named groups, which the model may add to. */
-  existing: string[];
+/** A group in the window, with what the models compare new tabs with: its web and file pages. */
+export interface TopicTarget {
+  groupId: number;
+  title: string;
+  tabs: TabItem[];
 }
+
+export interface PreparedTopics {
+  /** What the models are asked to place: every tab that may move, in window order. */
+  items: TopicItem[];
+  /** The window's groups that a tab can join, named or not. */
+  existing: TopicTarget[];
+}
+
+const itemOf = ({ title = "", url }: { title?: string; url: string }): TabItem => ({
+  title,
+  // A file has no address worth showing.
+  address: pageAddress(url) || "file",
+});
 
 export function prepareTopics(tabs: readonly GroupCandidate[], groups: readonly ExistingGroup[]): PreparedTopics {
-  const existing = groups.flatMap((group) => (group.title?.trim() ? [group.title.trim()] : []));
-  const items = tabs.filter(isMovable).map((tab) => ({
-    title: tab.title ?? "",
-    // A file has no address worth showing.
-    address: pageAddress(tab.url) || "file",
-    tabId: tab.id,
+  const items = tabs.filter(isMovable).map((tab) => ({ ...itemOf(tab), tabId: tab.id }));
+  const existing = groups.map((group) => ({
+    groupId: group.id,
+    title: group.title?.trim() ?? "",
+    tabs: tabs.flatMap(({ groupId, title, url }) =>
+      groupId === group.id && isWebUrl(url) ? [itemOf({ title, url })] : [],
+    ),
   }));
-  return { items, existing };
+  return { items, existing: existing.filter((group) => group.tabs.length > 0) };
 }
 
-/** Whether the model has anything to do: two tabs to sort, or one to add to a group. */
+/** Whether the models have anything to do: two tabs to sort, or one to add to a group. */
 export function worthAsking({ items, existing }: PreparedTopics): boolean {
   return items.length >= 2 || (items.length === 1 && existing.length > 0);
 }
 
 /**
- * Turns the model's groups into a plan. Groups with the same name become
- * one. A name that is an existing group's title (groupByTopic gives back the
- * full title when the model named one) adds the tabs to it; otherwise a
- * group with two or more tabs is made, and a lone tab stays where it is, as
- * does a tab the model left out.
+ * Turns the models' groups into a plan. Groups with the same name (ignoring
+ * case) become one, and a group named as an existing one is adds its tabs to
+ * it, so a window never gets two groups that look the same. A tab in none of
+ * them stays where it is.
  */
-export function planTopicGroups(
-  prepared: PreparedTopics,
-  topics: readonly TopicGroup[],
-  groups: readonly ExistingGroup[],
-): PlannedGroup[] {
+export function planTopicGroups({ items, existing }: PreparedTopics, topics: readonly TopicGroup[]): PlannedGroup[] {
   const key = (name: string) => name.trim().toLowerCase();
-  const byName = new Map<string, { name: string; tabIds: number[] }>();
+  const plan = new Map<TopicTarget | string, PlannedGroup>();
   for (const topic of topics) {
-    const entry = byName.get(key(topic.name)) ?? { name: topic.name, tabIds: [] };
-    byName.set(key(topic.name), entry);
-    for (const index of topic.items) {
-      const item = prepared.items[index];
-      if (item) entry.tabIds.push(item.tabId);
-    }
+    const target =
+      "name" in topic ? existing.find(({ title }) => key(title) === key(topic.name)) : existing[topic.existing];
+    const title = target?.title ?? ("name" in topic ? topic.name : "");
+    const id = target ?? key(title);
+    const group = plan.get(id) ?? { title, color: colorFor(title), tabIds: [], groupId: target?.groupId };
+    plan.set(id, group);
+    group.tabIds.push(...topic.items.flatMap((i) => items[i]?.tabId ?? []));
   }
-  const plan: PlannedGroup[] = [];
-  for (const { name: title, tabIds } of byName.values()) {
-    const groupId = groups.find((group) => group.title?.trim() === title)?.id;
-    if (bigEnough(tabIds, groupId)) plan.push({ title, color: colorFor(title), tabIds, groupId });
-  }
-  return plan;
+  return [...plan.values()].filter(({ tabIds, groupId }) => bigEnough(tabIds, groupId));
 }

@@ -31,16 +31,17 @@
 // gets "Summary: " and the first five words of the text, upper-cased, or of its
 // notes; notes on a part are "- NOTES ON PART n". "slow" streams slowly here too.
 //
-// Any other request with a JSON schema is tab grouping: each numbered line goes in a
-// group named after the first word of its title, such as "Recipe".
+// Two tabs are alike when their titles start with the same word. A request for a group's
+// name gets the first word of its first tab, such as "Recipe".
 // Tab titles containing these words change the reply:
 //   "badjson"  the reply is never valid JSON
 //   "flaky"    the first try (temperature 0) is cut short, so not valid JSON; the retry is valid
 //   "slow"     the reply comes after 2 s
+
+import { EMBEDDER } from "../../extension/core/models";
 import type { Engine } from "../../extension/core/runtime/engine";
 import { HostError } from "../../extension/core/runtime/engine";
 import type { HostErrorCode } from "../../extension/core/runtime/protocol";
-import { readItemLines } from "../../extension/core/tasks/group-tabs";
 import { fromWire, TAG, toWire } from "../../extension/core/tasks/tags";
 import { CACHE, cacheKey, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 
@@ -58,6 +59,19 @@ const upper = (wire: string) => {
   return toWire(/\bdropwords\b/i.test(text) ? reply.replace(/<([ab]\d+)>[^<]*<\/\1>(?!.*<[ab]\d+>)/s, "") : reply);
 };
 
+/** "Downloads" a build, unless it's cached, in three steps of `stepMs`. */
+async function fetchBuild(id: string, stepMs: number, onProgress: (text: string, fraction: number) => void) {
+  const cache = await caches.open(CACHE);
+  if (await cache.match(cacheKey(id))) return;
+  for (const fraction of [0, 0.5, 1]) {
+    onProgress(`Fetching ${id}`, fraction);
+    await sleep(stepMs);
+  }
+  await cache.put(cacheKey(id), new Response("weights"));
+}
+
+const firstWord = (title: string) => (title.match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other").toLowerCase();
+
 export function createEngine(): Engine {
   return {
     hasF16: async () => false,
@@ -74,18 +88,19 @@ export function createEngine(): Engine {
       const fail = () => new HostError(code as HostErrorCode, message);
       // WebLLM loses the GPU only after every file is cached; other failures stop the download.
       if (code && code !== "gpu-memory") throw fail();
-      if (!(await cache.match(cacheKey(build.id)))) {
-        const step = build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100;
-        for (const fraction of [0, 0.5, 1]) {
-          onProgress(`Fetching ${build.id}`, fraction);
-          await sleep(step);
-        }
-        await cache.put(cacheKey(build.id), new Response("weights"));
-      }
+      await fetchBuild(build.id, build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100, onProgress);
       if (code) throw fail();
       onProgress(`Loaded ${build.id}`, 1);
     },
     unload: async () => {},
+    loadEmbedder: (build, onProgress) => fetchBuild(build.id, 20, onProgress),
+    unloadEmbedder: async () => {},
+    /** Texts whose titles start with the same word point the same way; others are unrelated. */
+    async embed(texts) {
+      const words = texts.map((text) => firstWord(text.slice(EMBEDDER.instruction.length)));
+      const known = [...new Set(words)];
+      return words.map((word) => known.map((each) => (each === word ? 1 : 0)));
+    },
     async remove(build) {
       await (await caches.open(CACHE)).delete(cacheKey(build.id));
     },
@@ -113,10 +128,10 @@ export function createEngine(): Engine {
         );
         return { finishReason: "stop" };
       }
-      if (task === "groups") {
+      if (task === "name") {
         if (/\bslow\b/i.test(text)) await sleep(2000);
         if (signal.aborted) return { finishReason: "abort" };
-        onDelta(fakeGrouping(text, request.temperature));
+        onDelta(fakeName(text, request.temperature));
         return { finishReason: "stop" };
       }
       if (task !== undefined) throw new Error(`The fake engine knows no task with a "${task}" reply`);
@@ -149,15 +164,10 @@ export function createEngine(): Engine {
   };
 }
 
-/** Groups the prompt's numbered lines, one tab each, by the first word of the title. */
-function fakeGrouping(prompt: string, temperature: number): string {
+/** Names a tab group by the first word of its first title. */
+function fakeName(prompt: string, temperature: number): string {
   if (/badjson/i.test(prompt)) return "{ not json";
-  if (/flaky/i.test(prompt) && temperature === 0) return '{"groups":[{"name":"Gar';
-  const groups = new Map<string, number[]>();
-  for (const { n, title } of readItemLines(prompt)) {
-    const word = title.match(/[\p{L}\p{N}]+/u)?.[0] ?? "Other";
-    const name = word[0]?.toUpperCase() + word.slice(1).toLowerCase();
-    groups.set(name, [...(groups.get(name) ?? []), n]);
-  }
-  return JSON.stringify({ groups: [...groups].map(([name, tabs]) => ({ name, tabs })) });
+  if (/flaky/i.test(prompt) && temperature === 0) return '{"name":"Gar';
+  const word = firstWord(prompt);
+  return JSON.stringify({ name: word[0]?.toUpperCase() + word.slice(1) });
 }
