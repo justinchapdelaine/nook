@@ -49,8 +49,6 @@ export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMes
   if (!edit && !perTab) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
-  // The per-tab message repeats the shipped sentence on how a tab is shown, so the tab lines must still match it.
-  if (perTab) replaceIn(system.content, TAB_LINES, TAB_LINES);
   return [{ role: "system", content: edit ? edit(system.content) : PER_TAB_SYSTEM }, ...rest];
 }
 
@@ -80,13 +78,11 @@ const OTHER = "Other";
 const isOther = (topic: string) =>
   /^(others?|misc|miscellaneous|other tabs|none|uncategori[sz]ed)$/.test(topic.replace(/[^\p{L} ]/gu, "").trim());
 
-/** The shipped prompt's sentence on how each tab is shown, which the per-tab message repeats. */
-const TAB_LINES = "Each numbered line is one tab: its title, then its address in brackets. ";
-
 /** The system message of the per-tab format; the tab lines are the shipped prompt's. */
 const PER_TAB_SYSTEM =
   "You sort browser tabs by topic, such as a trip, a project, shopping, news or a subject. " +
-  TAB_LINES +
+  // As in the shipped prompt, whose tab lines it uses.
+  "Each numbered line is one tab: its title, then its address in brackets. " +
   "For every tab, in order, write the topic it belongs to in one to three plain words, such as Paris trip, Kitchen remodel or Learning Japanese. " +
   "Tabs about the same thing get exactly the same topic, even when their sites differ, so use as few topics as make sense. " +
   "Never name a topic after a website, store or brand. " +
