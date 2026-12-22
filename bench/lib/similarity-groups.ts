@@ -11,18 +11,32 @@ import type { ChatMessage } from "./protocol";
 
 /** What Harrier is told to compare the tabs by. It was trained on instructions in this shape. */
 const INSTRUCTION = "Instruct: Identify the topic of the browser tab\nQuery: ";
-// Well inside the model library's 256 tokens, even in scripts that take a token a character.
 const MAX_TITLE_CHARS = 120;
-const MAX_ADDRESS_CHARS = 80;
+const MAX_ADDRESS_BYTES = 80;
+/**
+ * Room for the title and address in the model library's 256 tokens, next to the instruction and the
+ * tokens at the ends. A token covers at least one byte in any script, so this many bytes always fit.
+ */
+const MAX_TAB_BYTES = 225;
 const MAX_NAMED_TITLE_CHARS = 80;
 /** Cut without the "…" that oneLine in extension/core ends with, so the models see only the tab's own words. */
 const cut = (text: string, max: number) => [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("");
 
+const encoder = new TextEncoder();
+/** Text on one line, cut to `maxBytes` of UTF-8 without splitting a character. */
+function cutBytes(text: string, maxBytes: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  // encodeInto stops before a character that doesn't fit.
+  return line.slice(0, encoder.encodeInto(line, new Uint8Array(maxBytes)).read);
+}
+
 /** The text embedded for each tab: its title, then its address as Nook's grouping prompt shows it. */
 export function tabTexts(tabs: readonly Pick<WindowTab, "title" | "url">[]): string[] {
-  return prepareTabs(tabs).items.map(
-    (item) => `${INSTRUCTION}${cut(item.title, MAX_TITLE_CHARS)} ${cut(item.address, MAX_ADDRESS_CHARS)}`,
-  );
+  return prepareTabs(tabs).items.map((item) => {
+    const address = cutBytes(item.address, MAX_ADDRESS_BYTES);
+    const room = MAX_TAB_BYTES - encoder.encode(address).length - 1;
+    return `${INSTRUCTION}${cutBytes(cut(item.title, MAX_TITLE_CHARS), room)} ${address}`;
+  });
 }
 
 /** A way to turn distances into groups. */

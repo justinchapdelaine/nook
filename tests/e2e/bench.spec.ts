@@ -194,6 +194,7 @@ test("E12: the similarity run skips Harrier and the chat models when they can't 
   // feature the test browser lacks, so it is skipped either way.
   await openBench(page, extensionId);
   const card = page.locator('[data-exp="e12"]');
+  await card.getByRole("checkbox", { name: "Also run Nook's own prompt" }).check();
   await card.getByRole("button", { name: "Run" }).click();
   await expect(card.locator(".status")).toHaveText(/Finished/, { timeout: 30_000 });
   await expect(card.locator(".log")).toContainText("Skipping Harrier");

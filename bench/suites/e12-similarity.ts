@@ -226,17 +226,19 @@ export async function runSimilarity(ctx: RunContext) {
   }
   const runs = Number(ctx.options.e12Runs ?? 3);
   const models: Record<string, unknown> = {};
-  for (const model of chatModels(ctx)) {
+  if (!scored.length && !ctx.options.e12Shipped) ctx.log("Skipping the chat models: there are no groups to name.");
+  for (const model of scored.length || ctx.options.e12Shipped ? chatModels(ctx) : []) {
+    // Kept outside withModel, so a failure partway keeps what is already scored.
+    const named: Record<string, unknown> = {};
     try {
       const run = await withModel(
         ctx,
         ctx.offscreen,
         model,
         async () => {
-          const named: Record<string, unknown> = {};
           for (const { build, groups } of scored)
             named[build.id] = await scoreNames(ctx, `${model.label}, naming ${build.name}'s groups`, groups);
-          const own = ctx.options.e12Shipped
+          return ctx.options.e12Shipped
             ? await scoreVariant(
                 shipped,
                 runs,
@@ -245,11 +247,10 @@ export async function runSimilarity(ctx: RunContext) {
                 NEW_WINDOWS,
               )
             : undefined;
-          return { named, own };
         },
         shared.contextWindow,
       );
-      const { named, own } = run.result;
+      const own = run.result;
       if (own)
         ctx.log(
           `${model.label}, Nook's prompt on the new windows: pair F1 ${own.summary.f1?.toFixed(2) ?? "n/a"}, ${own.summary.valid} replies checked out.`,
@@ -257,7 +258,7 @@ export async function runSimilarity(ctx: RunContext) {
       models[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, named, shippedOnNewWindows: own };
     } catch (error) {
       ctx.log(`${model.label} failed: ${error}`);
-      models[model.id] = { error: String(error) };
+      models[model.id] = { error: String(error), named };
     }
   }
   return {
@@ -318,15 +319,8 @@ export async function runOwnTabs(ctx: RunContext, show: (result: OwnGrouping) =>
       ctx.log(`${build.name} failed: ${error}`);
     }
   }
-  const models = chatModels(ctx);
-  if (!models.length)
-    for (const { name, ms, groups } of similar)
-      add(
-        `${name}, unnamed`,
-        ms,
-        groups.map((group, i) => ({ name: `Group ${i + 1}`, tabs: group })),
-      );
-  for (const model of models) {
+  const shown = new Set<string>();
+  for (const model of chatModels(ctx)) {
     // One model failing shouldn't lose the groups already found.
     try {
       await withModel(
@@ -338,6 +332,7 @@ export async function runOwnTabs(ctx: RunContext, show: (result: OwnGrouping) =>
             ctx.status(`${model.label}: naming ${name}'s groups`);
             const result = await nameGroups(ctx, tabs, groups);
             add(`${name}, named by ${model.label}`, ms + result.ms, result.joined);
+            shown.add(name);
           }
           ctx.status(`${model.label}: Nook's own prompt`);
           const own = await groupWindow(
@@ -354,6 +349,15 @@ export async function runOwnTabs(ctx: RunContext, show: (result: OwnGrouping) =>
     } catch (error) {
       ctx.log(`${model.label} failed: ${error}`);
     }
+  }
+  // Groups no chat model named, because none is downloaded or because it failed.
+  for (const { name, ms, groups } of similar) {
+    if (shown.has(name)) continue;
+    add(
+      `${name}, unnamed`,
+      ms,
+      groups.map((group, i) => ({ name: `Group ${i + 1}`, tabs: group })),
+    );
   }
   return { tabs: tabs.length, results: summary };
 }

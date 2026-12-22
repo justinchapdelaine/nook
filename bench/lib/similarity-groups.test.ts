@@ -13,8 +13,10 @@ describe("tabTexts", () => {
 
   it("cuts long titles and addresses, so a text fits the model library", () => {
     const [text] = tabTexts([{ title: "京".repeat(500), url: `https://example.com/${"a".repeat(500)}` }]);
-    expect([...(text ?? "")].length).toBeLessThan(270);
-    expect([...(text ?? "")].filter((c) => c === "京")).toHaveLength(120);
+    const tab = text?.replace(/^.*\nQuery: /, "") ?? "";
+    // One token a byte is the most any script takes, and 256 tokens hold the instruction too.
+    expect(new TextEncoder().encode(tab).length).toBeLessThanOrEqual(225);
+    expect(tab).toMatch(/^京{40,} example\.com\/a+$/);
   });
 
   it("gives one text for every tab of every window", () => {
