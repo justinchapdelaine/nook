@@ -206,8 +206,11 @@ async function refreshModel(failure?: string): Promise<void> {
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
   downloadButton.hidden = downloaded && !embedderMissing && failure === undefined;
-  deleteButton.hidden = !downloaded;
-  deleteButton.textContent = `Delete ${family.label}`;
+  // A download that failed part-way can leave the embedding model with no family to go with;
+  // deleting then removes it, and whatever came of the family.
+  const strayEmbedder = status.embedderDownloaded && !status.families.some((each) => each.downloaded);
+  deleteButton.hidden = !downloaded && !strayEmbedder;
+  deleteButton.textContent = `Delete ${strayEmbedder ? EMBEDDER.label : family.label}`;
 }
 
 /** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */

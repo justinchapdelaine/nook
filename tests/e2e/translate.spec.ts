@@ -361,4 +361,8 @@ test("a download that loses the network says so", async ({ page, extensionId }) 
   await expect(page.locator("#model-status")).toContainText(
     "The model's files couldn't be downloaded. Check the network connection",
   );
+  // The small embedding model came down first, so it can be deleted on its own.
+  await page.getByRole("button", { name: "Delete Harrier 270M" }).click();
+  await expect(page.getByRole("button", { name: "Delete" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" })).toBeVisible();
 });
