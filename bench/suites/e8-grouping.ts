@@ -1,4 +1,4 @@
-// E8, tab grouping quality: the shipped grouping prompt and a few variants,
+// E8, tab grouping quality: the grouping prompt Nook shipped up to 0.9 and a few variants,
 // on five made-up windows with an answer key, several runs each. Scores how
 // closely the groups match the key, how many replies check out, how alike
 // the runs are, how groups are named, and time per reply.

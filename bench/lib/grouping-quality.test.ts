@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { groupingPrompt } from "../../extension/core/tasks/group-tabs";
 import type { TestWindow } from "./fixtures";
 import { WINDOWS } from "./fixtures";
 import type { GroupingReply, GroupingRequest, Variant } from "./grouping-quality";
@@ -19,6 +18,7 @@ import {
   tabOrder,
   VARIANTS,
 } from "./grouping-quality";
+import { groupingPrompt } from "./window-prompt";
 
 const reply = (text: string, finishReason = "stop"): GroupingReply => ({
   text,
@@ -66,12 +66,13 @@ describe("the windows", () => {
 describe("variants", () => {
   it("change only the system message of the shipped prompt", () => {
     // The real prompt, so a change to its wording that a variant relies on fails here.
-    const shipped = groupingPrompt([{ title: "Lisbon - Wikipedia", address: "en.wikipedia.org/wiki/Lisbon" }], []);
+    const shipped = groupingPrompt([{ title: "Lisbon - Wikipedia", address: "en.wikipedia.org/wiki/Lisbon" }]);
     expect(applyVariant(VARIANTS[0] as Variant, shipped)).toEqual(shipped);
     // Each edit throws when the shipped prompt no longer has its sentence.
     for (const variant of VARIANTS.slice(1)) expect(applyVariant(variant, shipped)[1]).toEqual(shipped[1]);
     const reworded = [{ role: "system" as const, content: "Group tabs." }, ...shipped.slice(1)];
-    for (const variant of VARIANTS.slice(1)) expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
+    for (const variant of VARIANTS.filter((v) => v.edit))
+      expect(() => applyVariant(variant, reworded)).toThrow(/no longer says/);
     const both = applyVariant(VARIANTS.find((v) => v.id === "plainNamesMerge") as Variant, shipped)[0]?.content;
     expect(both).toContain("label a folder");
     expect(both).toContain("last resort");

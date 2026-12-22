@@ -1,8 +1,8 @@
 // The inference host: serves client requests with one engine, through the
 // scheduler. It runs in the offscreen document's worker; the document
 // relays each client port's messages here, tagged with the port's id.
-import type { ModelBuild } from "../models";
-import { FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
+import type { EmbedderBuild, ModelBuild } from "../models";
+import { EMBEDDER, FAMILIES, findFamily, gigabytes, pickBuild } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
 import type { ClientMessage, HostMessage, HostRequest, HostResults, ModelStatus } from "./protocol";
@@ -21,16 +21,22 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   let busy = false;
   /** The build loaded in the engine, if any. */
   let loaded: ModelBuild | undefined;
+  /** Whether the embedding model is loaded, beside that build or on its own. */
+  let embedderLoaded = false;
   let sent: HostState = { busy, loaded: false };
   /** Tells the document when the state it last heard of changes. */
   const notify = () => {
-    const state = { busy, loaded: loaded !== undefined };
+    const state = { busy, loaded: loaded !== undefined || embedderLoaded };
     if (state.busy === sent.busy && state.loaded === sent.loaded) return;
     sent = state;
     onStateChange(state);
   };
   const setLoaded = (build: ModelBuild | undefined) => {
     loaded = build;
+    notify();
+  };
+  const setEmbedderLoaded = (now: boolean) => {
+    embedderLoaded = now;
     notify();
   };
   const scheduler = new Scheduler((now) => {
@@ -58,17 +64,57 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
     return family;
   };
   const buildFor = async (id: string) => pickBuild(familyOf(id), await hasF16());
+  const embedderBuild = async () => pickBuild(EMBEDDER, await hasF16());
 
   async function load(build: ModelBuild, progress: Progress): Promise<void> {
     if (loaded?.id === build.id) return;
     setLoaded(undefined);
+    // Loading takes the most GPU memory, so the embedding model makes way. It's small, and comes
+    // back beside this one within a second or two the next time tabs are grouped.
+    await unloadEmbedder();
     await engine.load(build, progress);
     setLoaded(build);
   }
 
+  async function loadEmbedder(build: EmbedderBuild, progress: Progress): Promise<void> {
+    if (embedderLoaded) return;
+    try {
+      await engine.loadEmbedder(build, progress);
+    } catch (error) {
+      // Making room on the GPU doesn't help a failed download.
+      if (!loaded || (error instanceof HostError && error.code !== "gpu-memory")) throw error;
+      // Most likely this GPU can't hold both (WebLLM doesn't always say so), so the family makes way
+      // in turn, and loads again when next needed.
+      await unloadFamily();
+      await engine.loadEmbedder(build, progress);
+    }
+    setEmbedderLoaded(true);
+  }
+
+  // Neither unload fails: that must not stop what the model makes way for, and its next load starts
+  // it afresh anyway.
+  async function unloadFamily(): Promise<void> {
+    if (!loaded) return;
+    setLoaded(undefined);
+    await engine.unload().catch((error: unknown) => console.warn("Nook: couldn't unload the language model", error));
+  }
+
+  async function unloadEmbedder(): Promise<void> {
+    if (!embedderLoaded) return;
+    setEmbedderLoaded(false);
+    await engine
+      .unloadEmbedder()
+      .catch((error: unknown) => console.warn("Nook: couldn't unload the embedding model", error));
+  }
+
+  /** Fails with "not-downloaded" when a build's files aren't there. Only the settings page's download, which the user agreed to, may fetch them. */
+  async function requireDownloaded(build: ModelBuild | EmbedderBuild, label: string): Promise<void> {
+    if (!(await engine.isCached(build))) throw new HostError("not-downloaded", `${label} isn't downloaded yet`);
+  }
+
   /** Fails with "no-space" before a download that can't fit, rather than near its end. */
-  async function checkSpace(build: ModelBuild): Promise<void> {
-    if (await engine.isCached(build)) return;
+  async function checkSpace(downloadMB: number): Promise<void> {
+    if (downloadMB === 0) return;
     // Where the browser can't say, the download goes ahead and a full disk fails it later.
     const { quota, usage } = (await navigator.storage?.estimate().catch(() => undefined)) ?? {};
     if (quota === undefined || usage === undefined) return;
@@ -76,8 +122,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
     // The whole download is compared, even when an interrupted one left part of it cached:
     // the host can't tell those parts from other data, and a check that lets through
     // a download that can't fit is worse than one that asks for room it may not need.
-    if (free < build.downloadMB)
-      throw new HostError("no-space", `the model needs ${gigabytes(build.downloadMB)} and ${gigabytes(free)} is free`);
+    if (free < downloadMB)
+      throw new HostError("no-space", `the model needs ${gigabytes(downloadMB)} and ${gigabytes(free)} is free`);
   }
 
   /**
@@ -93,10 +139,30 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
         priority: "user",
         run: async () => {
           const build = await buildFor(family);
-          if (loaded?.id !== build.id) await checkSpace(build);
-          await load(build, (text, fraction) => {
-            for (const follow of followers) follow(text, fraction);
-          });
+          const embedder = await embedderBuild();
+          const missing = async (each: ModelBuild | EmbedderBuild) =>
+            (await engine.isCached(each)) ? 0 : each.downloadMB;
+          const [embedderMB, familyMB] = [await missing(embedder), await missing(build)];
+          await checkSpace(embedderMB + familyMB);
+          /** Progress of one part of the download, as part of the whole: `before` MB came before its `size`. */
+          const part =
+            (before: number, size: number): Progress =>
+            (text, fraction) => {
+              const whole = embedderMB + familyMB;
+              for (const follow of followers) follow(text, whole ? (before + fraction * size) / whole : fraction);
+            };
+          // The small one first, so the family is what stays loaded. Loading is how WebLLM downloads.
+          let failure: unknown;
+          if (embedderMB > 0) {
+            // Only Group tabs needs it, so its failure is reported once the family is there to use.
+            await loadEmbedder(embedder, part(0, embedderMB)).catch((error: unknown) => {
+              failure = error;
+            });
+          }
+          // With only the embedding model to fetch, the family can wait until it is needed. With nothing
+          // to fetch, loading the family is what was asked for.
+          if (familyMB > 0 || embedderMB === 0) await load(build, part(embedderMB, familyMB));
+          if (failure !== undefined) throw failure;
           return null;
         },
       }).result;
@@ -122,15 +188,16 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       case "models": {
         // Only reads the cache, so it skips the GPU queue: the settings page shouldn't wait
         // behind a download or a reply to show its status.
-        const result = (async () => {
+        const result = (async (): Promise<HostResults["models"]> => {
           const f16 = await hasF16();
-          return Promise.all(
+          const families = await Promise.all(
             FAMILIES.map(async (family): Promise<ModelStatus> => {
               const build = pickBuild(family, f16);
               const downloaded = await engine.isCached(build);
               return { family: family.id, build: build.id, downloaded, downloading: downloads.has(family.id) };
             }),
           );
+          return { families, embedderDownloaded: await engine.isCached(pickBuild(EMBEDDER, f16)) };
         })();
         return { result, cancel() {} };
       }
@@ -142,10 +209,15 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           run: async () => {
             const family = familyOf(request.family);
             if (family.builds.some((b) => b.id === loaded?.id)) {
-              await engine.unload();
-              setLoaded(undefined);
+              await unloadFamily();
             }
             for (const build of family.builds) await engine.remove(build);
+            const others = FAMILIES.filter((f) => f !== family).flatMap((f) => f.builds);
+            const kept = await Promise.all(others.map((build) => engine.isCached(build)));
+            if (!kept.includes(true)) {
+              await unloadEmbedder();
+              for (const build of EMBEDDER.builds) await engine.remove(build);
+            }
             return null;
           },
         });
@@ -157,9 +229,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
-              // Translation never downloads; the user agrees to that on the settings page.
-              if (!(await engine.isCached(build)))
-                throw new HostError("not-downloaded", `${familyOf(family).label} isn't downloaded yet`);
+              await requireDownloaded(build, familyOf(family).label);
               await load(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }
             // Cancelled or preempted while the model loaded: don't start the reply.
@@ -171,6 +241,35 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
               // its pipeline, so load the model again next time rather than trust it.
               setLoaded(undefined);
               throw error;
+            }
+          },
+        });
+      }
+      case "embed": {
+        const { texts } = request;
+        return scheduler.add({
+          priority: "user",
+          run: async (signal): Promise<HostResults["embed"]> => {
+            const build = await embedderBuild();
+            while (true) {
+              const loadedBefore = embedderLoaded;
+              if (!embedderLoaded) {
+                await requireDownloaded(build, EMBEDDER.label);
+                await loadEmbedder(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
+              }
+              // Cancelled while the model loaded: nobody reads the result.
+              if (signal.aborted) return [];
+              try {
+                return await engine.embed(texts);
+              } catch (error) {
+                // It has an engine of its own, so nothing else frees its GPU memory.
+                await unloadEmbedder();
+                if (!loadedBefore) throw error;
+                // The GPU device was most likely lost since the last use (after sleep, say), and the
+                // language model's with it. So load this one afresh and try once more, and the other
+                // when it is next needed.
+                await unloadFamily();
+              }
             }
           },
         });

@@ -370,3 +370,4 @@ Run 2026-12-22 on the same machine. Each size has its own cutoff, picked on E8's
 - **It is not worse everywhere.** 0.6B scored higher on six windows and 270M on four, with one tie. 270M kept the French window's trip and car tabs apart, which 0.6B did not.
 - **The saving is small in use:** about 0.2 GB of GPU memory and 0.06 s per window. By comparison, 2B took about 1.2 GB and 4B about 2.7 GB.
 - **One name per request works.** Neither chat model gave a group another group's name. Groups that mix topics still get odd names, such as "Travel Diary" for a mail and a calendar tab, and some of 2B's are vague ("Online Shopping").
+- **Owner decision (2026-12-22): Nook ships 270M** (0.10.0). It is nearly as good, and the smaller download and lighter load suit something that runs beside the chat model. How Nook uses it is in [architecture.md](architecture.md#tab-tools).

@@ -2,35 +2,60 @@
 // file is the only code allowed to import WebLLM (enforced by Biome), so
 // the runtime can be swapped without touching features.
 import type { AppConfig, ChatOptions } from "@mlc-ai/web-llm";
-import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/web-llm";
-import type { ModelBuild } from "../models";
-import { CONTEXT_WINDOW, FAMILIES, libUrl } from "../models";
+import { hasModelInCache, MLCEngine, ModelType } from "@mlc-ai/web-llm";
+import type { EmbedderBuild, ModelBuild } from "../models";
+import { CONTEXT_WINDOW, EMBEDDER, FAMILIES, libUrl } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
 import { explainLoadError } from "./load-errors";
 import type { FinishReason } from "./protocol";
 import { createThinkFilter } from "./think";
 
+/** Where WebLLM keeps what it downloads: weights and tokenizers, and configs. Libraries come from the package. */
+const WEBLLM_CACHES = ["webllm/model", "webllm/config"];
+
 function appConfig(origin: string): AppConfig {
+  const record = (build: ModelBuild | EmbedderBuild) => ({
+    model: build.weights,
+    model_id: build.id,
+    model_lib: libUrl(origin, build.lib),
+    vram_required_MB: build.vramMB,
+    required_features: build.needsF16 ? ["shader-f16"] : undefined,
+  });
   return {
-    model_list: FAMILIES.flatMap((family) => family.builds).map((build) => ({
-      model: build.weights,
-      model_id: build.id,
-      model_lib: libUrl(origin, build.lib),
-      vram_required_MB: build.vramMB,
-      required_features: build.needsF16 ? ["shader-f16"] : undefined,
-      overrides: { ...(build.overrides as ChatOptions), context_window_size: CONTEXT_WINDOW },
-    })),
+    model_list: [
+      ...FAMILIES.flatMap((family) => family.builds).map((build) => ({
+        ...record(build),
+        overrides: { ...(build.overrides as ChatOptions), context_window_size: CONTEXT_WINDOW },
+      })),
+      ...EMBEDDER.builds.map((build) => ({ ...record(build), model_type: ModelType.embedding })),
+    ],
   };
 }
 
 export function createEngine(): Engine {
   const config = appConfig(self.location.origin);
-  let onProgress: ((text: string, fraction: number) => void) | undefined;
-  const engine = new MLCEngine({
-    appConfig: config,
-    initProgressCallback: (report) => onProgress?.(report.text, report.progress),
-  });
+  const createLoader = () => {
+    let onProgress: ((text: string, fraction: number) => void) | undefined;
+    const engine = new MLCEngine({
+      appConfig: config,
+      initProgressCallback: (report) => onProgress?.(report.text, report.progress),
+    });
+    const load = async (id: string, progress: typeof onProgress) => {
+      onProgress = progress;
+      try {
+        await engine.reload(id);
+      } catch (error) {
+        throw explainLoadError(error);
+      } finally {
+        onProgress = undefined;
+      }
+    };
+    return { engine, load };
+  };
+  const { engine, load } = createLoader();
+  // An engine of its own: loading a model in WebLLM unloads the others in the same engine.
+  const embedder = createLoader();
 
   return {
     async hasF16() {
@@ -38,19 +63,21 @@ export function createEngine(): Engine {
       if (!adapter) throw new HostError("no-webgpu", "WebGPU isn't available in this browser");
       return adapter.features.has("shader-f16");
     },
-    isCached: (build: ModelBuild) => hasModelInCache(build.id, config),
-    async load(build, progress) {
-      onProgress = progress;
-      try {
-        await engine.reload(build.id);
-      } catch (error) {
-        throw explainLoadError(error);
-      } finally {
-        onProgress = undefined;
+    isCached: (build) => hasModelInCache(build.id, config),
+    load: (build, progress) => load(build.id, progress),
+    unload: () => engine.unload(),
+    loadEmbedder: (build, progress) => embedder.load(build.id, progress),
+    unloadEmbedder: () => embedder.engine.unload(),
+    // Not WebLLM's own delete: that one fetches a build's file list from the network when the build
+    // was never downloaded, and leaves the list in the cache.
+    async remove(build) {
+      const weights = build.weights.replace(/\/?$/, "/");
+      for (const name of WEBLLM_CACHES) {
+        const cache = await caches.open(name);
+        const files = (await cache.keys()).filter(({ url }) => url.startsWith(weights));
+        await Promise.all(files.map((file) => cache.delete(file)));
       }
     },
-    unload: () => engine.unload(),
-    remove: (build) => deleteModelAllInfoInCache(build.id, config),
     async generate(request, onDelta, signal) {
       const stop = () => void engine.interruptGenerate();
       signal.addEventListener("abort", stop, { once: true });
@@ -89,6 +116,14 @@ export function createEngine(): Engine {
       } finally {
         signal.removeEventListener("abort", stop);
       }
+    },
+    async embed(texts) {
+      const [first, last] = EMBEDDER.wrap;
+      const { data } = await embedder.engine.embeddings.create({ input: texts.map((text) => first + text + last) });
+      const vectors = data.map((item) => item.embedding as number[]);
+      // A GPU that fails part-way can answer with zeros or NaN instead of an error.
+      if (!vectors.every((vector) => Math.hypot(...vector) > 0)) throw new Error("The embedding model gave no answer");
+      return vectors;
     },
   };
 }

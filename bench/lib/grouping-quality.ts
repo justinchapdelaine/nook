@@ -1,17 +1,11 @@
 // Tab grouping quality (E8): made-up windows with an answer key, the prompt
 // variants under test, and how a reply is scored against the key. It runs
-// the shipped grouping code (prompt, schema, reply check and plan) so the
-// scores describe what Nook does; only the system prompt changes between
+// the prompt Nook shipped up to 0.9 (window-prompt.ts), with the plan Nook
+// still makes of the groups; only the system prompt changes between
 // variants, apart from one that tries another reply format (one topic per
 // tab). Pure, so the unit tests run it in Node.
 import type { TopicGroup } from "../../extension/core/tasks/group-tabs";
-import {
-  checkReply,
-  groupingPrompt,
-  groupingSchema,
-  MAX_NAME_CHARS,
-  maxTokensForGrouping,
-} from "../../extension/core/tasks/group-tabs";
+import { MAX_NAME_CHARS } from "../../extension/core/tasks/group-tabs";
 import { NO_GROUP } from "../../extension/features/tabs/group-by-site";
 import type { PreparedTopics } from "../../extension/features/tabs/group-by-topic";
 import { planTopicGroups, prepareTopics } from "../../extension/features/tabs/group-by-topic";
@@ -19,6 +13,8 @@ import type { TestWindow, WindowTab } from "./fixtures";
 import { WINDOWS } from "./fixtures";
 import type { ChatMessage } from "./protocol";
 import { mean, median } from "./stats";
+import type { WindowGroup } from "./window-prompt";
+import { checkReply, groupingPrompt, groupingSchema, maxTokensForGrouping } from "./window-prompt";
 
 /** Groups as tab numbers: indexes, from 0, into the window's tabs as the fixture lists them, ascending in each group. */
 export type Partition = number[][];
@@ -53,8 +49,6 @@ export function applyVariant(variant: Variant, messages: ChatMessage[]): ChatMes
   if (!edit && !perTab) return messages;
   const [system, ...rest] = messages;
   if (system?.role !== "system") throw new Error("The grouping prompt has no system message");
-  // The per-tab message repeats the shipped sentence on how a tab is shown, so the tab lines must still match it.
-  if (perTab) replaceIn(system.content, TAB_LINES, TAB_LINES);
   return [{ role: "system", content: edit ? edit(system.content) : PER_TAB_SYSTEM }, ...rest];
 }
 
@@ -84,13 +78,11 @@ const OTHER = "Other";
 const isOther = (topic: string) =>
   /^(others?|misc|miscellaneous|other tabs|none|uncategori[sz]ed)$/.test(topic.replace(/[^\p{L} ]/gu, "").trim());
 
-/** The shipped prompt's sentence on how each tab is shown, which the per-tab message repeats. */
-const TAB_LINES = "Each numbered line is one tab: its title, then its address in brackets. ";
-
 /** The system message of the per-tab format; the tab lines are the shipped prompt's. */
 const PER_TAB_SYSTEM =
   "You sort browser tabs by topic, such as a trip, a project, shopping, news or a subject. " +
-  TAB_LINES +
+  // As in the shipped prompt, whose tab lines it uses.
+  "Each numbered line is one tab: its title, then its address in brackets. " +
   "For every tab, in order, write the topic it belongs to in one to three plain words, such as Paris trip, Kitchen remodel or Learning Japanese. " +
   "Tabs about the same thing get exactly the same topic, even when their sites differ, so use as few topics as make sense. " +
   "Never name a topic after a website, store or brand. " +
@@ -123,7 +115,7 @@ export function parsePerTab(
   reply: string,
   finishReason: string | null,
   count: number,
-): TopicGroup[] | { problem: string } {
+): WindowGroup[] | { problem: string } {
   if (finishReason === "length") return { problem: "cut off at the length limit" };
   let topics: unknown;
   try {
@@ -133,7 +125,7 @@ export function parsePerTab(
   }
   if (!Array.isArray(topics) || topics.length !== count || !topics.every((t) => typeof t === "string" && t.trim()))
     return { problem: "not one topic per tab" };
-  const groups = new Map<string, TopicGroup>();
+  const groups = new Map<string, WindowGroup>();
   for (const [i, topic] of (topics as string[]).entries()) {
     const name = topic.replace(/\s+/g, " ").trim();
     const key = name.toLowerCase();
@@ -146,7 +138,7 @@ export function parsePerTab(
 }
 
 export const VARIANTS: Variant[] = [
-  { id: "shipped", about: "the prompt Nook ships" },
+  { id: "shipped", about: "the prompt Nook shipped up to 0.9" },
   { id: "plainNames", about: "folder-style names; never a page title or a site", edit: plainNames },
   { id: "merge", about: "asks to merge groups about the same subject, person, show or activity", edit: mergeMore },
   { id: "plainNamesMerge", about: "both changes", edit: (system) => mergeMore(plainNames(system)) },
@@ -201,7 +193,7 @@ export const prepareTabs = (
 
 /** The groups Nook would make of a model's answer: names that match become one group, and a group of one tab is not made. */
 export const plannedGroups = (prepared: PreparedTopics, topics: readonly TopicGroup[]): NamedGroup[] =>
-  planTopicGroups(prepared, topics, []).map((group) => ({
+  planTopicGroups(prepared, topics).map((group) => ({
     name: group.title,
     tabs: group.tabIds.toSorted((a, b) => a - b),
   }));
@@ -216,8 +208,8 @@ export type RunResult = {
 };
 
 /**
- * Asks for one grouping of `window`, its tabs in `order`, the way Nook does
- * on its first try (temperature 0, the reply held to the schema), and turns
+ * Asks for one grouping of `window`, its tabs in `order`, the way Nook did
+ * up to 0.9 on its first try (temperature 0, the reply held to the schema), and turns
  * the reply into the groups Nook would make. Every window fits one request,
  * so the itemsThatFit cut never applies.
  */
@@ -230,7 +222,7 @@ export async function groupWindow(
   const prepared = prepareTabs(window.tabs, order);
   const count = prepared.items.length;
   const reply = await generate({
-    messages: applyVariant(variant, groupingPrompt(prepared.items, [])),
+    messages: applyVariant(variant, groupingPrompt(prepared.items)),
     jsonSchema: variant.perTab ? perTabSchema(count) : groupingSchema(count),
     // The shipped budget: room for one name per tab even in indented JSON, so neither format is cut short sooner.
     maxTokens: maxTokensForGrouping(count),
@@ -351,7 +343,7 @@ export async function scoreVariant(
   const replies: RunResult[] = [];
   let keyGroups = 0;
   // A variant that no longer fits the shipped prompt stops the run here, not one reply at a time.
-  applyVariant(variant, groupingPrompt([], []));
+  applyVariant(variant, groupingPrompt([]));
   for (const window of windows) {
     const key = keyPartition(window);
     const results: RunResult[] = [];

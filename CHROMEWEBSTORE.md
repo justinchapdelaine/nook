@@ -30,7 +30,7 @@ FEATURES
 • Undo last change: puts back the tabs the last grouping moved or the last cleanup closed.
 
 HOW TO USE
-1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB; 2.4 GB for the larger one, or 0.45 GB for the lighter one). This is a one-time download.
+1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB; 2.4 GB for the larger one, or 0.45 GB for the lighter one) and the small model that groups tabs (about 0.2 GB). This is a one-time download.
 2. Click Nook's toolbar icon for its menu: Translate page, Summarize page and the tab tools. They are also on the right-click menus of a page and a tab.
 3. Change the language to translate and summarize into, the shortcuts and the sites where translation is off in Settings.
 
@@ -63,11 +63,11 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `tabGroups` | permissions | Group tabs creates tab groups named after each topic (or each site, without the model), adds tabs to an existing group, and removes them again on undo. |
 | `sessions` | permissions | Undo last change reopens tabs that Close duplicates closed from the browser's recently closed list, so they come back with their back and forward history. |
 | `publicSuffix` | permissions | Group tabs puts tabs from the same site together, for example news.bbc.co.uk and www.bbc.co.uk, by asking the browser for each address's registrable domain. |
-| `tabs` | optional_permissions | Not granted at install. Asked for the first time the user runs a tab tool. Nook reads the addresses and titles of the tabs in the current window to find tabs showing the same page and to group tabs by site or by topic. Addresses are compared, and titles and addresses sorted into topics by the on-device model, on the device; neither is sent anywhere. |
+| `tabs` | optional_permissions | Not granted at install. Asked for the first time the user runs a tab tool. Nook reads the addresses and titles of the tabs in the current window to find tabs showing the same page and to group tabs by site or by topic. Addresses are compared, and titles and addresses sorted into topics by the on-device models, on the device; neither is sent anywhere. |
 | `activeTab` | permissions | When the user picks Translate selection, Translate page, Summarize selection or Summarize page from a right-click menu or Nook's toolbar menu, or presses a shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation or summary under it, to translate the page's text in place and put the original back on request, or to read the page's article and show its summary. Nook has no access to pages otherwise. |
 | `scripting` | permissions | Translate and Summarize add Nook's page script, which reads the text and shows the result, to the page the user is on, only after the user picks one of them there. Nothing is added to pages in advance. |
-| `offscreen` | permissions | The on-device language model, used for translation, summaries and grouping tabs by topic, runs in a hidden extension page, which keeps it loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
-| `unlimitedStorage` | permissions | The language model is a file of about 1.1 GB (2.4 GB for the larger model, 0.45 GB for the lighter one), downloaded once when the user agrees on the settings page. This keeps the browser from deleting it to make room, which would mean downloading it again. The user can delete it from the settings page. |
+| `offscreen` | permissions | The on-device models, used for translation, summaries and grouping tabs by topic, run in a hidden extension page, which keeps them loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
+| `unlimitedStorage` | permissions | The language model is about 1.1 GB (2.4 GB for the larger model, 0.45 GB for the lighter one) and the model that finds related tabs about 0.2 GB, downloaded once when the user agrees on the settings page. This keeps the browser from deleting them to make room, which would mean downloading them again. The user can delete them from the settings page. |
 
 ## Privacy and data use
 
@@ -99,6 +99,7 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.7.0 | 2026-12-10 | A new look for the settings page and the translation panels, in light and dark, and a small menu with Translate page and the tab tools when Nook's toolbar icon is clicked. | Draft, not submitted |
 | 0.9.0 | 2026-12-21 | A larger model to choose in the settings, Qwen3.5 4B, for better translations, summaries and tab groups on graphics cards with more memory. | Draft, not submitted |
+| 0.10.0 | 2026-12-22 | Group tabs finds related tabs with a small second model, so groups are more accurate and new tabs join the groups they fit. | Draft, not submitted |
 
 ## Review notes
 
