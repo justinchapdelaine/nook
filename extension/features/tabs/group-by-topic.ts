@@ -25,7 +25,7 @@ export interface TopicTarget {
 export interface PreparedTopics {
   /** What the models are asked to place: every tab that may move, in window order. */
   items: TopicItem[];
-  /** The window's groups that a tab can join, named or not. */
+  /** The window's groups, named or not. A new tab can join one by its tabs, or by its name when it has none to compare with. */
   existing: TopicTarget[];
 }
 
@@ -44,12 +44,12 @@ export function prepareTopics(tabs: readonly GroupCandidate[], groups: readonly 
       groupId === group.id && isWebUrl(url) ? [itemOf({ title, url })] : [],
     ),
   }));
-  return { items, existing: existing.filter((group) => group.tabs.length > 0) };
+  return { items, existing };
 }
 
 /** Whether the models have anything to do: two tabs to sort, or one to add to a group. */
 export function worthAsking({ items, existing }: PreparedTopics): boolean {
-  return items.length >= 2 || (items.length === 1 && existing.length > 0);
+  return items.length >= 2 || (items.length === 1 && existing.some(({ tabs }) => tabs.length > 0));
 }
 
 /**

@@ -106,6 +106,21 @@ test("a host failure is passed on", async () => {
   });
 });
 
+test("when naming fails part-way, the groups found so far stand, and tabs still join existing ones", async () => {
+  answer = (titles) => {
+    if (titles[0]?.startsWith("code")) throw new TaskError("Device lost");
+    return '{"name":"Trip"}';
+  };
+  const tabs = items("trip 1", "trip 2", "code 1", "code 2", "news 1", "news 2", "food 2");
+  const groups = await groupByTopic(tabs, [[], items("food 1")], { family: "f" });
+  expect(groups).toEqual([
+    { name: "Trip", items: [0, 1] },
+    { existing: 1, items: [6] },
+  ]);
+  expect(asked).toHaveLength(2);
+  await expect(groupByTopic(items("code 1", "code 2"), [], { family: "f" })).rejects.toThrow("Device lost");
+});
+
 test("the naming prompt lists the first titles, shortened, one a line", () => {
   expect(namingPrompt(["Hotels\nin Lisbon", ""])[1]?.content).toBe("- Hotels in Lisbon\n- Untitled");
   const lines = namingPrompt(Array.from({ length: 50 }, () => "x".repeat(200)))[1]?.content.split("\n");

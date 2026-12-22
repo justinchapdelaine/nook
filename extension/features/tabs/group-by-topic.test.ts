@@ -34,9 +34,11 @@ test("every ungrouped tab is an item with its title and address, and groups list
     { title: "Today", address: "example.com/today", tabId: 8 },
     { title: "notes.txt", address: "file", tabId: 9 },
   ]);
-  // Travel and the unnamed group have no tabs here to compare with.
+  // Travel and the unnamed group have no tabs here to compare with, but a new group can still turn out to be Travel.
   expect(prepared.existing).toEqual([
     { groupId: 9, title: "example.com", tabs: [{ title: "News", address: "news.example.com" }] },
+    { groupId: 10, title: "Travel", tabs: [] },
+    { groupId: 11, title: "", tabs: [] },
   ]);
   expect(worthAsking(prepared)).toBe(true);
 });
@@ -48,6 +50,7 @@ test("the model is asked only when it has something to sort or add to a group", 
   const inWork = tab(2, "https://b.com/", "B", { groupId: 2 });
   expect(worthAsking(prepareTopics([tab(1, "https://a.com/", "A"), inWork], work))).toBe(true);
   expect(worthAsking(prepareTopics([inWork], work))).toBe(false);
+  expect(worthAsking(prepareTopics([tab(1, "https://a.com/", "A")], work))).toBe(false);
   expect(worthAsking(prepareTopics([tab(1, "https://a.com/x", "A"), tab(2, "https://a.com/y", "B")], []))).toBe(true);
 });
 
@@ -84,4 +87,8 @@ test("groups with the same name merge, with an existing group of that name too",
       { name: "Example.com", items: [0, 1] },
     ]),
   ).toEqual([{ title: "example.com", color: colorFor("example.com"), tabIds: [8, 1, 2], groupId: 9 }]);
+  // Also one whose tabs can't be compared.
+  expect(planTopicGroups(prepared, [{ name: "travel", items: [3, 4] }])).toMatchObject([
+    { title: "Travel", tabIds: [4, 8], groupId: 10 },
+  ]);
 });

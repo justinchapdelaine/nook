@@ -31,7 +31,8 @@ export interface Cluster {
 /**
  * Clusters items by their pairwise `distances`, joining clusters less than `cutoff` apart, where
  * the distance between two clusters is the mean over every pair of their items. `seeds` are
- * clusters already made, as item indexes: others can join them, but two seeds never join. Returns
+ * clusters already made, as item indexes: others can join them, but two seeds never join, and
+ * nothing joins one with no items. Returns
  * every cluster, in order of its first item, items on their own included.
  */
 export function cluster(
@@ -54,7 +55,7 @@ export function cluster(
     for (const [i, a] of clusters.entries()) {
       for (let j = i + 1; j < clusters.length; j++) {
         const b = clusters[j] as Cluster;
-        if (a.seed !== undefined && b.seed !== undefined) continue;
+        if (a.items.length === 0 || (a.seed !== undefined && b.seed !== undefined)) continue;
         const distance = (sums[i]?.[j] as number) / (a.items.length * b.items.length);
         if (distance < closest.distance) closest = { distance, i, j };
       }
