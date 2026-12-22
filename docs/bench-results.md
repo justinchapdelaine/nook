@@ -343,7 +343,7 @@ Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0
 | Agreement between tab orders, new windows | the same by design | 0.45 | 0.64 |
 | Time per window | 0.1 s, plus 0.3 to 2.9 s for names | 2.7 s | 2.3 s |
 | Load (warm) | 1.3 s | 1.8 s | 3.0 s |
-| GPU memory, read in Task Manager | 1.5 GB, 1.7 GB after grouping | 2.3 GB | 3.7 GB |
+| GPU memory, all programs (1.1 to 1.5 GB before any model) | 1.5 GB, 1.7 GB after grouping | 2.3 GB | 3.7 GB |
 
 - **Harrier groups better than either chat model** on the made-up windows, new ones included, and needs far less memory than 4B.
 - **Its mistakes are merges and loose ends.** It put the French window's trip and car tabs in one group (precision 0.37), and mixed groceries with gifts in the shopping window (F1 0.57), where every model struggles.
