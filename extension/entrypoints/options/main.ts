@@ -185,6 +185,9 @@ async function refreshModel(failure?: string): Promise<void> {
   // downloaded by a version of Nook that didn't have it yet.
   const embedderMissing = !status.embedderDownloaded;
   const embedderUse = "a small model that finds the tabs that go together";
+  // A download that failed part-way can leave the embedding model with no family to go with;
+  // deleting then removes it, and whatever came of the family.
+  const strayEmbedder = status.embedderDownloaded && !status.families.some((each) => each.downloaded);
   let text: string;
   if (downloaded) {
     text = `${family.label} is downloaded and ready.`;
@@ -199,6 +202,8 @@ async function refreshModel(failure?: string): Promise<void> {
     if (embedderMissing) {
       text += ` The download includes ${EMBEDDER.label} (${sizeOf(EMBEDDER)}), ${embedderUse}.`;
       size += downloadOf(EMBEDDER);
+    } else if (strayEmbedder) {
+      text += ` ${EMBEDDER.label}, ${embedderUse}, is already here. Deleting it also removes any part of ${family.label} that was downloaded.`;
     }
     downloadButton.textContent = `Download ${family.label} (${gigabytes(size)})`;
   }
@@ -206,9 +211,6 @@ async function refreshModel(failure?: string): Promise<void> {
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
   downloadButton.hidden = downloaded && !embedderMissing && failure === undefined;
-  // A download that failed part-way can leave the embedding model with no family to go with;
-  // deleting then removes it, and whatever came of the family.
-  const strayEmbedder = status.embedderDownloaded && !status.families.some((each) => each.downloaded);
   deleteButton.hidden = !downloaded && !strayEmbedder;
   deleteButton.textContent = `Delete ${strayEmbedder ? EMBEDDER.label : family.label}`;
 }
