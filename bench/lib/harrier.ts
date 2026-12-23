@@ -1,6 +1,6 @@
 // The embedding models for E12: Microsoft's Harrier 0.6B and 270M, converted for WebLLM by
-// bench/harrier. Nothing hosts them, so their files are packed into the bench when they were built
-// (see bench/harrier/README.md) and loading them downloads nothing.
+// models/harrier. Nothing hosts them, so their files are packed into the bench when they were built
+// (see models/harrier/README.md) and loading them downloads nothing.
 import type { AppConfig } from "@mlc-ai/web-llm";
 import { MLCEngine, ModelType } from "@mlc-ai/web-llm";
 import { harrierFolder } from "./harrier-builds";

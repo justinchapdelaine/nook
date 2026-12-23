@@ -334,7 +334,7 @@ Following this round, Nook offers 4B as an option beside 2B, and sends its tags 
 
 ## Tab grouping by similarity (E12, bench 0.1.27)
 
-Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [bench/harrier](../bench/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).
+Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [models/harrier](../models/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).
 
 | | Harrier 0.6B | Shipped prompt, 2B | Shipped prompt, 4B |
 | --- | --- | --- | --- |
