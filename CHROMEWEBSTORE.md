@@ -77,7 +77,7 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 
 **Remote code:** No. All JavaScript and WebAssembly, including the model's program code, ships in the package. Only the model's weights, which are data, are downloaded.
 
-**Network use.** The only network requests Nook makes download the language model's weights from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
+**Network use.** The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
 
 ## Graphics and assets
 
@@ -96,8 +96,8 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.5.0 | 2026-12-08 | Translate page keeps links and inline formatting working. | Draft, not submitted |
 | 0.5.2 | 2026-12-09 | Words inside lost formatting are no longer dropped, and lost links are put back. | Draft, not submitted |
 | 0.6.0 | 2026-12-09 | Clear messages when the model can't download or load, settings open at the model step on install, and Nook's own icon. | Draft, not submitted |
-| 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.7.0 | 2026-12-10 | A new look for the settings page and the translation panels, in light and dark, and a small menu with Translate page and the tab tools when Nook's toolbar icon is clicked. | Draft, not submitted |
+| 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.9.0 | 2026-12-21 | A larger model to choose in the settings, Qwen3.5 4B, for better translations, summaries and tab groups on graphics cards with more memory. | Draft, not submitted |
 | 0.10.0 | 2026-12-22 | Group tabs finds related tabs with a small second model, so groups are more accurate and new tabs join the groups they fit. | Draft, not submitted |
 
