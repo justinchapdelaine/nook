@@ -38,3 +38,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 ## Bench
 
 - Move the bench's E1 to E7 onto Nook's own model host (`extension/core/runtime`) and prompts when a round next needs them, and delete the bench's copies.
+
+## Dependencies
+
+- **Drop the `domutils` override** in `package.json` once WXT's HTML parser (`linkedom`) uses `htmlparser2` 11 or later. Until then the parser asks for `domutils` 3, which has known security flaws and no fixed 3.x release. Only the build uses it; none of it ships in the extension.
