@@ -86,7 +86,7 @@ export const TAG_RULES = {
  * 0.9.0; `html` is the shipped rule without its example, and `brackets`
  * numbered markers with no kind.
  */
-export const VARIANTS = {
+const VARIANTS = {
   shipped: { rule: TAG_RULE, format: htmlTags },
   ...(Object.fromEntries(Object.entries(TAG_RULES).map(([name, rule]) => [name, { rule, format: nookTags }])) as Record<
     keyof typeof TAG_RULES,

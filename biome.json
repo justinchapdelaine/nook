@@ -43,6 +43,29 @@
           }
         }
       }
+    },
+    {
+      "includes": ["extension/features/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@mlc-ai/web-llm": "Only extension/core/runtime/webllm.ts may import WebLLM (see docs/architecture.md)."
+                },
+                "patterns": [
+                  {
+                    "group": ["../**", "!../../**", "**/features/**"],
+                    "message": "A feature may not import another feature; share code through extension/core (see docs/architecture.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

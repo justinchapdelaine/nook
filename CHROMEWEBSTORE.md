@@ -75,9 +75,9 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 
 **Data use disclosure:** Nook collects none of the listed data types. It reads tab addresses and titles (when a tab tool runs) and page text (when the user translates or summarizes), but only on the device, to provide the feature the user picked; none of it is sent off the device, so under the store's definitions it is not collected. Tick the three certifications: no selling or transferring data to third parties, no use or transfer for purposes unrelated to the single purpose, and no use or transfer to determine creditworthiness or for lending.
 
-**Remote code:** No. All JavaScript and WebAssembly, including the model's program code, ships in the package. Only the model's weights, which are data, are downloaded.
+**Remote code:** No. All JavaScript and WebAssembly, including the models' program code, ships in the package. Only the models' weights, tokenizers and configuration, which are data, are downloaded.
 
-**Network use.** The only network requests Nook makes download the language model's weights from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
+**Network use.** The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
 
 ## Graphics and assets
 
@@ -96,8 +96,8 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.5.0 | 2026-12-08 | Translate page keeps links and inline formatting working. | Draft, not submitted |
 | 0.5.2 | 2026-12-09 | Words inside lost formatting are no longer dropped, and lost links are put back. | Draft, not submitted |
 | 0.6.0 | 2026-12-09 | Clear messages when the model can't download or load, settings open at the model step on install, and Nook's own icon. | Draft, not submitted |
-| 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.7.0 | 2026-12-10 | A new look for the settings page and the translation panels, in light and dark, and a small menu with Translate page and the tab tools when Nook's toolbar icon is clicked. | Draft, not submitted |
+| 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.9.0 | 2026-12-21 | A larger model to choose in the settings, Qwen3.5 4B, for better translations, summaries and tab groups on graphics cards with more memory. | Draft, not submitted |
 | 0.10.0 | 2026-12-22 | Group tabs finds related tabs with a small second model, so groups are more accurate and new tabs join the groups they fit. | Draft, not submitted |
 
@@ -117,7 +117,7 @@ The store's review checklist, checked against 0.6.0:
 - [x] Manifest V3, version above any published one, name and short description match this file, description under 132 characters.
 - [x] The store zip (`npm run zip`) holds only the built extension: no source maps, tests, sources or this file.
 - [x] Minimal permissions: no host permissions, `activeTab` for pages, and `tabs` optional. Every permission is justified above, and none is unused.
-- [x] No remote code: the model's program code ships in `model-libs/`; only weights are downloaded.
+- [x] No remote code: the models' program code ships in `model-libs/`; only their data files are downloaded.
 - [x] Listing copy is specific, makes no claim the extension doesn't meet (weaker languages are named), and uses no other company's marks beyond naming Hugging Face as the download source.
 - [x] The privacy policy matches the disclosure above: nothing collected, one download, nothing sent.
 - [x] Fails gracefully: no WebGPU, too little graphics memory, a full disk, a lost connection and browser pages that can't be scripted all give a plain message, and the tab tools work without the model.

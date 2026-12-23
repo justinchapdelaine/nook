@@ -5,7 +5,7 @@ import type { EmbedderBuild, ModelBuild } from "../models";
 import type { FinishReason, GenerateRequest, HostErrorCode } from "./protocol";
 
 /** A request as the engine gets it: the host has already picked the build and the order. */
-export type EngineRequest = Omit<GenerateRequest, "family" | "priority">;
+type EngineRequest = Omit<GenerateRequest, "family" | "priority">;
 
 export interface Engine {
   /** Whether the GPU has shader-f16. Throws HostError "no-webgpu" when there is no usable GPU. */

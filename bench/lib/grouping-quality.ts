@@ -90,7 +90,7 @@ const PER_TAB_SYSTEM =
   'Reply with JSON only, in this shape: {"topics":["Topic of tab 1","Topic of tab 2"]}';
 
 /** Exactly one topic per tab, so no tab is left out or repeated. */
-export function perTabSchema(count: number): string {
+function perTabSchema(count: number): string {
   return JSON.stringify({
     type: "object",
     properties: {

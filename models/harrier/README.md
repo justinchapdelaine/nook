@@ -23,8 +23,8 @@ export TVM_LIBRARY_PATH=$TVM_HOME/build/lib TVM_TIRX_LIBRARY_PATH=$TVM_HOME/buil
 export PYTHONPATH=$TVM_HOME/python:$TVM_HOME/3rdparty/tvm-tirx/python:$M/python
 hf download microsoft/harrier-oss-v1-0.6b --revision f9b9dc8d367d443f2479d27aa5d8d2850c0774ee --local-dir harrier-0.6b
 hf download microsoft/harrier-oss-v1-270m --revision 31de22b673913c7d658c0f03f792d77c2dcf8ebd --local-dir harrier-270m
-python bench/harrier/convert.py harrier-0.6b bench/public/harrier/harrier-0.6b/resolve/main
-python bench/harrier/convert.py harrier-270m bench/public/harrier/harrier-270m/resolve/main
+python models/harrier/convert.py harrier-0.6b bench/public/harrier/harrier-0.6b/resolve/main
+python models/harrier/convert.py harrier-270m bench/public/harrier/harrier-270m/resolve/main
 npm run bench:zip
 ```
 
@@ -36,4 +36,4 @@ The converted models' answers were compared with the original models run in PyTo
 
 For 270M, the running values are also made 8 times smaller, because Gemma's grow past what half precision can hold.
 
-Two things in MLC's defaults had to be avoided, both explained in the code: its token lookup unpacks the whole 300 MB table on every request, and in half precision it merges two steps in a way that stops with an error when several texts are sent at once. WebLLM also leaves out the tokens Harrier needs at the ends of a text, so [lib/harrier.ts](../lib/harrier.ts) adds them.
+Two things in MLC's defaults had to be avoided, both explained in the code: its token lookup unpacks the whole 300 MB table on every request, and in half precision it merges two steps in a way that stops with an error when several texts are sent at once. WebLLM also leaves out the tokens Harrier needs at the ends of a text, so [bench/lib/harrier.ts](../../bench/lib/harrier.ts) adds them.

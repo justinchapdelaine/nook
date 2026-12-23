@@ -47,7 +47,7 @@ export type HostRequest =
   /** Unloads it and deletes its stored copy. */
   | { type: "embedderUnload" };
 
-/** One converted Harrier model, as bench/harrier writes it next to the model files (build.json). */
+/** One converted Harrier model, as models/harrier writes it next to the model files (build.json). */
 export type HarrierBuild = {
   name: string;
   /** Also the folder it is packed in. */

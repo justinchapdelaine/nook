@@ -11,12 +11,12 @@ import { bigEnough, colorFor, isMovable } from "./group-by-site";
 import { isWebUrl, pageAddress } from "./urls";
 
 /** An item for the models, with the tab it stands for. */
-export interface TopicItem extends TabItem {
+interface TopicItem extends TabItem {
   tabId: number;
 }
 
 /** A group in the window, with what the models compare new tabs with: its web and file pages. */
-export interface TopicTarget {
+interface TopicTarget {
   groupId: number;
   title: string;
   tabs: TabItem[];

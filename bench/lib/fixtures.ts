@@ -24,7 +24,6 @@ export const OTHER_LANGUAGES = Object.keys(LANGUAGE_NAMES).filter((l) => l !== "
 
 export type Sentence = { line: number; text: Record<Lang, string> };
 export const SENTENCES: Sentence[] = flores.sentences as Sentence[];
-export const FLORES_CREDIT = flores.source;
 
 /** The i-th fixture sentence, wrapping around. */
 export const sentence = (i: number): Sentence => SENTENCES[i % SENTENCES.length] as Sentence;
@@ -32,7 +31,7 @@ export const sentence = (i: number): Sentence => SENTENCES[i % SENTENCES.length]
 export const otherLanguage = (i: number) => OTHER_LANGUAGES[i % OTHER_LANGUAGES.length] as Exclude<Lang, "eng">;
 
 export type Tab = { title: string; host: string };
-export const TABS: Tab[] = tabs.tabs;
+const TABS: Tab[] = tabs.tabs;
 
 /** A tab of a made-up window (E8). `topic` is its answer key; null for a tab that fits no group. */
 export type WindowTab = { title: string; url: string; topic: string | null };
