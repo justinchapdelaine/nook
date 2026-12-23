@@ -23,6 +23,9 @@
     "@mlc-ai/web-llm": "0.2.89",
     "@mozilla/readability": "0.6.0"
   },
+  "overrides": {
+    "domutils": "^4.1.2"
+  },
   "scripts": {
     "fetch:libs": "node scripts/fetch-model-libs.ts extension/public/model-libs models/models.json",
     "bench:fetch:libs": "node scripts/fetch-model-libs.ts bench/public/model-libs models/models.json bench/models.json",
