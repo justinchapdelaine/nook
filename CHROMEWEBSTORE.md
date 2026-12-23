@@ -75,7 +75,7 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 
 **Data use disclosure:** Nook collects none of the listed data types. It reads tab addresses and titles (when a tab tool runs) and page text (when the user translates or summarizes), but only on the device, to provide the feature the user picked; none of it is sent off the device, so under the store's definitions it is not collected. Tick the three certifications: no selling or transferring data to third parties, no use or transfer for purposes unrelated to the single purpose, and no use or transfer to determine creditworthiness or for lending.
 
-**Remote code:** No. All JavaScript and WebAssembly, including the model's program code, ships in the package. Only the model's weights, which are data, are downloaded.
+**Remote code:** No. All JavaScript and WebAssembly, including the models' program code, ships in the package. Only the models' weights, tokenizers and configuration, which are data, are downloaded.
 
 **Network use.** The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
 
@@ -117,7 +117,7 @@ The store's review checklist, checked against 0.6.0:
 - [x] Manifest V3, version above any published one, name and short description match this file, description under 132 characters.
 - [x] The store zip (`npm run zip`) holds only the built extension: no source maps, tests, sources or this file.
 - [x] Minimal permissions: no host permissions, `activeTab` for pages, and `tabs` optional. Every permission is justified above, and none is unused.
-- [x] No remote code: the model's program code ships in `model-libs/`; only weights are downloaded.
+- [x] No remote code: the models' program code ships in `model-libs/`; only their data files are downloaded.
 - [x] Listing copy is specific, makes no claim the extension doesn't meet (weaker languages are named), and uses no other company's marks beyond naming Hugging Face as the download source.
 - [x] The privacy policy matches the disclosure above: nothing collected, one download, nothing sent.
 - [x] Fails gracefully: no WebGPU, too little graphics memory, a full disk, a lost connection and browser pages that can't be scripted all give a plain message, and the tab tools work without the model.
