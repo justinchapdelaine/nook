@@ -32,7 +32,7 @@ export interface TabActionResult {
  * gesture. Reply: TabActionResult, or nothing as soon as the action is
  * queued when `reply` is "received" (for the toolbar menu, which closes then).
  */
-export interface RunTabActionMessage {
+interface RunTabActionMessage {
   type: "tabs:run";
   action: TabAction;
   reply?: "received";
@@ -44,7 +44,7 @@ export interface RunTabActionMessage {
  * of it, from a context menu click, used when the frame's own selection is
  * gone. No reply.
  */
-export interface TranslateSelectionMessage {
+interface TranslateSelectionMessage {
   type: "translate:selection";
   selectionText?: string;
 }
@@ -54,7 +54,7 @@ export interface TranslateSelectionMessage {
  * frame: translate the page, or, when it is translated or being translated,
  * put the original back. No reply.
  */
-export interface TranslatePageMessage {
+interface TranslatePageMessage {
   type: "translate:page";
 }
 
@@ -63,7 +63,7 @@ export interface TranslatePageMessage {
  * frame: summarize the target. `selectionText` is as in
  * TranslateSelectionMessage. No reply.
  */
-export interface SummarizeMessage {
+interface SummarizeMessage {
   type: "summarize";
   target: SummarizeTarget;
   selectionText?: string;
@@ -85,12 +85,12 @@ export interface OpenSetupMessage {
  * active tab, or show its original. Opening the menu grants activeTab for
  * that tab, which is what lets Nook into the page. No reply.
  */
-export interface TranslateActivePageMessage {
+interface TranslateActivePageMessage {
   type: "page:translate";
 }
 
 /** From the toolbar menu: summarize the page in the last focused window's active tab, as for TranslateActivePageMessage. No reply. */
-export interface SummarizeActivePageMessage {
+interface SummarizeActivePageMessage {
   type: "page:summarize";
 }
 

@@ -60,7 +60,7 @@ export function translateBatch(texts: string[], from: Lang, to: Lang, context?: 
   ];
 }
 
-export const GROUP_COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"] as const;
+const GROUP_COLORS = ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"] as const;
 
 export function groupTabs(tabs: Tab[]): ChatMessage[] {
   return [

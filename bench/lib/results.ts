@@ -3,7 +3,7 @@
 // session survives a page reload.
 import { KEYS } from "./storage-keys";
 
-export const RESULTS_SCHEMA = "nook-bench/1";
+const RESULTS_SCHEMA = "nook-bench/1";
 
 export type Results = { schema: string; [section: string]: unknown };
 

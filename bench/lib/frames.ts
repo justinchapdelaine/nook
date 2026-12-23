@@ -7,11 +7,11 @@
 // the hosts report load steps in.
 
 /** A gap between two frames longer than this counts as a stall: about three frames at 60 Hz. */
-export const STALL_MS = 50;
+const STALL_MS = 50;
 
 export type LongFrame = { start: number; duration: number };
 
-export type WindowSummary = {
+type WindowSummary = {
   ms: number;
   frames: number;
   /** The longest gap between frames that overlaps the window, whole. */

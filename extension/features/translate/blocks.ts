@@ -58,7 +58,7 @@ export const sourceOf = (block: Block) => block.format?.tagged ?? block.text;
  * A block's inline formatting: its text with tags (see core/tasks/tags.ts)
  * around each link or formatted element, and where each tag's text goes.
  */
-export interface Format {
+interface Format {
   tagged: string;
   root: Slot;
 }

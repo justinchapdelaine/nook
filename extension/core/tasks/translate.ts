@@ -282,7 +282,7 @@ export function batchRequest(
 }
 
 /** A reply as batchTranslations needs it: the text, and whether it was cut short (length limit or repetition). */
-export interface SentReply {
+interface SentReply {
   text: string;
   cut: boolean;
 }
