@@ -20,6 +20,9 @@ extension/public/model-libs/
 # The converted Harrier model (see models/harrier/README.md)
 bench/public/harrier/
 
+# The converted Hy-MT3 model (see models/hy-mt3/README.md)
+bench/public/hy-mt3/
+
 # Test output: Vitest coverage, browser-mode screenshots and attachments, Playwright reports
 coverage/
 __screenshots__/

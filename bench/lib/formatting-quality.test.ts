@@ -87,6 +87,16 @@ test("E9 sends the formats' tags and reads the replies back into Nook's", async 
   expect(scored.variants.shipped).toMatchObject({ kept: 4, lost: 0 });
   expect(scored.variants.numbered).toMatchObject({ kept: 4, lost: 0 });
   expect(scored.variants.brackets).toMatchObject({ kept: 4, lost: 0 });
+  // Every request, the batches included: two texts with the same tag numbers once kept Nook's own tags.
+  const [shipped, numbered, brackets] = ["<a id=1>", "<a1>", "[1]"].map((t) => sent.filter((s) => s.includes(t)));
+  for (const [requests, others] of [
+    [shipped, /<[ab]1>|\[1\]/],
+    [numbered, /<[ab] id=|\[1\]/],
+    [brackets, /<[ab]/],
+  ] as const) {
+    expect(requests?.some((r) => r.startsWith("{"))).toBe(true);
+    for (const r of requests ?? []) expect(r).not.toMatch(others);
+  }
   expect(sent.join("\n")).toContain("<a id=1>the guide</a> (<b id=2>in French</b>)");
   expect(sent.join("\n")).toContain("<a1>the guide</a1> (<b2>in French</b2>)");
   expect(sent.join("\n")).toContain("[1]the guide[/1] ([2]in French[/2])");

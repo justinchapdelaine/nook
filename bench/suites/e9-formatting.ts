@@ -3,15 +3,16 @@
 // with tags as Nook sends them, and scored for each wording of the prompt's
 // tag rule (see lib/formatting-quality.ts).
 
-import { translated } from "../../extension/core/tasks/language";
+import { languageName, translated } from "../../extension/core/tasks/language";
 import { parseTags, type TagNode, type TagTree } from "../../extension/core/tasks/tags";
 import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
 import shared from "../../models/models.json";
 import type { Lang } from "../lib/fixtures";
 import { markSentence, SENTENCES } from "../lib/fixtures";
 import type { FormattingItem } from "../lib/formatting-quality";
-import { MAIN_VARIANTS, scoreFormatting } from "../lib/formatting-quality";
+import { MAIN_VARIANTS, type Send, scoreFormatting } from "../lib/formatting-quality";
 import { renderTagged } from "../lib/markers";
+import { oneTextEach } from "../lib/own-prompts";
 import type { RunContext } from "./context";
 import { preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
@@ -62,15 +63,25 @@ function items(): Omit<FormattingItem, "reference">[] {
 export async function runFormatting(ctx: RunContext) {
   // Collected up front, so a fixture Nook would collect differently stops the run before any model loads.
   const fixtures = items();
-  const families = withCandidates(ctx, "e9Candidates", [
-    "Qwen3.5-2B",
-    ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : []),
-  ]);
+  const families = withCandidates(
+    ctx,
+    "e9Candidates",
+    ["Qwen3.5-2B", ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : [])],
+    true,
+  );
   const results: Record<string, unknown> = {};
   for (const family of families) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
     if (!model) continue;
     const client = ctx.offscreen;
+    const send: Send = async ({ messages, maxTokens, jsonSchema }) =>
+      client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {}));
+    // A model with its own prompt only gets the shipped rule and tags: the other wordings are for Nook's prompt.
+    const variants = model.translationOnly
+      ? (["shipped"] as const)
+      : ctx.options.e9Wordings
+        ? undefined
+        : MAIN_VARIANTS;
     const languages: Record<string, unknown> = {};
     try {
       const run = await withModel(
@@ -83,11 +94,10 @@ export async function runFormatting(ctx: RunContext) {
               fixtures.map((item, i) => ({ ...item, reference: SENTENCES[i]?.text[lang] ?? "" })),
               "en",
               code,
-              async ({ messages, maxTokens, jsonSchema }) =>
-                client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {})),
+              model.translationOnly ? oneTextEach(send, languageName(code)) : send,
               (message) => ctx.status(`${model.label}: ${message}`),
               (translation, text) => translated(translation, text, "en", code),
-              ctx.options.e9Wordings ? undefined : MAIN_VARIANTS,
+              variants,
             );
             for (const [name, v] of Object.entries(scored.variants)) {
               ctx.log(

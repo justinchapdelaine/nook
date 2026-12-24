@@ -15,6 +15,7 @@ vi.mock("@mlc-ai/web-llm", () => ({
     constructor() {
       engines.push(this.state);
     }
+    setAppConfig() {}
     async unload() {
       if (this.state.unloadFails) throw new Error("GPU device lost");
     }

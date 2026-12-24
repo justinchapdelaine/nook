@@ -1,5 +1,5 @@
 {
-  "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format, plus: candidate marks a model some experiments can also run, to compare it with the shipped ones; manifest and bufferBytes are WebLLM's model_manifest and buffer_size_required_bytes, which newer models need; emptyThinkBlock false is for models without Qwen's think tags, where WebLLM's enable_thinking false would put an empty think block into the prompt as plain text.",
+  "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format, plus: candidate marks a model some experiments can also run, to compare it with the shipped ones; manifest and bufferBytes are WebLLM's model_manifest and buffer_size_required_bytes, which newer models need; emptyThinkBlock false is for models without Qwen's think tags, where WebLLM's enable_thinking false would put an empty think block into the prompt as plain text. translationOnly marks a model that only translates, run with its maker's prompt in the translation experiments alone; packed, one hosted nowhere, whose files ship inside a bench built with them (see models/hy-mt3/README.md).",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
   "families": [
     {
@@ -90,6 +90,28 @@
             "max_history_size": 1
           },
           "downloadMB": 991
+        }
+      ]
+    },
+    {
+      "id": "Hy-MT3-1.8B",
+      "label": "Hy-MT3 1.8B",
+      "candidate": true,
+      "translationOnly": true,
+      "packed": true,
+      "emptyThinkBlock": false,
+      "builds": [
+        {
+          "id": "Hy-MT3-1.8B-q4f16_1-MLC",
+          "label": "Hy-MT3 1.8B (q4f16, translation only)",
+          "weights": "/hy-mt3/resolve/main/",
+          "lib": "Hy-MT3-1.8B-q4f16_1-ctx4k_cs1k-webgpu.wasm",
+          "sha256": "791e7b26291cd04845c6304a7cd628e72ad425a8bf2b00e518b4dd8f818d4509",
+          "needsF16": true,
+          "vramMB": 2070,
+          "overrides": {
+            "context_window_size": 4096
+          }
         }
       ]
     }
