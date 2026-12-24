@@ -132,6 +132,19 @@ function decodeReply(reply: string, user: string, format: TagFormat, batch: bool
 }
 
 /**
+ * A request's text, or each text of a batch, changed by `change`. A batch is changed text by text, since every
+ * text numbers its tags from 1, and toWire leaves tags alone in a text that has the same number twice.
+ */
+const mapTexts = (user: string, batch: boolean, change: (text: string) => string) =>
+  batch
+    ? JSON.stringify(
+        Object.fromEntries(
+          Object.entries(JSON.parse(user) as Record<string, string>).map(([key, text]) => [key, change(text)]),
+        ),
+      )
+    : change(user);
+
+/**
  * `send` with the shipped tag rule in each prompt swapped for the variant's,
  * the request's tags written in its format and the reply's read back into
  * Nook's. A prompt with tags that lacks the rule stops the run, so a variant
@@ -142,17 +155,17 @@ const withVariant =
   async (request) => {
     const system = request.messages.find((m) => m.role === "system");
     // Nook sends its tags as HTML (see toWire); the variant starts from Nook's own.
-    const user = fromWire(request.messages.at(-1)?.content ?? "");
+    const batch = request.jsonSchema !== undefined;
+    const user = mapTexts(request.messages.at(-1)?.content ?? "", batch, fromWire);
     if (!hasTags(user)) return send(request);
     if (!system?.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");
-    const batch = request.jsonSchema !== undefined;
     const reply = await send({
       ...request,
       messages: request.messages.map((m) =>
         m === system
           ? { ...m, content: m.content.replace(TAG_RULE, rule) }
           : m.role === "user"
-            ? { ...m, content: format.encode(user) }
+            ? { ...m, content: mapTexts(user, batch, format.encode) }
             : m,
       ),
     });
