@@ -7,13 +7,10 @@ import extra from "../models.json";
 
 type Family = (typeof shared.families)[number] | (typeof extra.families)[number];
 type Build = Family["builds"][number];
-type Sampling = { temperature: number; topP?: number; presencePenalty?: number };
 
 /** A build, with the id of its family and the fields only some builds and families have (see bench/models.json). */
 export type BenchModel = Build & {
   family: string;
-  /** The maker's recommended sampling, where the family gives one. */
-  sampling?: Sampling;
   manifest?: string;
   bufferBytes?: number;
   emptyThinkBlock?: boolean;
@@ -27,7 +24,6 @@ export const MODELS: BenchModel[] = [...shared.families, ...extra.families].flat
   family.builds.map((build) => ({
     ...build,
     family: family.id,
-    sampling: "sampling" in family ? (family.sampling as Sampling) : undefined,
     emptyThinkBlock: "emptyThinkBlock" in family ? family.emptyThinkBlock : undefined,
     translationOnly: "translationOnly" in family && family.translationOnly,
     packed: "packed" in family && family.packed,

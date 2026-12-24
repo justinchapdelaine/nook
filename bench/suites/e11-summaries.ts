@@ -51,9 +51,8 @@ export function firstStop(reply: string, stopAt?: (reply: string) => number): nu
 }
 
 /**
- * Runs one summary through the offscreen host. Every request is sampled as
- * the model's maker recommends: summarize() adds Nook's own for a family
- * Nook ships, and a candidate's comes from bench/models.json.
+ * Runs one summary through the offscreen host, every request as summarize()
+ * makes it, whichever the model.
  * The bench host replies whole rather than streaming, so a reply is cut where
  * Nook would have stopped it once it is back, which gives the same text, and
  * its time counts only the share of decoding before the cut.
@@ -68,9 +67,8 @@ async function summaryOf(ctx: RunContext, model: BenchModel, job: Job) {
     { kind: job.kind, family: model.family, to: job.to, title: job.title },
     (req, handlers) => ({
       result: (async (): Promise<Reply> => {
-        const { temperature, topP, presencePenalty } = { ...req, ...model.sampling };
         const reply = await ctx.offscreen.request(
-          request(req.messages, req.maxTokens, { temperature, topP, presencePenalty }),
+          request(req.messages, req.maxTokens, { temperature: req.temperature }),
         );
         requests++;
         let { text, totalMs } = reply;
@@ -127,7 +125,7 @@ export async function runSummaries(ctx: RunContext) {
         },
         shared.contextWindow,
       );
-      results[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, sampling: model.sampling, summaries };
+      results[model.id] = { loadMs: run.loadMs, vramGB: run.vramGB, summaries };
     } catch (error) {
       ctx.log(`${model.label} failed: ${error}`);
       results[model.id] = { error: String(error), summaries };

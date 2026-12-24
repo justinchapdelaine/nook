@@ -1,5 +1,5 @@
 {
-  "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format, plus: candidate marks a model some experiments can also run, to compare it with the shipped ones; manifest and bufferBytes are WebLLM's model_manifest and buffer_size_required_bytes, which newer models need; emptyThinkBlock false is for models without Qwen's think tags, where WebLLM's enable_thinking false would put an empty think block into the prompt as plain text. translationOnly marks a model that only translates, run with its maker's prompt in the translation experiments alone; packed, one hosted nowhere, whose files ship inside a bench built with them (see models/hy-mt3/README.md). sampling is the maker's recommendation, less top_k, which WebLLM doesn't offer.",
+  "$comment": "Models only the bench loads, on top of models/models.json (the models Nook ships). Same format, plus: candidate marks a model some experiments can also run, to compare it with the shipped ones; manifest and bufferBytes are WebLLM's model_manifest and buffer_size_required_bytes, which newer models need; emptyThinkBlock false is for models without Qwen's think tags, where WebLLM's enable_thinking false would put an empty think block into the prompt as plain text. translationOnly marks a model that only translates, run with its maker's prompt in the translation experiments alone; packed, one hosted nowhere, whose files ship inside a bench built with them (see models/hy-mt3/README.md).",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
   "families": [
     {
@@ -24,10 +24,6 @@
       "id": "Gemma-4-E2B",
       "label": "Gemma 4 E2B",
       "candidate": true,
-      "sampling": {
-        "temperature": 1.0,
-        "topP": 0.95
-      },
       "emptyThinkBlock": false,
       "builds": [
         {
@@ -66,9 +62,6 @@
       "id": "LFM3-1.7B",
       "label": "LFM3 1.7B",
       "candidate": true,
-      "sampling": {
-        "temperature": 0.1
-      },
       "builds": [
         {
           "id": "LFM3-1.7B-q4f16_1-MLC",
