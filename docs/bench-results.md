@@ -332,6 +332,20 @@ Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences
 
 Following this round, Nook offers 4B as an option beside 2B, and sends its tags as real HTML with the worked example (E9's `htmlExample`, now `shipped`; the old tags are `numbered`), since that format keeps 4B's tags best and costs 2B nothing.
 
+## Hy-MT3 1.8B, a translation model (cloud trial)
+
+Run 2026-12-23 on a cloud machine's CPU, not in the bench: Tencent's Hy-MT3 1.8B, a model that only translates, on E5's and E9's sentences with the bench's own scoring. 2B's and 4B's numbers are the owner's GPU runs above. "Converted" is the WebLLM build [models/hy-mt3/](../models/hy-mt3/README.md) makes, its 4-bit weights unpacked for the CPU. The build itself also loaded in WebLLM on a software GPU and translated five texts correctly, too slowly to score. Speed and GPU memory wait for a run on the owner's machine with bench 0.1.30.
+
+| | Hy-MT3, Tencent's 4-bit file | Hy-MT3, converted | 2B | 4B |
+| --- | --- | --- | --- | --- |
+| Mean chrF, 20 pairs (E5) | **57.5** | 56.4 | 45.2 | 53.0 |
+| French sentences keeping their tags, of 24 (E9) | **23** | 21 | 17 | 21 |
+| Japanese, of 24 | **20** | 16 | 5 | 7 |
+
+- **Prompt.** It did best with Tencent's own prompt, one text per request, and Nook's tag rule in front of a text with tags. Nook's own prompt and batches also work, a little worse (23 French and 18 Japanese sentences kept their tags).
+- **Weak at short labels.** On menu and button texts it is no better than 2B, and 4B is best.
+- **It can't replace Qwen**, which Nook still needs for summaries and for naming tab groups, so it would be a second download of about 1 GB.
+
 ## Tab grouping by similarity (E12, bench 0.1.27)
 
 Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [models/harrier](../models/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).

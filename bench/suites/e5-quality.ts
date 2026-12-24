@@ -3,7 +3,7 @@
 import { corpusChrf } from "../lib/chrf";
 import type { Lang } from "../lib/fixtures";
 import { OTHER_LANGUAGES, SENTENCES } from "../lib/fixtures";
-import { translatePlain } from "../lib/prompts";
+import { translationPrompt } from "../lib/own-prompts";
 import type { RunContext } from "./context";
 import { clip, mean, preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
@@ -16,10 +16,11 @@ export async function runQuality(ctx: RunContext) {
     [l, "eng"],
   ]);
   const results: Record<string, unknown> = {};
-  for (const family of withCandidates(ctx, "e5Candidates", ["Qwen3.5-2B", "Qwen3.5-0.8B"])) {
+  for (const family of withCandidates(ctx, "e5Candidates", ["Qwen3.5-2B", "Qwen3.5-0.8B"], true)) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
     if (!model) continue;
     const client = ctx.offscreen;
+    const prompt = translationPrompt(model);
     // One model failing (for example running out of GPU memory) shouldn't lose the others' results.
     try {
       const run = await withModel(ctx, client, model, async () => {
@@ -30,9 +31,7 @@ export async function runQuality(ctx: RunContext) {
           for (const [i, sentence] of sentences.entries()) {
             ctx.status(`${model.label}: ${from} to ${to}, ${i + 1} of ${sentences.length}`);
             try {
-              outputs.push(
-                (await client.request(request(translatePlain(sentence.text[from], from, to), 384))).text.trim(),
-              );
+              outputs.push((await client.request(request(prompt(sentence.text[from], from, to), 384))).text.trim());
             } catch (error) {
               outputs.push("");
               ctx.log(`${from}-${to} sentence ${sentence.line}: ${error}`);

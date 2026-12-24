@@ -17,6 +17,10 @@ export type BenchModel = Build & {
   manifest?: string;
   bufferBytes?: number;
   emptyThinkBlock?: boolean;
+  /** Only translates, with one text per request and its maker's own prompt (see own-prompts.ts). */
+  translationOnly?: boolean;
+  /** Hosted nowhere: `weights` is a folder in the package, holding the library too, when it was built with one. */
+  packed?: boolean;
 };
 
 export const MODELS: BenchModel[] = [...shared.families, ...extra.families].flatMap((family: Family) =>
@@ -25,13 +29,19 @@ export const MODELS: BenchModel[] = [...shared.families, ...extra.families].flat
     family: family.id,
     sampling: "sampling" in family ? (family.sampling as Sampling) : undefined,
     emptyThinkBlock: "emptyThinkBlock" in family ? family.emptyThinkBlock : undefined,
+    translationOnly: "translationOnly" in family && family.translationOnly,
+    packed: "packed" in family && family.packed,
   })),
 );
 
-/** Families a few experiments can also run, to compare them with the ones Nook ships (bench/models.json). */
-export const CANDIDATES: string[] = extra.families.flatMap((family) =>
-  "candidate" in family && family.candidate ? [family.id] : [],
-);
+/**
+ * Families a few experiments can also run, to compare them with the ones Nook ships (bench/models.json).
+ * A model that only translates is listed for the translation experiments alone.
+ */
+export const candidates = (translation: boolean): string[] =>
+  extra.families.flatMap((family) =>
+    "candidate" in family && family.candidate && (translation || !("translationOnly" in family)) ? [family.id] : [],
+  );
 
 export function findModel(id: string): BenchModel {
   const model = MODELS.find((m) => m.id === id);
@@ -39,15 +49,37 @@ export function findModel(id: string): BenchModel {
   return model;
 }
 
-export const libUrl = (origin: string, lib: string) => `${origin}/model-libs/${lib}`;
+const weightsUrl = (origin: string, model: BenchModel) => (model.packed ? origin + model.weights : model.weights);
 
 /** `origin` is the extension origin, `self.location.origin` in any extension context. */
-export function appConfig(origin: string): AppConfig {
+export const libUrl = (origin: string, model: BenchModel) =>
+  model.packed ? weightsUrl(origin, model) + model.lib : `${origin}/model-libs/${model.lib}`;
+
+/** The models this package can run: all but the packed ones it was built without. */
+export async function availableModels(origin: string): Promise<BenchModel[]> {
+  const available = await Promise.all(
+    MODELS.map(async (m) => {
+      if (!m.packed) return true;
+      try {
+        return (await fetch(`${weightsUrl(origin, m)}mlc-chat-config.json`)).ok;
+      } catch {
+        // A missing file in an extension package fails the fetch instead of answering 404.
+        return false;
+      }
+    }),
+  );
+  return MODELS.filter((_, i) => available[i]);
+}
+
+/** WebLLM's settings for loading, finding or deleting `model`. */
+export function appConfig(origin: string, model: BenchModel): AppConfig {
   return {
+    // The Cache API refuses chrome-extension: addresses, and Harrier's loads clear IndexedDB (see harrier.ts).
+    cacheBackend: model.packed ? "opfs" : "cache",
     model_list: MODELS.map((m) => ({
-      model: m.weights,
+      model: weightsUrl(origin, m),
       model_id: m.id,
-      model_lib: libUrl(origin, m.lib),
+      model_lib: libUrl(origin, m),
       model_manifest: m.manifest,
       buffer_size_required_bytes: m.bufferBytes,
       vram_required_MB: m.vramMB,

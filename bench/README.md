@@ -11,7 +11,7 @@ A test harness, not the Nook extension. It measures what [docs/discovery.md](../
 
 Then follow the steps at the top of the page: download models, run the experiments top to bottom, and press **Copy results**. The page keeps results across reloads; **Clear results** starts over.
 
-Downloads: Qwen3.5 2B and 0.8B (preferably both quantizations your GPU supports) and Qwen3 1.7B for the E3 baseline. To compare newer models with 2B, also Gemma 4 E2B (2.8 GB) and LFM3 1.7B (1.0 GB); see [Candidate models](#candidate-models). Weights come from huggingface.co and are stored in the extension's own storage; **Delete** removes them. Nothing else uses the network.
+Downloads: Qwen3.5 2B and 0.8B (preferably both quantizations your GPU supports) and Qwen3 1.7B for the E3 baseline. To compare newer models with 2B, also Gemma 4 E2B (2.8 GB) and LFM3 1.7B (1.0 GB); see [Candidate models](#candidate-models). A bench built with Hy-MT3 1.8B also lists it, with an **Unpack** button: its files come inside the package, so it downloads nothing. The other weights come from huggingface.co and are stored in the extension's own storage; **Delete** removes them. Nothing else uses the network.
 
 GPU memory can't be read from JavaScript, so with the toggle on, the page pauses after each model load and asks for the **Dedicated GPU memory** shown in Task Manager (Performance, GPU). Skip any reading you can't take.
 
@@ -49,12 +49,14 @@ Three things learned while building it, which Nook's own model host builds on:
 
 ## Candidate models
 
-[models.json](models.json) lists models to compare with the ones Nook ships, marked `candidate`: Gemma 4 E2B and LFM3 1.7B. Qwen3.5 4B was compared here as a candidate first and now ships as Nook's larger option, so it is listed with Nook's models. E2 (speed), E3 (stability with thinking off, which shows whether a candidate still writes reasoning), E5 (translation quality), E8 (grouping), E9 (inline formatting) and E11 (summaries) each have a toggle, on by default, that also runs whichever of them are downloaded. A candidate runs exactly as the shipped models do, through the same prompts and Nook's own task code, with two differences it needs:
+[models.json](models.json) lists models to compare with the ones Nook ships, marked `candidate`: Gemma 4 E2B, LFM3 1.7B and Hy-MT3 1.8B. Qwen3.5 4B was compared here as a candidate first and now ships as Nook's larger option, so it is listed with Nook's models. E2 (speed), E3 (stability with thinking off, which shows whether a candidate still writes reasoning), E5 (translation quality), E8 (grouping), E9 (inline formatting) and E11 (summaries) each have a toggle, on by default, that also runs whichever of them are downloaded. Gemma 4 and LFM3 run exactly as the shipped models do, through the same prompts and Nook's own task code, with two differences they need:
 
 - **Thinking.** Nook turns Qwen's thinking off with WebLLM's `enable_thinking: false`, which puts an empty `<think></think>` block at the start of the reply. Gemma 4 has no think tags and answers directly, so for it (`emptyThinkBlock: false`) the switch is left out: the block would only be stray text in its prompt. LFM3 uses the same tags as Qwen and thinks unless told not to, so it keeps the switch.
 - **Sampling.** Where a task samples rather than answering greedily (summaries), each model uses its maker's recommendation: Gemma temperature 1.0 and top_p 0.95, LFM3 temperature 0.1. Both also recommend a top_k, which WebLLM doesn't offer, and LFM3 a repetition penalty of 1.1, left out to keep the request the same as Nook's.
 
 LFM3 is in WebLLM's model list only after 0.2.89, the release Nook uses, but its model library is published beside the others and 0.2.89 loads it. Gemma 4 needs WebLLM's `model_manifest` and `buffer_size_required_bytes` fields, which the bench passes on (`manifest`, `bufferBytes`); Nook's own model host doesn't yet.
+
+Hy-MT3 is Tencent's translation model and does nothing else (`translationOnly`), so it runs in E2, E5 and E9 only, and it is asked differently ([lib/own-prompts.ts](lib/own-prompts.ts)): Tencent's own prompt as one user message, one text per request, with Nook's tag rule in front of a text that has tags. In E9 a batch is split into those requests and put back together, so Nook's checks run on it unchanged, and only the `shipped` tags run. Nothing hosts a WebLLM build of it (`packed`): [models/hy-mt3/](../models/hy-mt3/README.md) makes one, and the bench packs it from `public/hy-mt3/` when it is there.
 
 ## Tab grouping quality (E8)
 

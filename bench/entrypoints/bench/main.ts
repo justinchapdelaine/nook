@@ -3,7 +3,7 @@
 import { TABS_PERMISSION } from "../../../extension/core/permissions";
 import { HostClient } from "../../lib/client";
 import { gpuInfo } from "../../lib/gpu";
-import { MODELS } from "../../lib/models";
+import { availableModels } from "../../lib/models";
 import type { GpuInfo } from "../../lib/protocol";
 import type { Results } from "../../lib/results";
 import { clearResults, formatResults, loadResults, saveSection, updateSection } from "../../lib/results";
@@ -108,9 +108,10 @@ async function refreshModels(): Promise<void> {
   } catch (error) {
     $("#download-status").textContent = `Could not read the model cache: ${error}`;
   }
+  const models = await availableModels(location.origin);
   const body = $<HTMLTableSectionElement>("#models");
   body.replaceChildren();
-  for (const model of MODELS) {
+  for (const model of models) {
     const row = body.insertRow();
     row.insertCell().textContent = model.label;
     row.insertCell().textContent = `${(model.vramMB / 1024).toFixed(1)} GB`;
@@ -119,7 +120,9 @@ async function refreshModels(): Promise<void> {
       ? "Needs shader-f16, not on this GPU"
       : cached.has(model.id)
         ? "Downloaded"
-        : "Not downloaded";
+        : model.packed
+          ? "In this package, not unpacked"
+          : "Not downloaded";
     const actions = row.insertCell();
     const button = document.createElement("button");
     button.type = "button";
@@ -128,8 +131,10 @@ async function refreshModels(): Promise<void> {
       button.textContent = "Delete";
       button.addEventListener("click", () => deleteModel(model.id));
     } else {
-      button.textContent = "Download";
-      button.title = `Downloads the weights from ${new URL(model.weights).host}`;
+      button.textContent = model.packed ? "Unpack" : "Download";
+      button.title = model.packed
+        ? "Copies the model out of this package; downloads nothing"
+        : `Downloads the weights from ${new URL(model.weights).host}`;
       button.addEventListener("click", () => download(model.id));
     }
     actions.append(button);
