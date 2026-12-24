@@ -58,8 +58,10 @@ export interface CheckedReply {
 export interface CheckedOptions {
   /** Tidies a reply, also each time it grows. */
   clean(reply: string): string;
-  /** Whether a tidied reply, and how it was cut short, can stand; with none, the first reply stands. */
-  checksOut?(reply: string, cut: CheckedReply["cut"]): boolean | Promise<boolean>;
+  /** Whether a tidied reply can stand; with none, the first reply stands. */
+  checksOut?(reply: string): boolean | Promise<boolean>;
+  /** Whether a reply that checks out repeats itself: worth a second try, but good enough to keep if that one is no better. */
+  repeats?(reply: CheckedReply): boolean;
   /** Called with the whole tidied reply so far, each time it grows. */
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1. */
@@ -76,8 +78,9 @@ export const usable = (reply: string, source: string, to: string) => reply !== "
 
 /**
  * Asks for one reply to `request`, made from `source`. One that doesn't
- * check out is asked for once more; if that one doesn't either, the better
- * of the two stays, marked unsure, since nothing else can stand in for it.
+ * check out, or repeats itself, is asked for once more; if that one is no
+ * good either, the better of the two stays, marked unsure, since nothing
+ * else can stand in for it.
  * The first try is greedy (temperature 0), which keeps a small model to its
  * source; the second is at RETRY_TEMPERATURE.
  */
@@ -104,12 +107,13 @@ export function checkedRequest(
   };
   const result = (async () => {
     const first = await ask(false);
-    if (!options.checksOut || (await options.checksOut(first.text, first.cut))) return first;
+    const firstChecksOut = !options.checksOut || (await options.checksOut(first.text));
+    if (firstChecksOut && !options.repeats?.(first)) return first;
     console.warn("Nook: a reply didn't check out; asking once more", first.text);
     const second = await ask(true);
-    if (await options.checksOut(second.text, second.cut)) return second;
-    // Neither checks out: an empty second reply says less than the first.
-    return { ...(second.text ? second : first), unsure: true };
+    if ((!options.checksOut || (await options.checksOut(second.text))) && !options.repeats?.(second)) return second;
+    // Neither will do: a first reply that only repeats itself still reads right, and an empty second one says nothing.
+    return { ...(firstChecksOut || !second.text ? first : second), unsure: true };
   })();
   return {
     result,

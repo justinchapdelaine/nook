@@ -119,6 +119,14 @@ test("a summary or a note that repeats itself is asked for once more", async () 
     expect(summary).toEqual({ text: "Gist.\n• One\n• Two", cut: undefined });
     expect(requests).toHaveLength(2);
   }
+  // A second try in the wrong language doesn't replace a first that only repeated itself.
+  let tries = 0;
+  const worse = scripted(() => (tries++ === 0 ? looped : "这是一个摘要"));
+  expect(await summarize("Some text.", options, worse.send).result).toEqual({
+    text: "Gist.\n• One",
+    cut: "repetition",
+    unsure: true,
+  });
   // Notes that loop both times leave points out, so the summary says it may be wrong.
   const text = Array.from({ length: 12 }, () => "word ".repeat(1000).trim()).join("\n\n");
   const { send } = scripted((request) =>

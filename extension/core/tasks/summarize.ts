@@ -208,11 +208,8 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       {
         ...handlers,
         // Greedy replies loop now and then; the warmer second try usually doesn't.
-        checksOut: async (text, cut) =>
-          cut !== "repetition" &&
-          !repeatsLine(text) &&
-          usable(text, source, to) &&
-          (await inLanguage(text, to, options.detectIn)),
+        repeats: ({ text, cut }) => cut === "repetition" || repeatsLine(text),
+        checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
         onLoading: options.onLoading,
       },
       send,
