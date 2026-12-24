@@ -74,6 +74,15 @@ export interface SummaryPromptOptions {
  */
 const TITLE_CHARS = 300;
 
+/**
+ * The text with the request said again after it. A small model that has just
+ * read a page in one language tends to go on in it. Asked only before the
+ * text, Qwen3.5 4B, 2B and 0.8B all summarized some pages in the page's
+ * language instead of the one asked for; asked again after it, 4B and 2B no
+ * longer did, and 0.8B did far less.
+ */
+const withReminder = (text: string, reminder: string) => `${text}\n\n${reminder}`;
+
 export function summaryPrompt(text: string, { kind, to, title, fromNotes }: SummaryPromptOptions): ChatMessage[] {
   const noun = NOUN[kind];
   const task = fromNotes
@@ -81,7 +90,13 @@ export function summaryPrompt(text: string, { kind, to, title, fromNotes }: Summ
     : `Summarize the ${noun} the user sends in ${languageName(to)}.`;
   return [
     { role: "system", content: `${task} ${FORMAT} ${PLAIN}` },
-    { role: "user", content: title ? `Title: ${oneLine(title, TITLE_CHARS)}\n\n${text}` : text },
+    {
+      role: "user",
+      content: withReminder(
+        title ? `Title: ${oneLine(title, TITLE_CHARS)}\n\n${text}` : text,
+        `Now write the summary in ${languageName(to)}: the gist first, then the bullet points.`,
+      ),
+    },
   ];
 }
 
@@ -92,7 +107,7 @@ export function notesPrompt(part: string, index: number, count: number, to: stri
       role: "system",
       content: `The user sends part ${index} of ${count} of a longer text. Write short notes in ${languageName(to)} on its main points: at most five lines, each starting with "- ". ${PLAIN}`,
     },
-    { role: "user", content: part },
+    { role: "user", content: withReminder(part, `Now write the notes in ${languageName(to)}.`) },
   ];
 }
 
