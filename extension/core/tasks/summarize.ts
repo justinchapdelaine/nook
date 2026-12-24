@@ -33,6 +33,13 @@ const BULLET_LINE = /^[ \t]*[-*•][ \t]+/gm;
 /** Where each bullet line of a reply starts. */
 export const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].map((match) => match.index);
 
+/** Where each new bullet line starts; tidy() drops one written again, so it doesn't count towards MAX_POINTS. */
+function newPointStarts(reply: string): number[] {
+  const starts = pointStarts(reply);
+  const lines = starts.map((start) => reply.slice(start).split("\n", 1)[0]);
+  return starts.filter((_, i) => lines.indexOf(lines[i]) === i);
+}
+
 /**
  * Where a summary's bullet point past MAX_POINTS starts, or -1. The prompt
  * asks for five at most, but a small model can run on, one point per part
@@ -40,14 +47,14 @@ export const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].m
  * ends there instead.
  */
 export function pastLastPoint(reply: string): number {
-  const points = pointStarts(reply);
+  const points = newPointStarts(reply);
   // A gist written as a bullet point anyway is still the gist (cleanSummary takes its bullet off).
   const gist = points[0] === 0 ? 1 : 0;
   return points[MAX_POINTS + gist] ?? -1;
 }
 
 /** Where a note's line past MAX_POINTS starts, or -1; notes have no gist. */
-const pastLastNote = (reply: string) => pointStarts(reply)[MAX_POINTS] ?? -1;
+const pastLastNote = (reply: string) => newPointStarts(reply)[MAX_POINTS] ?? -1;
 
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
@@ -156,8 +163,7 @@ export function partsOf(text: string, room: number, limit = Number.POSITIVE_INFI
 /**
  * Tidies a reply for plain text. Small models write Markdown even when
  * asked not to: emphasis is dropped, headings lose their marks, and "-" or
- * "*" bullets become "•". A line written again is dropped: a model can repeat
- * one bullet point up to the last one allowed, too few times for a loop.
+ * "*" bullets become "•". A line written again is dropped.
  */
 function tidy(reply: string): string {
   const lines = reply

@@ -191,8 +191,12 @@ test("cleaning drops Markdown and keeps numbered lists", () => {
   );
 });
 
-test("a line written again is dropped", () => {
+test("a line written again is dropped and not counted", () => {
   expect(cleanSummary("Gist.\n- One\n- Two\n- Two\n* Two")).toBe("Gist.\n• One\n• Two");
+  // Nor does it use up one of the five points.
+  const repeated = "Gist.\n- a\n- a\n- b\n- c\n- d\n- e";
+  expect(pastLastPoint(repeated)).toBe(-1);
+  expect(pastLastPoint(`${repeated}\n- f`)).toBe(repeated.length + 1);
 });
 
 test("a reply ends where a sixth bullet point starts, and isn't marked as cut", async () => {
