@@ -49,6 +49,16 @@ export function pastLastPoint(reply: string): number {
 /** Where a note's line past MAX_POINTS starts, or -1; notes have no gist. */
 const pastLastNote = (reply: string) => pointStarts(reply)[MAX_POINTS] ?? -1;
 
+/**
+ * Whether a tidied reply has the same line twice. A small model can write one
+ * bullet point over and over, and pastLastPoint ends such a reply before
+ * there are enough copies for the repetition guard to see a loop.
+ */
+function repeatsLine(reply: string): boolean {
+  const lines = reply.split("\n").filter((line) => line.trim() !== "");
+  return new Set(lines).size < lines.length;
+}
+
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
   'Start with one sentence that gives the gist, on a line of its own without a bullet. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
@@ -174,7 +184,7 @@ export interface SummarizeOptions {
   detectIn?(text: string): Promise<string | undefined>;
 }
 
-/** `unsure` is set when the summary, or notes it was made from, still came back empty or in the wrong writing system when asked twice. */
+/** `unsure` is set when the summary, or notes it was made from, still didn't check out when asked twice. */
 export interface Summary extends CheckedReply {
   /** Set when only the text's start was summarized: it was longer than MAX_PARTS parts, or its notes couldn't be made short enough. */
   partial?: boolean;
@@ -185,7 +195,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   let current: PendingRequest<CheckedReply> | undefined;
   let cancelled = false;
 
-  /** One request, made from `source`, asked once more when its reply is empty or in the wrong script. */
+  /** One request, made from `source`, asked once more when its reply is empty, in the wrong language or repeats itself. */
   const ask = (
     messages: ChatMessage[],
     source: string,
@@ -197,7 +207,12 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       source,
       {
         ...handlers,
-        checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
+        // Greedy replies loop now and then; the warmer second try usually doesn't.
+        checksOut: async (text, cut) =>
+          cut !== "repetition" &&
+          !repeatsLine(text) &&
+          usable(text, source, to) &&
+          (await inLanguage(text, to, options.detectIn)),
         onLoading: options.onLoading,
       },
       send,

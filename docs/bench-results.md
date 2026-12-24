@@ -384,7 +384,7 @@ Run 2026-12-24, outside the bench, with 4-bit GGUF files on a CPU rather than th
 | Qwen3.5-0.8B, average mark (12 articles) | 0.5 | **1.2** |
 
 - **Sampling made the models invent things.** 2B named the wrong prime minister, gave a football match a made-up stadium and crowd, and added a year to a date that had none. Nook therefore asks for summaries greedily, as it does for translations.
-- **Greedy replies loop now and then**, 1 of 24 on 2B and 3 of 24 on 0.8B, all in Japanese. Nook's repetition guard cuts a reply where it starts to loop.
+- **Greedy replies loop now and then**, 1 of 24 on 2B and 3 of 24 on 0.8B, all in Japanese. Nook's repetition guard cuts a reply where it starts to loop, and Nook then asks once more at temperature 0.5. In 10 such second tries on the looped articles, 8 came back without a loop or a repeated line (2B 4 of 4, 0.8B 4 of 6).
 - **Asking 2B to check and correct its own summary barely helped** (1.2 against 1.1 for the summaries it started from). It fixed a few names and numbers, missed most mistakes, lost the bullet points in 8 of 24, and doubled the time.
 - **Its yes or no on each line is a better sign.** Averaged over a summary, its confidence that each line is right followed the marks (correlation 0.69 over 72 summaries), and the 9 summaries below 0.45 averaged 0.3. Not built; see [backlog.md](backlog.md).
 - **The marks are one reader's**, on news articles only. Long pages read in parts were not tried.

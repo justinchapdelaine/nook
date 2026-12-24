@@ -110,6 +110,23 @@ test("a reply in the wrong writing system is asked for once more, a little warme
   expect(requests.map((request) => request.temperature)).toEqual([0, 0.5]);
 });
 
+test("a summary or a note that repeats itself is asked for once more", async () => {
+  const looped: Reply = { text: "Gist.\n- One", finishReason: "stopped" };
+  for (const first of [looped, "Gist.\n- One\n- Two\n- Two"]) {
+    let tries = 0;
+    const { send, requests } = scripted(() => (tries++ === 0 ? first : "Gist.\n- One\n- Two"));
+    const summary = await summarize("Some text.", options, send).result;
+    expect(summary).toEqual({ text: "Gist.\n• One\n• Two", cut: undefined });
+    expect(requests).toHaveLength(2);
+  }
+  // Notes that loop both times leave points out, so the summary says it may be wrong.
+  const text = Array.from({ length: 12 }, () => "word ".repeat(1000).trim()).join("\n\n");
+  const { send } = scripted((request) =>
+    system(request).startsWith("The user sends part") ? { text: "- a note", finishReason: "stopped" } : "Summary.",
+  );
+  expect(await summarize(text, options, send).result).toMatchObject({ text: "Summary.", unsure: true });
+});
+
 test("a summary in the text's language, not the user's, is asked for once more", async () => {
   let tries = 0;
   const { send, requests } = scripted(() => (tries++ === 0 ? "Un résumé." : "A summary."));

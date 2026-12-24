@@ -58,8 +58,8 @@ export interface CheckedReply {
 export interface CheckedOptions {
   /** Tidies a reply, also each time it grows. */
   clean(reply: string): string;
-  /** Whether a tidied reply can stand; with none, the first reply stands. */
-  checksOut?(reply: string): boolean | Promise<boolean>;
+  /** Whether a tidied reply, and how it was cut short, can stand; with none, the first reply stands. */
+  checksOut?(reply: string, cut: CheckedReply["cut"]): boolean | Promise<boolean>;
   /** Called with the whole tidied reply so far, each time it grows. */
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1. */
@@ -104,10 +104,10 @@ export function checkedRequest(
   };
   const result = (async () => {
     const first = await ask(false);
-    if (!options.checksOut || (await options.checksOut(first.text))) return first;
+    if (!options.checksOut || (await options.checksOut(first.text, first.cut))) return first;
     console.warn("Nook: a reply didn't check out; asking once more", first.text);
     const second = await ask(true);
-    if (await options.checksOut(second.text)) return second;
+    if (await options.checksOut(second.text, second.cut)) return second;
     // Neither checks out: an empty second reply says less than the first.
     return { ...(second.text ? second : first), unsure: true };
   })();
