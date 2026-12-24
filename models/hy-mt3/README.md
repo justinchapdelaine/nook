@@ -14,7 +14,7 @@ python models/hy-mt3/convert.py hy-mt3 bench/public/hy-mt3/resolve/main
 npm run bench:zip
 ```
 
-It takes about 8 minutes on 4 cores. The bench lists the model only when that folder is there. After converting again, put the new library's SHA-256 in [bench/models.json](../../bench/models.json).
+It takes about 8 minutes on 4 cores. The bench lists the model only when that folder is there. After converting again, put the new library's SHA-256 in [bench/models.json](../../bench/models.json). In a browser that had already unpacked the old build, press **Delete** and then **Unpack** in the bench: it keeps using the old files until then.
 
 ## Prompts
 
