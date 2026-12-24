@@ -29,6 +29,9 @@ function scripted(answer: (request: GenerateRequest) => string | Reply) {
 
 const system = (request: GenerateRequest | undefined) => request?.messages[0]?.content ?? "";
 const user = (request: GenerateRequest | undefined) => request?.messages[1]?.content ?? "";
+/** The last line of a summary's request, after the text. */
+const reminder = (language: string) =>
+  `\n\nNow write the summary in ${language}: the gist first, then the bullet points.`;
 const options = {
   kind: "page" as const,
   family: "Qwen3.5-2B",
@@ -44,7 +47,7 @@ test("a text that fits is summarized in one request, with the title, streamed an
   expect(summary).toEqual({ text: "The gist.\n• One\n• Two", cut: undefined });
   expect(requests).toHaveLength(1);
   expect(system(requests[0])).toMatch(/^Summarize the web page the user sends in English\./);
-  expect(user(requests[0])).toBe("Title: A page\n\nSome text.");
+  expect(user(requests[0])).toBe(`Title: A page\n\nSome text.${reminder("English")}`);
   expect(requests[0]?.priority).toBe("user");
   expect(seen.at(-1)).toBe("The gist.\n• One\n• Two");
 });
@@ -72,9 +75,15 @@ test("a long text is read in parts, notes on each, then summarized from the note
   expect(parts).toEqual(Array.from({ length: count }, (_, i) => `${i + 1}/${count}`));
   expect(system(requests[0])).toContain(`part 1 of ${count}`);
   // Whole paragraphs only: none is cut.
-  for (const request of requests.slice(0, -1)) for (const p of user(request).split("\n\n")) expect(p).toBe(paragraph);
+  for (const request of requests.slice(0, -1)) {
+    const paragraphs = user(request).split("\n\n");
+    expect(paragraphs.pop()).toBe("Now write the notes in English.");
+    for (const p of paragraphs) expect(p).toBe(paragraph);
+  }
   expect(system(requests.at(-1))).toContain("notes on a long web page");
-  expect(user(requests.at(-1))).toBe(`Title: A page\n\n${Array(count).fill("• a note").join("\n\n")}`);
+  expect(user(requests.at(-1))).toBe(
+    `Title: A page\n\n${Array(count).fill("• a note").join("\n\n")}${reminder("English")}`,
+  );
 });
 
 test("past the most parts, only the start is summarized, and the summary says so", async () => {
@@ -167,6 +176,12 @@ test("parts keep paragraphs whole where they fit, and cut a long one at sentence
   expect(partsOf("One.\nTwo.\nThree.\nFour.", 3, 2)).toEqual(["One.", "Two.", "Three."]);
 });
 
+test("the language is asked for again after the text", () => {
+  const summary = summaryPrompt("Text", { kind: "selection", to: "ja" });
+  expect(summary[1]?.content).toBe(`Text${reminder("Japanese")}`);
+  expect(notesPrompt("Text", 1, 2, "ja")[1]?.content).toBe("Text\n\nNow write the notes in Japanese.");
+});
+
 test("notes prompts number their part", () => {
   expect(notesPrompt("Text", 2, 5, "de")[0]?.content).toMatch(
     /^The user sends part 2 of 5 of a longer text\. Write short notes in German/,
@@ -229,7 +244,9 @@ test("notes end at their sixth line, with no room for a gist", async () => {
 
 test("a page's title goes in the prompt on one line, cut short so it can't crowd out the text", () => {
   const [, message] = summaryPrompt("Text", { kind: "page", to: "en", title: `A\n title ${"t".repeat(20_000)}` });
-  expect(message?.content).toBe(`Title: ${`A title ${"t".repeat(20_000)}`.slice(0, 299)}…\n\nText`);
+  expect(message?.content).toBe(
+    `Title: ${`A title ${"t".repeat(20_000)}`.slice(0, 299)}…\n\nText${reminder("English")}`,
+  );
 });
 
 test("combining notes stops when a round doesn't make them shorter", async () => {
