@@ -3,7 +3,6 @@
 // long for one request is cut into parts; each part is turned into short
 // notes, and the notes, in order, into the summary. Features call this and
 // never see the model or the host.
-import { findFamily } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage } from "../runtime/protocol";
 import { estimateTokens, oneLine, promptTokens, roomLeft } from "./budget";
@@ -194,8 +193,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   ) => {
     const { maxTokens, ...handlers } = reply;
     const pending = checkedRequest(
-      // A summary's wording may vary, so it is sampled as the model's maker recommends, not greedily.
-      { family, priority: "user", messages, maxTokens, ...findFamily(family)?.sampling },
+      { family, priority: "user", messages, maxTokens },
       source,
       {
         ...handlers,

@@ -1,7 +1,7 @@
 // How a task asks for a reply it shows as it streams: stopped when it starts
 // repeating itself, tidied, and, when a check is given and fails, asked for
-// once more: warmer when the first try was greedy, otherwise just another
-// draw. Translate selection and summaries both ask this way.
+// once more, a little warmer. Translate selection and summaries both ask this
+// way.
 import type { PendingRequest } from "../runtime/client";
 import type { GenerateRequest } from "../runtime/protocol";
 import { generate, type Reply, type ReplyHandlers, TaskError } from "./host";
@@ -78,11 +78,11 @@ export const usable = (reply: string, source: string, to: string) => reply !== "
  * Asks for one reply to `request`, made from `source`. One that doesn't
  * check out is asked for once more; if that one doesn't either, the better
  * of the two stays, marked unsure, since nothing else can stand in for it.
- * A request with a temperature is sampled at it both times; one without is
- * greedy first and at RETRY_TEMPERATURE the second time.
+ * The first try is greedy (temperature 0), which keeps a small model to its
+ * source; the second is at RETRY_TEMPERATURE.
  */
 export function checkedRequest(
-  request: Omit<GenerateRequest, "temperature"> & { temperature?: number },
+  request: Omit<GenerateRequest, "temperature">,
   source: string,
   options: CheckedOptions,
   send: Sender = generate,
@@ -96,7 +96,7 @@ export function checkedRequest(
   };
   const ask = async (retry: boolean): Promise<CheckedReply> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: request.family });
-    const temperature = request.temperature ?? (retry ? RETRY_TEMPERATURE : 0);
+    const temperature = retry ? RETRY_TEMPERATURE : 0;
     const pending = guardedRequest(request, source, handlers, temperature, send);
     current = pending;
     const { text, finishReason } = await pending.result;

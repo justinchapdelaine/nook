@@ -371,3 +371,20 @@ Run 2026-12-22 on the same machine. Each size has its own cutoff, picked on E8's
 - **The saving is small in use:** about 0.2 GB of GPU memory and 0.06 s per window. By comparison, 2B took about 1.2 GB and 4B about 2.7 GB.
 - **One name per request works.** Neither chat model gave a group another group's name. Groups that mix topics still get odd names, such as "Travel Diary" for a mail and a calendar tab, and some of 2B's are vague ("Online Shopping").
 - **Owner decision (2026-12-22): Nook ships 270M** (0.10.0). It is nearly as good, and the smaller download and lighter load suit something that runs beside the chat model. How Nook uses it is in [architecture.md](architecture.md#tab-tools).
+
+## Summaries with and without sampling (cloud CPU)
+
+Run 2026-12-24, outside the bench, with 4-bit GGUF files on a CPU rather than the WebLLM builds. Each model summarized the same 24 news articles with Nook's own prompt, with the request repeated after the text: 4 in English, 12 in French, Japanese or Spanish asked for in their own language, and 8 English ones asked for in French or Japanese. Each summary was read against its article and marked from 0 (unusable) to 3 (accurate and clear), in shuffled order without the settings shown. "Sampled" is what Nook used until then, the settings Qwen recommends for direct answers: temperature 0.7, top_p 0.8 and a presence penalty of 1.5.
+
+| | Sampled | Greedy (temperature 0) |
+| --- | --- | --- |
+| Qwen3.5-2B, average mark | 1.0 (two runs) | **1.6** |
+| Qwen3.5-2B, marked 1 or less | 15 and 16 of 24 | **7 of 24** |
+| Qwen3.5-4B, average mark | 2.3 | **2.6** |
+| Qwen3.5-0.8B, average mark (12 articles) | 0.5 | **1.2** |
+
+- **Sampling made the models invent things.** 2B named the wrong prime minister, gave a football match a made-up stadium and crowd, and added a year to a date that had none. Nook therefore asks for summaries greedily, as it does for translations.
+- **Greedy replies loop now and then**, 1 of 24 on 2B and 3 of 24 on 0.8B, all in Japanese. Nook's repetition guard cuts a reply where it starts to loop.
+- **Asking 2B to check and correct its own summary barely helped** (1.2 against 1.1 for the summaries it started from). It fixed a few names and numbers, missed most mistakes, lost the bullet points in 8 of 24, and doubled the time.
+- **Its yes or no on each line is a better sign.** Averaged over a summary, its confidence that each line is right followed the marks (correlation 0.69 over 72 summaries), and the 9 summaries below 0.45 averaged 0.3. Not built; see [backlog.md](backlog.md).
+- **The marks are one reader's**, on news articles only. Long pages read in parts were not tried.

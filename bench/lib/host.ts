@@ -156,8 +156,6 @@ async function generate(
     messages: request.messages,
     max_tokens: request.maxTokens,
     temperature: request.temperature,
-    top_p: request.topP,
-    presence_penalty: request.presencePenalty,
     stream: true,
     stream_options: { include_usage: true },
     // A model without think tags answers directly anyway; leaving the switch out keeps them out of its prompt.

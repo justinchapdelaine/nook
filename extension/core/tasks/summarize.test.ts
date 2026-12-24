@@ -101,14 +101,13 @@ test("notes too long for one request are combined in groups until they fit", asy
   for (const request of requests) expect(fitsContext(promptTokens(request.messages), request.maxTokens)).toBe(true);
 });
 
-test("a reply in the wrong writing system is asked for once more, sampled as the model recommends", async () => {
+test("a reply in the wrong writing system is asked for once more, a little warmer", async () => {
   let tries = 0;
   const { send, requests } = scripted(() => (tries++ === 0 ? "这是一个摘要" : "A summary."));
   const summary = await summarize("Some text.", options, send).result;
   expect(summary.text).toBe("A summary.");
-  const sampling = { temperature: 0.7, topP: 0.8, presencePenalty: 1.5 };
-  expect(requests).toHaveLength(2);
-  for (const request of requests) expect(request).toMatchObject(sampling);
+  // Greedy first: sampling made small models invent facts.
+  expect(requests.map((request) => request.temperature)).toEqual([0, 0.5]);
 });
 
 test("a summary in the text's language, not the user's, is asked for once more", async () => {
