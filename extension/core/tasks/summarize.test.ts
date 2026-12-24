@@ -119,23 +119,20 @@ test("a reply in the wrong writing system is asked for once more, a little warme
   expect(requests.map((request) => request.temperature)).toEqual([0, 0.5]);
 });
 
-test("a summary or a note that repeats itself is asked for once more", async () => {
-  const looped: Reply = { text: "Gist.\n- One", finishReason: "stopped" };
-  for (const first of [looped, "Gist.\n- One\n- Two\n- Two"]) {
+test("a summary or a note that loops is asked for once more", async () => {
+  const looped = (text: string): Reply => ({ text, finishReason: "stopped" });
+  /** The summary when the first try gives `first` and the second `second`. */
+  const tried = (first: Reply, second: string | Reply) => {
     let tries = 0;
-    const { send, requests } = scripted(() => (tries++ === 0 ? first : "Gist.\n- One\n- Two"));
-    const summary = await summarize("Some text.", options, send).result;
-    expect(summary).toEqual({ text: "Gist.\n• One\n• Two", cut: undefined });
-    expect(requests).toHaveLength(2);
-  }
-  // A second try in the wrong language doesn't replace a first that only repeated itself.
-  let tries = 0;
-  const worse = scripted(() => (tries++ === 0 ? looped : "这是一个摘要"));
-  expect(await summarize("Some text.", options, worse.send).result).toEqual({
-    text: "Gist.\n• One",
-    cut: "repetition",
-    unsure: true,
-  });
+    return summarize("Some text.", options, scripted(() => (tries++ === 0 ? first : second)).send).result;
+  };
+  const first = looped("Gist.\n- One");
+  expect(await tried(first, "Gist.\n- One\n- Two")).toEqual({ text: "Gist.\n• One\n• Two", cut: undefined });
+  // When the second is no good either, the one that says more stays, but never one in the wrong language.
+  const kept = { cut: "repetition", unsure: true };
+  expect(await tried(first, looped("Gist.\n- One\n- Two"))).toEqual({ ...kept, text: "Gist.\n• One\n• Two" });
+  expect(await tried(first, looped("Gist."))).toEqual({ ...kept, text: "Gist.\n• One" });
+  expect(await tried(first, "这是一个很长很长的摘要")).toEqual({ ...kept, text: "Gist.\n• One" });
   // Notes that loop both times leave points out, so the summary says it may be wrong.
   const text = Array.from({ length: 12 }, () => "word ".repeat(1000).trim()).join("\n\n");
   const { send } = scripted((request) =>
@@ -194,6 +191,10 @@ test("cleaning drops Markdown and keeps numbered lists", () => {
   );
 });
 
+test("a line written again is dropped", () => {
+  expect(cleanSummary("Gist.\n- One\n- Two\n- Two\n* Two")).toBe("Gist.\n• One\n• Two");
+});
+
 test("a reply ends where a sixth bullet point starts, and isn't marked as cut", async () => {
   const lines = ["The gist.", ...Array.from({ length: 9 }, (_, i) => `- Point ${i + 1}`)];
   // Streams the reply a line at a time and stops where stopAt says, as the host does.
@@ -250,7 +251,8 @@ test("a page's title goes in the prompt on one line, cut short so it can't crowd
 });
 
 test("combining notes stops when a round doesn't make them shorter", async () => {
-  const text = Array.from({ length: 30 }, () => "word ".repeat(1000).trim()).join("\n\n");
+  // Paragraphs differ, since a line written again is dropped from a reply.
+  const text = Array.from({ length: 30 }, (_, i) => `${i} ${"word ".repeat(1000).trim()}`).join("\n\n");
   // Notes as long as what they are on never shrink.
   const { send, requests } = scripted((request) =>
     system(request).startsWith("The user sends part") ? user(request) : "Summary.",

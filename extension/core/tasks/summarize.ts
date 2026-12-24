@@ -49,16 +49,6 @@ export function pastLastPoint(reply: string): number {
 /** Where a note's line past MAX_POINTS starts, or -1; notes have no gist. */
 const pastLastNote = (reply: string) => pointStarts(reply)[MAX_POINTS] ?? -1;
 
-/**
- * Whether a tidied reply has the same line twice. A small model can write one
- * bullet point over and over, and pastLastPoint ends such a reply before
- * there are enough copies for the repetition guard to see a loop.
- */
-function repeatsLine(reply: string): boolean {
-  const lines = reply.split("\n").filter((line) => line.trim() !== "");
-  return new Set(lines).size < lines.length;
-}
-
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
   'Start with one sentence that gives the gist, on a line of its own without a bullet. Then give short bullet points with the main points, at most five and only as many as the text has, each on a line of its own starting with "• ".';
@@ -166,13 +156,18 @@ export function partsOf(text: string, room: number, limit = Number.POSITIVE_INFI
 /**
  * Tidies a reply for plain text. Small models write Markdown even when
  * asked not to: emphasis is dropped, headings lose their marks, and "-" or
- * "*" bullets become "•".
+ * "*" bullets become "•". A line written again is dropped: a model can repeat
+ * one bullet point up to the last one allowed, too few times for a loop.
  */
 function tidy(reply: string): string {
-  return reply
+  const lines = reply
     .replace(/\*\*|__/g, "")
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
     .replace(BULLET_LINE, "• ")
+    .split("\n");
+  return lines
+    .filter((line, i) => line.trim() === "" || lines.indexOf(line) === i)
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -210,7 +205,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   let current: PendingRequest<CheckedReply> | undefined;
   let cancelled = false;
 
-  /** One request, made from `source`, asked once more when its reply is empty, in the wrong language or repeats itself. */
+  /** One request, made from `source`, asked once more when its reply is empty, in the wrong language or loops. */
   const ask = (
     messages: ChatMessage[],
     source: string,
@@ -223,7 +218,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       {
         ...handlers,
         // Greedy replies loop now and then; the warmer second try usually doesn't.
-        repeats: ({ text, cut }) => cut === "repetition" || repeatsLine(text),
+        retryLoops: true,
         checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
         onLoading: options.onLoading,
       },
