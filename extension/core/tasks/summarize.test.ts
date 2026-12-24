@@ -110,14 +110,35 @@ test("notes too long for one request are combined in groups until they fit", asy
   for (const request of requests) expect(fitsContext(promptTokens(request.messages), request.maxTokens)).toBe(true);
 });
 
-test("a reply in the wrong writing system is asked for once more, sampled as the model recommends", async () => {
+test("a reply in the wrong writing system is asked for once more, a little warmer", async () => {
   let tries = 0;
   const { send, requests } = scripted(() => (tries++ === 0 ? "这是一个摘要" : "A summary."));
   const summary = await summarize("Some text.", options, send).result;
   expect(summary.text).toBe("A summary.");
-  const sampling = { temperature: 0.7, topP: 0.8, presencePenalty: 1.5 };
-  expect(requests).toHaveLength(2);
-  for (const request of requests) expect(request).toMatchObject(sampling);
+  // Greedy first: sampling made small models invent facts.
+  expect(requests.map((request) => request.temperature)).toEqual([0, 0.5]);
+});
+
+test("a summary or a note that loops is asked for once more", async () => {
+  const looped = (text: string): Reply => ({ text, finishReason: "stopped" });
+  /** The summary when the first try gives `first` and the second `second`. */
+  const tried = (first: Reply, second: string | Reply) => {
+    let tries = 0;
+    return summarize("Some text.", options, scripted(() => (tries++ === 0 ? first : second)).send).result;
+  };
+  const first = looped("Gist.\n- One");
+  expect(await tried(first, "Gist.\n- One\n- Two")).toEqual({ text: "Gist.\n• One\n• Two", cut: undefined });
+  // When the second is no good either, the one that says more stays, but never one in the wrong language.
+  const kept = { cut: "repetition", unsure: true };
+  expect(await tried(first, looped("Gist.\n- One\n- Two"))).toEqual({ ...kept, text: "Gist.\n• One\n• Two" });
+  expect(await tried(first, looped("Gist."))).toEqual({ ...kept, text: "Gist.\n• One" });
+  expect(await tried(first, "这是一个很长很长的摘要")).toEqual({ ...kept, text: "Gist.\n• One" });
+  // Notes that loop both times leave points out, so the summary says it may be wrong.
+  const text = Array.from({ length: 12 }, () => "word ".repeat(1000).trim()).join("\n\n");
+  const { send } = scripted((request) =>
+    system(request).startsWith("The user sends part") ? { text: "- a note", finishReason: "stopped" } : "Summary.",
+  );
+  expect(await summarize(text, options, send).result).toMatchObject({ text: "Summary.", unsure: true });
 });
 
 test("a summary in the text's language, not the user's, is asked for once more", async () => {
@@ -168,6 +189,14 @@ test("cleaning drops Markdown and keeps numbered lists", () => {
   expect(cleanSummary("## Heading\n__Bold__ text\n1. First\n\n\n\n- Point")).toBe(
     "Heading\nBold text\n1. First\n\n• Point",
   );
+});
+
+test("a line written again is dropped and not counted", () => {
+  expect(cleanSummary("Gist.\n- One\n- Two\n- Two\n* Two")).toBe("Gist.\n• One\n• Two");
+  // Nor does it use up one of the five points.
+  const repeated = "Gist.\n- a\n- a\n- b\n- c\n- d\n- e";
+  expect(pastLastPoint(repeated)).toBe(-1);
+  expect(pastLastPoint(`${repeated}\n- f`)).toBe(repeated.length + 1);
 });
 
 test("a reply ends where a sixth bullet point starts, and isn't marked as cut", async () => {
@@ -226,7 +255,8 @@ test("a page's title goes in the prompt on one line, cut short so it can't crowd
 });
 
 test("combining notes stops when a round doesn't make them shorter", async () => {
-  const text = Array.from({ length: 30 }, () => "word ".repeat(1000).trim()).join("\n\n");
+  // Paragraphs differ, since a line written again is dropped from a reply.
+  const text = Array.from({ length: 30 }, (_, i) => `${i} ${"word ".repeat(1000).trim()}`).join("\n\n");
   // Notes as long as what they are on never shrink.
   const { send, requests } = scripted((request) =>
     system(request).startsWith("The user sends part") ? user(request) : "Summary.",

@@ -26,10 +26,6 @@ export interface GenerateRequest {
   messages: ChatMessage[];
   maxTokens: number;
   temperature: number;
-  /** Nucleus sampling: only the likeliest tokens up to this share of probability. Left out, the model's default. */
-  topP?: number;
-  /** Makes a token already in the reply less likely, so it says something new. Left out, none. */
-  presencePenalty?: number;
   /** A JSON schema, as a string, that the reply must follow. */
   jsonSchema?: string;
 }

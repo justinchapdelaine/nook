@@ -3,7 +3,6 @@
 // long for one request is cut into parts; each part is turned into short
 // notes, and the notes, in order, into the summary. Features call this and
 // never see the model or the host.
-import { findFamily } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage } from "../runtime/protocol";
 import { estimateTokens, oneLine, promptTokens, roomLeft } from "./budget";
@@ -34,6 +33,13 @@ const BULLET_LINE = /^[ \t]*[-*•][ \t]+/gm;
 /** Where each bullet line of a reply starts. */
 export const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].map((match) => match.index);
 
+/** Where each new bullet line starts; tidy() drops one written again, so it doesn't count towards MAX_POINTS. */
+function newPointStarts(reply: string): number[] {
+  const starts = pointStarts(reply);
+  const lines = starts.map((start) => reply.slice(start).split("\n", 1)[0]);
+  return starts.filter((_, i) => lines.indexOf(lines[i]) === i);
+}
+
 /**
  * Where a summary's bullet point past MAX_POINTS starts, or -1. The prompt
  * asks for five at most, but a small model can run on, one point per part
@@ -41,14 +47,14 @@ export const pointStarts = (reply: string) => [...reply.matchAll(BULLET_LINE)].m
  * ends there instead.
  */
 export function pastLastPoint(reply: string): number {
-  const points = pointStarts(reply);
+  const points = newPointStarts(reply);
   // A gist written as a bullet point anyway is still the gist (cleanSummary takes its bullet off).
   const gist = points[0] === 0 ? 1 : 0;
   return points[MAX_POINTS + gist] ?? -1;
 }
 
 /** Where a note's line past MAX_POINTS starts, or -1; notes have no gist. */
-const pastLastNote = (reply: string) => pointStarts(reply)[MAX_POINTS] ?? -1;
+const pastLastNote = (reply: string) => newPointStarts(reply)[MAX_POINTS] ?? -1;
 
 /** One format for a page and a selection alike, so a summary reads the same wherever it came from. */
 const FORMAT =
@@ -157,13 +163,17 @@ export function partsOf(text: string, room: number, limit = Number.POSITIVE_INFI
 /**
  * Tidies a reply for plain text. Small models write Markdown even when
  * asked not to: emphasis is dropped, headings lose their marks, and "-" or
- * "*" bullets become "•".
+ * "*" bullets become "•". A line written again is dropped.
  */
 function tidy(reply: string): string {
-  return reply
+  const lines = reply
     .replace(/\*\*|__/g, "")
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
     .replace(BULLET_LINE, "• ")
+    .split("\n");
+  return lines
+    .filter((line, i) => line.trim() === "" || lines.indexOf(line) === i)
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -190,7 +200,7 @@ export interface SummarizeOptions {
   detectIn?(text: string): Promise<string | undefined>;
 }
 
-/** `unsure` is set when the summary, or notes it was made from, still came back empty or in the wrong writing system when asked twice. */
+/** `unsure` is set when the summary, or notes it was made from, still didn't check out when asked twice. */
 export interface Summary extends CheckedReply {
   /** Set when only the text's start was summarized: it was longer than MAX_PARTS parts, or its notes couldn't be made short enough. */
   partial?: boolean;
@@ -201,7 +211,7 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   let current: PendingRequest<CheckedReply> | undefined;
   let cancelled = false;
 
-  /** One request, made from `source`, asked once more when its reply is empty or in the wrong script. */
+  /** One request, made from `source`, asked once more when its reply is empty, in the wrong language or loops. */
   const ask = (
     messages: ChatMessage[],
     source: string,
@@ -209,11 +219,12 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
   ) => {
     const { maxTokens, ...handlers } = reply;
     const pending = checkedRequest(
-      // A summary's wording may vary, so it is sampled as the model's maker recommends, not greedily.
-      { family, priority: "user", messages, maxTokens, ...findFamily(family)?.sampling },
+      { family, priority: "user", messages, maxTokens },
       source,
       {
         ...handlers,
+        // Greedy replies loop now and then; the warmer second try usually doesn't.
+        retryLoops: true,
         checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
         onLoading: options.onLoading,
       },

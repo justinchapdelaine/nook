@@ -1,7 +1,7 @@
 // How a task asks for a reply it shows as it streams: stopped when it starts
-// repeating itself, tidied, and, when a check is given and fails, asked for
-// once more: warmer when the first try was greedy, otherwise just another
-// draw. Translate selection and summaries both ask this way.
+// repeating itself, tidied, and, when it fails the task's check or loops where
+// the task minds, asked for once more, a little warmer. Translate selection and summaries both ask this
+// way.
 import type { PendingRequest } from "../runtime/client";
 import type { GenerateRequest } from "../runtime/protocol";
 import { generate, type Reply, type ReplyHandlers, TaskError } from "./host";
@@ -58,8 +58,10 @@ export interface CheckedReply {
 export interface CheckedOptions {
   /** Tidies a reply, also each time it grows. */
   clean(reply: string): string;
-  /** Whether a tidied reply can stand; with none, the first reply stands. */
+  /** Whether a tidied reply can stand; with none, any can. */
   checksOut?(reply: string): boolean | Promise<boolean>;
+  /** Whether a reply cut short because it looped is worth a second try too; left out, what came before the loop stands. */
+  retryLoops?: boolean;
   /** Called with the whole tidied reply so far, each time it grows. */
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1. */
@@ -76,13 +78,14 @@ export const usable = (reply: string, source: string, to: string) => reply !== "
 
 /**
  * Asks for one reply to `request`, made from `source`. One that doesn't
- * check out is asked for once more; if that one doesn't either, the better
- * of the two stays, marked unsure, since nothing else can stand in for it.
- * A request with a temperature is sampled at it both times; one without is
- * greedy first and at RETRY_TEMPERATURE the second time.
+ * check out, or loops where that counts, is asked for once more; if that one
+ * is no good either, the better of the two stays, marked unsure, since
+ * nothing else can stand in for it.
+ * The first try is greedy (temperature 0), which keeps a small model to its
+ * source; the second is at RETRY_TEMPERATURE.
  */
 export function checkedRequest(
-  request: Omit<GenerateRequest, "temperature"> & { temperature?: number },
+  request: Omit<GenerateRequest, "temperature">,
   source: string,
   options: CheckedOptions,
   send: Sender = generate,
@@ -96,20 +99,26 @@ export function checkedRequest(
   };
   const ask = async (retry: boolean): Promise<CheckedReply> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled", { family: request.family });
-    const temperature = request.temperature ?? (retry ? RETRY_TEMPERATURE : 0);
+    const temperature = retry ? RETRY_TEMPERATURE : 0;
     const pending = guardedRequest(request, source, handlers, temperature, send);
     current = pending;
     const { text, finishReason } = await pending.result;
     return { text: options.clean(text), cut: CUTS[finishReason] };
   };
   const result = (async () => {
+    const { checksOut = () => true, retryLoops = false } = options;
+    const looped = (reply: CheckedReply) => retryLoops && reply.cut === "repetition";
     const first = await ask(false);
-    if (!options.checksOut || (await options.checksOut(first.text))) return first;
+    const firstReads = await checksOut(first.text);
+    if (firstReads && !looped(first)) return first;
     console.warn("Nook: a reply didn't check out; asking once more", first.text);
     const second = await ask(true);
-    if (await options.checksOut(second.text)) return second;
-    // Neither checks out: an empty second reply says less than the first.
-    return { ...(second.text ? second : first), unsure: true };
+    const secondReads = await checksOut(second.text);
+    if (secondReads && !looped(second)) return second;
+    // Neither will do. Of two that only looped, the one that got further; otherwise the one that reads
+    // right; and with none, the second, unless it's empty.
+    const keepFirst = firstReads ? !secondReads || first.text.length >= second.text.length : !second.text;
+    return { ...(keepFirst ? first : second), unsure: true };
   })();
   return {
     result,
