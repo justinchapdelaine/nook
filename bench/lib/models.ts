@@ -76,15 +76,17 @@ export function appConfig(origin: string, model: BenchModel): AppConfig {
   return {
     // The Cache API refuses chrome-extension: addresses, and Harrier's loads clear IndexedDB (see harrier.ts).
     cacheBackend: model.packed ? "opfs" : "cache",
-    model_list: MODELS.map((m) => ({
-      model: weightsUrl(origin, m),
-      model_id: m.id,
-      model_lib: libUrl(origin, m),
-      model_manifest: m.manifest,
-      buffer_size_required_bytes: m.bufferBytes,
-      vram_required_MB: m.vramMB,
-      required_features: m.needsF16 ? ["shader-f16"] : undefined,
-      overrides: m.overrides as ChatOptions,
-    })),
+    model_list: [
+      {
+        model: weightsUrl(origin, model),
+        model_id: model.id,
+        model_lib: libUrl(origin, model),
+        model_manifest: model.manifest,
+        buffer_size_required_bytes: model.bufferBytes,
+        vram_required_MB: model.vramMB,
+        required_features: model.needsF16 ? ["shader-f16"] : undefined,
+        overrides: model.overrides as ChatOptions,
+      },
+    ],
   };
 }
