@@ -9,6 +9,7 @@
 // it goes ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
 
+import { languageLabel } from "../../core/languages";
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
@@ -19,7 +20,6 @@ import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from ".
 import { detectLanguage, sourceFor } from "./detect-language";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
-import { languageLabel } from "./languages";
 import { joinPieces, piecesOf } from "./segments";
 
 const MAX_IN_FLIGHT = 2;

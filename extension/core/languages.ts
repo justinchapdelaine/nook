@@ -20,7 +20,15 @@ export const TARGET_LANGUAGES = [
   "ko",
 ] as const;
 
+/** The primary subtag of a language tag: "en-GB" gives "en". */
+export const primaryLanguage = (tag: string) => tag.split(/[-_]/)[0]?.toLowerCase() ?? tag;
+
 const names = new Intl.DisplayNames([navigator.language], { type: "language" });
+
+/** The language to translate into until the user picks one: the browser's, when Nook offers it, and otherwise English. */
+export function defaultLanguage(browserLanguage: string): string {
+  return TARGET_LANGUAGES.find((code) => code === primaryLanguage(browserLanguage)) ?? "en";
+}
 
 /** A language's name in the browser's language, or its code when the browser has no name for it. */
 export const languageLabel = (code: string): string => names.of(code) ?? code;

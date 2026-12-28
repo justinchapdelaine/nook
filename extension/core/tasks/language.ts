@@ -3,7 +3,7 @@
 // (chrome.tabs.detectLanguage never answers in Helium). Many sites mark
 // every page lang="en" whatever it says, so the text itself comes first; a
 // lang attribute is only a fallback, chosen by the caller.
-import { primaryLanguage } from "../settings";
+import { primaryLanguage } from "../languages";
 
 const englishNames = new Intl.DisplayNames(["en"], { type: "language" });
 /** A language's English name, as prompts give it: "fr" gives "French". */
