@@ -11,7 +11,7 @@ A test harness, not the Nook extension. It measures what [docs/discovery.md](../
 
 Then follow the steps at the top of the page: download models, run the experiments top to bottom, and press **Copy results**. The page keeps results across reloads; **Clear results** starts over.
 
-Downloads: Qwen3.5 2B and 0.8B (preferably both quantizations your GPU supports) and Qwen3 1.7B for the E3 baseline. To compare newer models with 2B, also Gemma 4 E2B (2.8 GB) and LFM3 1.7B (1.0 GB); see [Candidate models](#candidate-models). A bench built with Hy-MT3 1.8B also lists it, with an **Unpack** button: its files come inside the package, so it downloads nothing. The other weights come from huggingface.co and are stored in the extension's own storage; **Delete** removes them. Nothing else uses the network.
+Downloads: Qwen3.5 2B and 0.8B (preferably both quantizations your GPU supports) and Qwen3 1.7B for the E3 baseline. To compare newer models with 2B, also Gemma 4 E2B (2.8 GB) and LFM3 1.7B (1.0 GB); see [Candidate models](#candidate-models). A bench built with Hy-MT3 1.8B also lists it, with an **Unpack** button: its files come inside the package, so it downloads nothing. Press **Delete** on it before replacing that bench with one built without the model, or its 1 GB copy stays behind unlisted. The other weights come from huggingface.co and are stored in the extension's own storage; **Delete** removes them. Nothing else uses the network.
 
 GPU memory can't be read from JavaScript, so with the toggle on, the page pauses after each model load and asks for the **Dedicated GPU memory** shown in Task Manager (Performance, GPU). Skip any reading you can't take.
 

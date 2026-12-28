@@ -67,6 +67,20 @@ export async function availableModels(origin: string): Promise<BenchModel[]> {
   return MODELS.filter((_, i) => available[i]);
 }
 
+/**
+ * Empties the folder WebLLM (0.2.89) unpacks models into, which only packed ones use. Its own delete leaves the
+ * list of weight files behind, and a later package's files would be read by it.
+ */
+export async function clearUnpacked(): Promise<void> {
+  const root = await navigator.storage.getDirectory();
+  try {
+    await root.removeEntry("tvmjs-opfs-store", { recursive: true });
+  } catch (error) {
+    // Nothing was unpacked.
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+  }
+}
+
 /** WebLLM's settings for loading, finding or deleting `model`. */
 export function appConfig(origin: string, model: BenchModel): AppConfig {
   return {

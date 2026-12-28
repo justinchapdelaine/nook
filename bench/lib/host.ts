@@ -6,7 +6,7 @@
 import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/web-llm";
 import { gpuInfo } from "./gpu";
 import { createEmbedder } from "./harrier";
-import { appConfig, availableModels, findModel, libUrl } from "./models";
+import { appConfig, availableModels, clearUnpacked, findModel, libUrl } from "./models";
 import type { PipelineStats } from "./pipelines";
 import { epochNow, pipelineStats, resetPipelines, watchPipelines } from "./pipelines";
 import { stripEmptyThinkBlock } from "./prompts";
@@ -115,7 +115,8 @@ export function createHost(host: HostName) {
         return { ms: performance.now() - start };
       }
       case "deleteModel":
-        await deleteModelAllInfoInCache(request.modelId, configFor(request.modelId));
+        if (findModel(request.modelId).packed) await clearUnpacked();
+        else await deleteModelAllInfoInCache(request.modelId, configFor(request.modelId));
         return null;
       case "generate":
         if (!engine || !loaded) throw new Error("No model loaded");
