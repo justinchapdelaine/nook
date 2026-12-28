@@ -134,6 +134,11 @@ fieldset {
     label {
       padding: var(--nook-space-4);
     }
+
+    /* So the longest name fits beside its radio. */
+    strong {
+      font-size: var(--nook-size-medium);
+    }
   }
 
   @container (inline-size < 34rem) {
