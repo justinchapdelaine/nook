@@ -18,7 +18,7 @@ import {
   translateOn,
 } from "./translate-helpers";
 
-const NOT_DOWNLOADED = /^This model isn't downloaded yet\. The download is 2\.3 GB\./;
+const NOT_DOWNLOADED = /^This model isn't downloaded yet\./;
 
 test.beforeEach(async ({ serviceWorker }) => {
   await settings(serviceWorker, { targetLanguage: "en" });
@@ -32,8 +32,9 @@ test("the settings page downloads and deletes the model, and says the download i
   await expect(page.locator("#model")).toContainText("Downloading is the only time Nook uses the internet");
   await expect(page.locator("#model-status")).toHaveText(NOT_DOWNLOADED);
   await expect(page.getByRole("radio", { name: /Qwen3\.5 2B/ })).toBeChecked();
-  // Each row gives the model's own size; the status gives all of the download.
+  // Each row gives the model's own size; a note gives that of the ones that come with it.
   await expect(page.locator("#models .choice")).toContainText(["0.4 GB", "1.1 GB", "2.4 GB"]);
+  await expect(page.locator("#models .note")).toContainText("also includes 1.2 GB");
   await page.getByRole("button", { name: "Download" }).click();
   await expect(page.locator("#model-status")).toHaveText(READY);
   // The pressed button hid while it worked, so keyboard focus moves to the one shown now.

@@ -434,6 +434,7 @@ footer {
   gap: var(--nook-space-2) var(--nook-space-3);
   min-block-size: 2.5rem;
   font-size: var(--nook-size-small);
+  text-align: center;
   color: var(--nook-text-muted);
 
   progress {

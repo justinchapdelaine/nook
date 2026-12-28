@@ -45,14 +45,14 @@ export const EMBED_MAX_TOKENS = EMBEDDER.maxTokens - EMBEDDER.wrap.length;
 export const downloadOf = (family: { builds: { downloadMB: number }[] }) =>
   Math.max(...family.builds.map((b) => b.downloadMB));
 
+/** The download of the models that come with every family, in MB, less what is already `here`. */
+export const companionsMB = (here?: ModelsStatus) =>
+  (here?.translatorDownloaded ? 0 : downloadOf(TRANSLATOR)) + (here?.embedderDownloaded ? 0 : downloadOf(EMBEDDER));
+
 /** What picking a family would download, in MB: its own files and those of the models that come with it, less what is already `here`. */
 export function missingMB(family: ModelFamily, here?: ModelsStatus): number {
   const downloaded = here?.families.some((each) => each.family === family.id && each.downloaded);
-  return (
-    (downloaded ? 0 : downloadOf(family)) +
-    (here?.translatorDownloaded ? 0 : downloadOf(TRANSLATOR)) +
-    (here?.embedderDownloaded ? 0 : downloadOf(EMBEDDER))
-  );
+  return (downloaded ? 0 : downloadOf(family)) + companionsMB(here);
 }
 
 /** The model chosen until the user picks another. */

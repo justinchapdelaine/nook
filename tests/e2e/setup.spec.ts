@@ -39,9 +39,11 @@ test("the setup downloads the chosen model while it shows how to use Nook, then 
   // The 0.8B model takes a few seconds to "download", long enough to go through the steps.
   await open(page, extensionId);
   await expect(heading(page)).toHaveText("Choose an AI model");
-  await expect(page.locator("#models label")).toContainText(["1.6 GB download", "2.3 GB download", "3.6 GB download"]);
+  await expect(page.locator("#models label")).toContainText(["0.4 GB download", "1.1 GB download", "2.4 GB download"]);
   await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
-  await expect(status(page)).toHaveText("The download starts when you click Next.");
+  await expect(status(page)).toHaveText(
+    "The download starts when you click Next. It also includes 1.2 GB for translation and tab groups.",
+  );
   await expect(button(page, "Back")).toBeHidden();
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
@@ -187,7 +189,7 @@ test("with another model downloaded than the chosen one, the setup leaves it to 
   await settings(serviceWorker, { model: "Qwen3.5-4B" });
   await open(page, extensionId);
   await expect(page).toHaveURL(/\/options\.html#model$/);
-  await expect(page.locator("#model-status")).toContainText("The download is 2.4 GB");
+  await expect(page.locator("#model-status")).toContainText("This model isn't downloaded yet");
 });
 
 test("the settings link to the steps that show how to use Nook, without the download", async ({

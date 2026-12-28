@@ -5,7 +5,15 @@
 // only those steps.
 
 import { explainFailure, NO_WEBGPU } from "../../core/load-advice";
-import { FAMILIES, findFamily, gigabytes, type ModelFamily, missingMB } from "../../core/models";
+import {
+  companionsMB,
+  downloadOf,
+  FAMILIES,
+  findFamily,
+  gigabytes,
+  type ModelFamily,
+  missingMB,
+} from "../../core/models";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus } from "../../core/runtime/protocol";
 import { getSettings, updateSettings } from "../../core/settings";
@@ -29,6 +37,8 @@ type Download = { state: "none" | "running" | "ready" | "unsupported" } | { stat
 let download: Download = { state: "none" };
 /** The model picked here, until the settings have it. */
 let unsaved: ModelFamily | undefined;
+/** What Next downloads besides the model picked, in MB. */
+let companions = companionsMB();
 let step = howOnly ? 2 : 1;
 
 const client = new HostClient();
@@ -43,7 +53,9 @@ function statusText(): string {
   if (download.state === "ready") return "Nook is ready to use";
   if (download.state === "running")
     return step === steps.length ? "Still downloading. This will continue if you close the page." : "Downloading…";
-  return step === 1 && download.state === "none" ? "The download starts when you click Next." : "";
+  if (step !== 1 || download.state !== "none") return "";
+  const more = companions > 0 ? ` It also includes ${gigabytes(companions)} for translation and tab groups.` : "";
+  return `The download starts when you click Next.${more}`;
 }
 
 function render(): void {
@@ -145,12 +157,15 @@ function showFamilies(chosen: string): void {
   );
 }
 
-/** The size on each card: everything Next would download, less what a failed download left here. */
+/** Each card gives the model's own size; the status line gives that of the models that come with it. */
 function showSizes(here?: ModelsStatus): void {
   for (const [i, size] of document.querySelectorAll("#models .size").entries()) {
-    const missing = missingMB(FAMILIES[i] as ModelFamily, here);
-    size.textContent = missing > 0 ? `${gigabytes(missing)} download` : "Downloaded";
+    const family = FAMILIES[i] as ModelFamily;
+    const downloaded = here?.families.some((each) => each.family === family.id && each.downloaded);
+    size.textContent = downloaded ? "Downloaded" : `${gigabytes(downloadOf(family))} download`;
   }
+  companions = companionsMB(here);
+  render();
 }
 
 /** Looks at what is downloaded already, for a page opened after the first time. */
@@ -212,5 +227,4 @@ retry.addEventListener("click", () => {
 const { model } = await getSettings();
 showFamilies(model);
 showSizes();
-render();
 check(model).catch(logError("checking the models"));

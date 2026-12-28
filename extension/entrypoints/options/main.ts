@@ -4,7 +4,16 @@ import { languageLabel, TARGET_LANGUAGES } from "../../core/languages";
 import { explainFailure, NO_WEBGPU } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes, missingMB, TRANSLATOR } from "../../core/models";
+import {
+  companionsMB,
+  downloadOf,
+  EMBEDDER,
+  FAMILIES,
+  findFamily,
+  gigabytes,
+  missingMB,
+  TRANSLATOR,
+} from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -139,10 +148,14 @@ async function showModels(): Promise<void> {
     detail.className = "detail";
     detail.dataset.family = family.id;
     text.append(name, " ", model, " ", detail);
-    // The model's own size: the ones that come with it are in the status when they are missing.
+    // The model's own size: the note below gives that of the ones that come with it.
     label.append(radio, text, gigabytes(downloadOf(family)));
     modelChoice.append(label);
   }
+  const note = document.createElement("p");
+  note.className = "note";
+  note.textContent = `The first download also includes ${gigabytes(companionsMB())} for translation and tab groups.`;
+  modelChoice.append(note);
   idleMinutes.value = String(settings.idleMinutes);
   idleMinutes.addEventListener("change", () => {
     const minutes = Number(idleMinutes.value);
@@ -211,14 +224,13 @@ async function refreshModel(failure?: string): Promise<void> {
     if (lastFailure.family !== family.id || lastFailure.missing !== missingNow) lastFailure = undefined;
   }
   const why = failure ?? lastFailure?.why;
-  const size = gigabytes(missingNow);
   let text: string;
   if (downloaded && missing.length > 0) {
-    text = `Nook needs one more download to ${missing.map(({ use }) => use).join(" and ")} (${size}).`;
+    text = `Nook needs one more download to ${missing.map(({ use }) => use).join(" and ")} (${gigabytes(missingNow)}).`;
   } else if (downloaded) {
     text = "The model is ready to use.";
   } else {
-    text = `This model isn't downloaded yet. The download is ${size}. Downloading is the only time Nook uses the internet.`;
+    text = "This model isn't downloaded yet. Downloading is the only time Nook uses the internet.";
   }
   modelStatus.textContent = why ?? text;
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
