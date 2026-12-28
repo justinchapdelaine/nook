@@ -14,6 +14,12 @@
   color: var(--nook-text);
 }
 
+/* So a page's own display for an element doesn't show it while it's hidden. */
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: it must win over any selector. */
+  display: none !important;
+}
+
 body {
   margin: 0;
   /* Chromium gives an extension's pages a smaller text size than web pages. */
@@ -126,7 +132,7 @@ button.danger {
   cursor: default;
 }
 
-progress:not([hidden]) {
+progress {
   display: block;
   inline-size: 100%;
   max-inline-size: 28rem;

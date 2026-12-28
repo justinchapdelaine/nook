@@ -4,7 +4,9 @@
 // runtime loads a model's q4f16 build when the GPU has shader-f16 and its
 // q4f32 build otherwise.
 // Changing model is a change to that file, not to code.
+
 import config from "../../models/models.json";
+import type { ModelsStatus } from "./runtime/protocol";
 
 export type ModelFamily = (typeof config.families)[number];
 /** A build of a language model: a family's, or the translator's. */
@@ -43,11 +45,15 @@ export const EMBED_MAX_TOKENS = EMBEDDER.maxTokens - EMBEDDER.wrap.length;
 export const downloadOf = (family: { builds: { downloadMB: number }[] }) =>
   Math.max(...family.builds.map((b) => b.downloadMB));
 
-/** Size of what picking a family downloads, in MB: its own files, and those of the models that come with it when they aren't here yet. */
-export const downloadWith = (family: ModelFamily, here = { translatorDownloaded: false, embedderDownloaded: false }) =>
-  downloadOf(family) +
-  (here.translatorDownloaded ? 0 : downloadOf(TRANSLATOR)) +
-  (here.embedderDownloaded ? 0 : downloadOf(EMBEDDER));
+/** What picking a family would download, in MB: its own files and those of the models that come with it, less what is already `here`. */
+export function missingMB(family: ModelFamily, here?: ModelsStatus): number {
+  const downloaded = here?.families.some((each) => each.family === family.id && each.downloaded);
+  return (
+    (downloaded ? 0 : downloadOf(family)) +
+    (here?.translatorDownloaded ? 0 : downloadOf(TRANSLATOR)) +
+    (here?.embedderDownloaded ? 0 : downloadOf(EMBEDDER))
+  );
+}
 
 /** The model chosen until the user picks another. */
 export const DEFAULT_FAMILY: string = config.defaultFamily;

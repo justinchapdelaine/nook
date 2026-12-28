@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
+import { CACHE, FAIL_NEXT_LOAD, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
@@ -167,13 +167,21 @@ export const pickTranslateSelection = (serviceWorker: Worker, url: string) =>
 /** Picks Translate page on the tab at `url`. Picked again, it shows the original. */
 export const pickTranslatePage = (serviceWorker: Worker, url: string) => pick(serviceWorker, url, "nookTranslatePage");
 
+/** Leaves the fake engine a note in its cache, from an extension page. */
+async function tellFakeEngine(page: Page, key: string, note = "") {
+  await page.evaluate(async ([cache, key, note]) => (await caches.open(cache)).put(key, new Response(note)), [
+    CACHE,
+    key,
+    note,
+  ] as const);
+}
+
+/** Makes the fake engine find no WebGPU, from an extension page, once the model host opens again. */
+export const noWebGPU = (page: Page) => tellFakeEngine(page, NO_WEBGPU);
+
 /** Makes the fake engine's next load of a model fail with this HostError "code|message" (see fake-engine.ts), from an extension page. */
 export async function failNextLoad(page: Page, failure: string): Promise<void> {
-  await page.evaluate(async ({ cache, key, failure }) => (await caches.open(cache)).put(key, new Response(failure)), {
-    cache: CACHE,
-    key: FAIL_NEXT_LOAD,
-    failure,
-  });
+  await tellFakeEngine(page, FAIL_NEXT_LOAD, failure);
 }
 
 /**
@@ -182,7 +190,7 @@ export async function failNextLoad(page: Page, failure: string): Promise<void> {
  */
 export async function slowNextCheck(page: Page): Promise<() => Promise<void>> {
   const args = { cache: CACHE, key: SLOW_NEXT_CHECK };
-  await page.evaluate(async ({ cache, key }) => (await caches.open(cache)).put(key, new Response("")), args);
+  await tellFakeEngine(page, SLOW_NEXT_CHECK);
   return () =>
     expect
       .poll(() =>

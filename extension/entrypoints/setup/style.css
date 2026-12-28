@@ -46,7 +46,7 @@ header {
 }
 
 /* The model choices. */
-#choose:not([hidden]) {
+#choose {
   display: grid;
   align-items: center;
   /* As tall as the pictures, or more when the cards need it. */
@@ -378,10 +378,6 @@ footer {
   grid-area: 1 / 2;
   display: flex;
   gap: 10px;
-
-  &[hidden] {
-    display: none;
-  }
 
   span {
     inline-size: 8px;

@@ -31,6 +31,9 @@ export function loadAdvice(
   return undefined;
 }
 
+/** The full pages' advice without WebGPU, with what still works. */
+export const NO_WEBGPU = `${loadAdvice("no-webgpu")} You can still group tabs by site and close duplicate tabs.`;
+
 /** What went wrong with `what`, in words: advice when the user can act on it, else that it failed and why. `where` is as in loadAdvice. */
 export function explainFailure(what: string, error: unknown, family: ModelFamily, where?: string): string {
   const message = error instanceof Error ? error.message : String(error);

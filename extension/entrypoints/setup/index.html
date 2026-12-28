@@ -11,9 +11,12 @@
   <body>
     <!-- Submitting, with the button or Enter, goes to the next step (main.ts). The pictures are drawn
          here rather than saved as images, so they stay sharp, follow the dark theme and change with Nook. -->
+    <svg width="0" height="0" aria-hidden="true">
+      <symbol id="pointer" viewBox="0 0 20 24"><path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" /></symbol>
+    </svg>
     <form id="setup">
       <main>
-        <section data-step="1">
+        <section>
           <header>
             <h1 tabindex="-1">Choose an AI model</h1>
             <p id="intro">
@@ -27,7 +30,7 @@
           </div>
         </section>
 
-        <section data-step="2" hidden>
+        <section hidden>
           <header>
             <h1 tabindex="-1">Translate selected text</h1>
             <p>
@@ -61,15 +64,13 @@
                   <div class="picked">Translate selection</div>
                   <div>Summarize selection</div>
                 </div>
-                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" />
-                </svg>
+                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true"><use href="#pointer" /></svg>
               </div>
             </div>
           </div>
         </section>
 
-        <section data-step="3" hidden>
+        <section hidden>
           <header>
             <h1 tabindex="-1">Summarize or translate a page</h1>
             <p>Right-click a blank area of the page, then choose Summarize page or Translate page.</p>
@@ -101,9 +102,7 @@
                   <div>Translate page</div>
                   <div class="picked">Summarize page</div>
                 </div>
-                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" />
-                </svg>
+                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true"><use href="#pointer" /></svg>
               </div>
               <div class="bubble">
                 <div class="status"><span>Summary of the page</span><span class="close">×</span></div>
@@ -117,7 +116,7 @@
           </div>
         </section>
 
-        <section data-step="4" hidden>
+        <section hidden>
           <header>
             <h1 tabindex="-1">Group your tabs</h1>
             <p>Right-click a tab and choose Group tabs. Nook puts tabs about the same topic together.</p>
@@ -148,9 +147,7 @@
                   <div>Close duplicates</div>
                   <div>Undo last change</div>
                 </div>
-                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true">
-                  <path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" />
-                </svg>
+                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true"><use href="#pointer" /></svg>
               </div>
               <div class="window after">
                 <div class="strip">

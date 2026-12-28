@@ -1,10 +1,10 @@
 // Settings page: translation, the model and its download, and tab access.
 
 import { languageLabel, TARGET_LANGUAGES } from "../../core/languages";
-import { explainFailure, loadAdvice } from "../../core/load-advice";
+import { explainFailure, NO_WEBGPU } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { downloadOf, downloadWith, EMBEDDER, FAMILIES, findFamily, gigabytes, TRANSLATOR } from "../../core/models";
+import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes, missingMB, TRANSLATOR } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -168,7 +168,7 @@ async function refreshModel(failure?: string): Promise<void> {
     // Without WebGPU no model can run, so there is nothing to pick, download or free.
     modelChoice.hidden = idleField.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
-      ? `${loadAdvice("no-webgpu")} You can still group tabs by site and close duplicate tabs.`
+      ? NO_WEBGPU
       : (failure ?? explainFailure("Checking the model", error, family, "above"));
     return;
   }
@@ -195,7 +195,7 @@ async function refreshModel(failure?: string): Promise<void> {
   // removes them, and whatever came of the family.
   const families = status.families.filter((each) => each.downloaded).length;
   const strays = families === 0 && missing.length < companions.length;
-  const size = gigabytes(downloadWith(family, status) - (downloaded ? downloadOf(family) : 0));
+  const size = gigabytes(missingMB(family, status));
   let text: string;
   if (downloaded && missing.length > 0) {
     text = `Nook needs one more download to ${missing.map(({ use }) => use).join(" and ")} (${size}).`;

@@ -2,15 +2,23 @@
 // background, and the steps that show how to use Nook.
 
 import type { Page } from "@playwright/test";
-import { CACHE, NO_WEBGPU } from "./fake-engine-keys";
 import { expect, nookTest as test } from "./fixtures";
-import { download, failNextLoad, settings, slowNextCheck, storedSettings } from "./translate-helpers";
+import { download, failNextLoad, noWebGPU, settings, slowNextCheck, storedSettings } from "./translate-helpers";
 
 const open = (page: Page, extensionId: string, hash = "") =>
   page.goto(`chrome-extension://${extensionId}/setup.html${hash}`);
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const status = (page: Page) => page.locator("#status");
+
+/** Presses Done, and waits for the page to close. It can close before the click reports back, which isn't a failure. */
+async function pressDone(page: Page) {
+  const closed = page.waitForEvent("close");
+  await button(page, "Done")
+    .click()
+    .catch(() => {});
+  await closed;
+}
 
 test("the setup downloads the chosen model while it shows how to use Nook, then closes", async ({
   context,
@@ -49,9 +57,7 @@ test("the setup downloads the chosen model while it shows how to use Nook, then 
   await expect(page.getByRole("progressbar")).toBeHidden();
 
   await context.newPage();
-  const closed = page.waitForEvent("close");
-  await button(page, "Done").click();
-  await closed;
+  await pressDone(page);
 });
 
 test("closing the setup keeps the download going, and opening it again follows it", async ({
@@ -109,14 +115,15 @@ test("without WebGPU, the setup says so and has nothing to download", async ({ p
   // The model host remembers what the GPU offers, so close the one the install's setup page opened.
   await serviceWorker.evaluate(() => chrome.offscreen.closeDocument().catch(() => {}));
   await page.goto(`chrome-extension://${extensionId}/popup.html`);
-  await page.evaluate(async ([cache, key]) => (await caches.open(cache)).put(key, new Response("")), [
-    CACHE,
-    NO_WEBGPU,
-  ] as const);
+  await noWebGPU(page);
   await open(page, extensionId);
   await expect(page.locator("#intro")).toContainText("need WebGPU");
   await expect(page.locator("#models")).toBeHidden();
   await expect(button(page, "Done")).toBeVisible();
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(page.locator("#model-status")).toContainText("need WebGPU");
+  await expect(page.locator("#models")).toBeHidden();
+  await expect(page.locator("#idle")).toBeHidden();
 });
 
 test("with another model downloaded than the chosen one, the setup leaves it to the settings", async ({
@@ -146,7 +153,5 @@ test("the settings link to the steps that show how to use Nook, without the down
   await expect(button(how, "Back")).toBeHidden();
   await button(how, "Next").click();
   await button(how, "Next").click();
-  const closed = how.waitForEvent("close");
-  await button(how, "Done").click();
-  await closed;
+  await pressDone(how);
 });

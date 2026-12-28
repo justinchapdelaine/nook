@@ -101,11 +101,6 @@ fieldset {
   border: 0;
 }
 
-/* The grid above would otherwise show a hidden fieldset. */
-fieldset[hidden] {
-  display: none;
-}
-
 legend {
   margin-block-end: var(--nook-space-2);
   padding: 0;

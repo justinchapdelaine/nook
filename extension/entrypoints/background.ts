@@ -226,14 +226,19 @@ async function showSetup(): Promise<void> {
   setupTab = (await chrome.tabs.create({ url })).id;
 }
 
-/** Requests made while one is under way share it, so they open one tab between them. */
-let showing: Promise<void> | undefined;
-const openSetup = () => {
-  showing ??= showSetup().finally(() => {
-    showing = undefined;
-  });
-  return showing;
-};
+/** Set while openSetup works, so requests made meanwhile open one tab between them. */
+let opening = false;
+async function openSetup(): Promise<void> {
+  if (opening) return;
+  opening = true;
+  try {
+    await showSetup();
+  } catch (error) {
+    console.error("Nook: opening the setup page failed", error);
+  } finally {
+    opening = false;
+  }
+}
 
 export default defineBackground({
   type: "module",
@@ -244,8 +249,7 @@ export default defineBackground({
     chrome.runtime.onInstalled.addListener(async ({ reason }) => {
       // A new user lands on the setup page once, where the download is explained and agreed to.
       // Nothing else opens a page unasked.
-      if (reason === chrome.runtime.OnInstalledReason.INSTALL)
-        openSetup().catch((error: unknown) => console.error("Nook: opening the setup page failed", error));
+      if (reason === chrome.runtime.OnInstalledReason.INSTALL) openSetup();
       await chrome.contextMenus.removeAll();
       // Nothing on the toolbar icon's right-click menu: a left click opens Nook's own menu with
       // every action, and the browser lists Options there itself.
@@ -292,7 +296,7 @@ export default defineBackground({
         return true;
       }
       if (message?.type === "setup:open") {
-        openSetup().catch((error: unknown) => console.error("Nook: opening the setup page failed", error));
+        openSetup();
         return false;
       }
       // Only the toolbar menu sends these, so the page is the active tab of

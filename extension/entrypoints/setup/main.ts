@@ -4,8 +4,8 @@
 // use Nook. With #how in its address (the settings page's link), it shows
 // only those steps.
 
-import { explainFailure, loadAdvice } from "../../core/load-advice";
-import { downloadWith, FAMILIES, findFamily, gigabytes, type ModelFamily } from "../../core/models";
+import { explainFailure, NO_WEBGPU } from "../../core/load-advice";
+import { FAMILIES, findFamily, gigabytes, type ModelFamily, missingMB } from "../../core/models";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus } from "../../core/runtime/protocol";
 import { getSettings, updateSettings } from "../../core/settings";
@@ -13,7 +13,7 @@ import { getSettings, updateSettings } from "../../core/settings";
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
 
-const steps = [...document.querySelectorAll<HTMLElement>("[data-step]")];
+const steps = [...document.querySelectorAll<HTMLElement>("main > section")];
 const back = $<HTMLButtonElement>("#back");
 const next = $<HTMLButtonElement>("#next");
 const dots = $<HTMLElement>("#dots");
@@ -48,7 +48,7 @@ function statusText(): string {
 }
 
 function render(): void {
-  for (const each of steps) each.hidden = Number(each.dataset.step) !== step;
+  for (const [i, each] of steps.entries()) each.hidden = i + 1 !== step;
   back.hidden = step <= firstStep();
   next.textContent = atEnd() ? "Done" : "Next";
   // The status is a live region, so leave it alone when the text is the same.
@@ -57,15 +57,15 @@ function render(): void {
   progress.hidden = download.state !== "running";
   retry.hidden = download.state !== "failed" || step === 1;
   dots.hidden = download.state === "unsupported";
-  const shown = howOnly ? steps.slice(1) : steps;
+  const skipped = howOnly ? 1 : 0;
   dots.replaceChildren(
-    ...shown.map((each) => {
+    ...steps.slice(skipped).map((each) => {
       const dot = document.createElement("span");
       dot.classList.toggle("current", !each.hidden);
       return dot;
     }),
   );
-  dots.ariaLabel = `Step ${shown.findIndex((each) => !each.hidden) + 1} of ${shown.length}`;
+  dots.ariaLabel = `Step ${step - skipped} of ${steps.length - skipped}`;
 }
 
 /** Shows a step, and moves focus to its heading so a screen reader reads it. */
@@ -123,11 +123,14 @@ function showFamilies(chosen: string): void {
 /** The size on each card: everything Next would download, less what a failed download left here. */
 function showSizes(here?: ModelsStatus): void {
   for (const [i, size] of document.querySelectorAll("#models .size").entries())
-    size.textContent = `${gigabytes(downloadWith(FAMILIES[i] as ModelFamily, here))} download`;
+    size.textContent = `${gigabytes(missingMB(FAMILIES[i] as ModelFamily, here))} download`;
 }
 
 /** Looks at what is downloaded already, for a page opened after the first time. */
 async function check(chosen: string): Promise<void> {
+  // These steps only follow a download, which keeps the model host open, so don't start it for them.
+  const host = { contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] };
+  if (howOnly && (await chrome.runtime.getContexts(host)).length === 0) return;
   let here: ModelsStatus;
   try {
     here = await client.request({ type: "models" }).result;
@@ -135,8 +138,7 @@ async function check(chosen: string): Promise<void> {
     if (!(error instanceof HostRequestError && error.code === "no-webgpu")) throw error;
     if (howOnly) return;
     $<HTMLElement>("#choose").hidden = true;
-    $("#intro").textContent =
-      `${loadAdvice("no-webgpu")} You can still group tabs by site and close duplicate tabs: right-click a tab and choose Nook.`;
+    $("#intro").textContent = NO_WEBGPU;
     download = { state: "unsupported" };
     return render();
   }
@@ -150,12 +152,8 @@ async function check(chosen: string): Promise<void> {
   }
   if (howOnly) return;
   if (!here.families.some((each) => each.downloaded)) return showSizes(here);
-  const complete =
-    here.translatorDownloaded &&
-    here.embedderDownloaded &&
-    here.families.some((each) => each.family === chosen && each.downloaded);
   // With only part of the models missing, the settings page says which and offers just that.
-  if (!complete) return location.replace("/options.html#model");
+  if (missingMB(findFamily(chosen) as ModelFamily, here) > 0) return location.replace("/options.html#model");
   download = { state: "ready" };
   show(2);
 }
