@@ -106,6 +106,8 @@ async function follow(family: ModelFamily, before?: Promise<void>): Promise<void
   } catch (error) {
     if (isNoWebGPU(error)) return showUnsupported();
     download = { state: "failed", family, why: explainFailure("The download", error, family) };
+    // Part of it may have arrived, so another choice can now be a smaller download.
+    client.request({ type: "models" }).result.then(showSizes, logError("checking the models"));
   }
   render();
 }
@@ -136,8 +138,10 @@ function showFamilies(chosen: string): void {
 
 /** The size on each card: everything Next would download, less what a failed download left here. */
 function showSizes(here?: ModelsStatus): void {
-  for (const [i, size] of document.querySelectorAll("#models .size").entries())
-    size.textContent = `${gigabytes(missingMB(FAMILIES[i] as ModelFamily, here))} download`;
+  for (const [i, size] of document.querySelectorAll("#models .size").entries()) {
+    const missing = missingMB(FAMILIES[i] as ModelFamily, here);
+    size.textContent = missing > 0 ? `${gigabytes(missing)} download` : "Downloaded";
+  }
 }
 
 /** Looks at what is downloaded already, for a page opened after the first time. */
@@ -155,7 +159,9 @@ async function check(chosen: string): Promise<void> {
   }
   // The user pressed Next before this answered.
   if (download.state !== "none") return;
-  const running = here.families.find((each) => each.downloading);
+  // The settings can start more than one; the chosen model's is the one to wait for.
+  const downloading = here.families.filter((each) => each.downloading);
+  const running = downloading.find((each) => each.family === chosen) ?? downloading[0];
   const family = running && findFamily(running.family);
   if (family) {
     void follow(family);

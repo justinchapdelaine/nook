@@ -107,6 +107,8 @@ test("a failed download says why, and can be tried again or changed to another m
   await button(page, "Try again").click();
   await expect(status(page)).toContainText("switch to the Basic model");
   await button(page, "Back").click();
+  // Everything but the other summary models has arrived by now.
+  await expect(page.locator("#models .size")).toHaveText(["0.4 GB download", "Downloaded", "2.4 GB download"]);
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
   await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
