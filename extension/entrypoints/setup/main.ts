@@ -24,12 +24,11 @@ const retry = $<HTMLButtonElement>("#retry");
 /** Only the steps that show how to use Nook, with nothing to download. */
 const howOnly = location.hash === "#how";
 
-type Download =
-  | { state: "none" | "ready" | "unsupported" }
-  | { state: "running"; family: ModelFamily }
-  | { state: "failed"; family: ModelFamily; why: string };
+type Download = { state: "none" | "running" | "ready" | "unsupported" } | { state: "failed"; why: string };
 
 let download: Download = { state: "none" };
+/** The model picked here, until the settings have it. */
+let unsaved: ModelFamily | undefined;
 let step = howOnly ? 2 : 1;
 
 const client = new HostClient();
@@ -85,15 +84,20 @@ function showUnsupported(): void {
 
 const isNoWebGPU = (error: unknown) => error instanceof HostRequestError && error.code === "no-webgpu";
 
-/** Makes the family the chosen one and downloads it. */
-const start = (family: ModelFamily) => follow(family, updateSettings({ model: family.id }));
+/** Saves the model picked here, if it isn't yet, and returns the chosen one: the settings page can change it too. */
+async function chosenFamily(): Promise<ModelFamily> {
+  if (unsaved) await updateSettings({ model: unsaved.id });
+  unsaved = undefined;
+  return findFamily((await getSettings()).model) as ModelFamily;
+}
 
-/** Starts the family's download, or follows the one already under way. It keeps going if this page closes. */
-async function follow(family: ModelFamily, before?: Promise<void>): Promise<void> {
-  download = { state: "running", family };
+/** Starts the download of the chosen model, or of the one given, or follows it when already under way. It keeps going if this page closes. */
+async function follow(running?: ModelFamily): Promise<void> {
+  download = { state: "running" };
   progress.value = 0;
+  let family = running;
   try {
-    await before;
+    family ??= await chosenFamily();
     await client.request(
       { type: "download", family: family.id },
       {
@@ -105,12 +109,14 @@ async function follow(family: ModelFamily, before?: Promise<void>): Promise<void
     download = { state: "ready" };
   } catch (error) {
     if (isNoWebGPU(error)) return showUnsupported();
-    download = { state: "failed", family, why: explainFailure("The download", error, family) };
+    download = { state: "failed", why: explainFailure("The download", error, family) };
     // Part of it may have arrived, so another choice can now be a smaller download.
-    client.request({ type: "models" }).result.then(showSizes, logError("checking the models"));
+    refreshSizes().catch(logError("checking the models"));
   }
   render();
 }
+
+const refreshSizes = async () => showSizes(await client.request({ type: "models" }).result);
 
 function showFamilies(chosen: string): void {
   $("#models").append(
@@ -130,6 +136,9 @@ function showFamilies(chosen: string): void {
       size.className = "size";
       const note = document.createElement("span");
       note.textContent = family.note;
+      // Read out as its name, then the rest, rather than as one long name.
+      radio.ariaLabelledByElements = [name];
+      radio.ariaDescribedByElements = [model, size, note];
       card.append(radio, name, model, size, note);
       return card;
     }),
@@ -186,14 +195,15 @@ $("#setup").addEventListener("submit", (event) => {
   event.preventDefault();
   if (atEnd()) return void close().catch(logError("closing the setup page"));
   if (step === 1) {
-    void start(findFamily($<HTMLInputElement>("#models input:checked").value) as ModelFamily);
+    unsaved = findFamily($<HTMLInputElement>("#models input:checked").value);
+    void follow();
   }
   show(step + 1);
 });
 back.addEventListener("click", () => show(step - 1));
 retry.addEventListener("click", () => {
   if (download.state !== "failed") return;
-  void start(download.family);
+  void follow();
   // The pressed button hides, which would drop focus to the page.
   next.focus();
   render();

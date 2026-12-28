@@ -101,6 +101,11 @@ let busy = false;
  * so a check overtaken by a newer one, or by a download, is dropped.
  */
 let checks = 0;
+/**
+ * Why the last download or delete failed, and what the family was missing
+ * then. It stays on show until the user acts on it, or another page does.
+ */
+let lastFailure: { why: string; family: string; missing?: number } | undefined;
 
 async function showModels(): Promise<void> {
   const settings = await getSettings();
@@ -119,6 +124,7 @@ async function showModels(): Promise<void> {
         await refreshModel(failed("Saving the model choice", error));
         return;
       }
+      lastFailure = undefined;
       await refreshModel();
     });
     const text = document.createElement("span");
@@ -147,7 +153,7 @@ async function showModels(): Promise<void> {
 
 /**
  * Shows whether the chosen model is downloaded, and offers the download or
- * the delete. `failure`, when given, is shown in place of the status.
+ * the delete. `failure`, or else the last download's, is shown in place of the status.
  */
 async function refreshModel(failure?: string): Promise<void> {
   if (busy) return;
@@ -193,7 +199,14 @@ async function refreshModel(failure?: string): Promise<void> {
   // removes them, and whatever came of the family.
   const families = status.families.filter((each) => each.downloaded).length;
   const strays = families === 0 && missing.length < companions.length;
-  const size = gigabytes(missingMB(family, status));
+  const missingNow = missingMB(family, status);
+  if (lastFailure) {
+    lastFailure.missing ??= missingNow;
+    // The model was changed, or more of it downloaded, on another page.
+    if (lastFailure.family !== family.id || lastFailure.missing !== missingNow) lastFailure = undefined;
+  }
+  const why = failure ?? lastFailure?.why;
+  const size = gigabytes(missingNow);
   let text: string;
   if (downloaded && missing.length > 0) {
     text = `Nook needs one more download to ${missing.map(({ use }) => use).join(" and ")} (${size}).`;
@@ -202,10 +215,10 @@ async function refreshModel(failure?: string): Promise<void> {
   } else {
     text = `This model isn't downloaded yet. The download is ${size}. Downloading is the only time Nook uses the internet.`;
   }
-  modelStatus.textContent = failure ?? text;
+  modelStatus.textContent = why ?? text;
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
-  downloadButton.hidden = downloaded && missing.length === 0 && failure === undefined;
+  downloadButton.hidden = downloaded && missing.length === 0 && why === undefined;
   downloadButton.textContent = downloaded && missing.length === 0 ? "Try again" : "Download";
   deleteButton.hidden = !downloaded && !strays;
   // The last family takes the others with it, so the button says so.
@@ -221,18 +234,18 @@ async function run(what: string, work: () => Promise<unknown>, family: ModelFami
   checks++;
   // The model can't change while its download or delete runs, so the advice fits the model shown after.
   downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = true;
-  let failure: string | undefined;
+  lastFailure = undefined;
   try {
     await work();
   } catch (error) {
-    failure = explainFailure(what, error, family, "above");
+    lastFailure = { why: explainFailure(what, error, family, "above"), family: family.id };
   } finally {
     busy = false;
     downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = false;
     progress.hidden = true;
   }
   // The buttons come back either way, so a failed download can be tried again.
-  await refreshModel(failure);
+  await refreshModel();
 }
 
 /** Starts the family's download, or follows the one already under way, showing its progress. */

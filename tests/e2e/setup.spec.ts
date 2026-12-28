@@ -8,6 +8,7 @@ import {
   download,
   failNextLoad,
   noWebGPU,
+  READY,
   settings,
   slowNextCheck,
   storedSettings,
@@ -79,16 +80,17 @@ test("closing the setup keeps the download going, and opening it again follows i
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
   await expect(status(page)).toHaveText("Downloading…");
-  // A feature tried meanwhile says to wait, rather than waiting itself with nothing to show.
+  // A feature tried meanwhile says what it waits for, then carries on.
   const article = await context.newPage();
   await translateOn(article, serviceWorker, "/french");
-  await expect.poll(async () => (await bubble(article))?.status).toContain("still downloading its AI model");
+  await expect.poll(async () => (await bubble(article))?.status).toContain("Waiting for Nook's AI model");
   await page.close();
   const reopened = await context.newPage();
   await open(reopened, extensionId);
   await expect(heading(reopened)).toHaveText("Translate selected text");
   await expect(status(reopened)).toHaveText("Downloading…");
   await expect(status(reopened)).toHaveText("Nook is ready to use", { timeout: 10_000 });
+  await expect.poll(async () => (await bubble(article))?.status).toMatch(/^Translated/);
   // With everything downloaded, there is nothing to choose.
   await reopened.reload();
   await expect(heading(reopened)).toHaveText("Translate selected text");
@@ -112,6 +114,38 @@ test("a failed download says why, and can be tried again or changed to another m
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
   await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
+});
+
+test("trying a failed download again keeps the model chosen in the settings meanwhile", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await open(page, extensionId);
+  await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
+  await button(page, "Next").click();
+  await expect(status(page)).toContainText("switch to the Basic model");
+  await settings(serviceWorker, { model: "Qwen3.5-0.8B" });
+  await button(page, "Try again").click();
+  await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
+  expect((await storedSettings(serviceWorker)).model).toBe("Qwen3.5-0.8B");
+});
+
+test("the settings keep saying why a download failed when the page comes back into view", async ({
+  page,
+  extensionId,
+}) => {
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
+  await button(page, "Download").click();
+  const modelStatus = page.locator("#model-status");
+  await expect(modelStatus).toContainText("switch to the Basic model");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  // Long enough for the check that follows to answer.
+  await page.waitForTimeout(500);
+  await expect(modelStatus).toContainText("switch to the Basic model");
+  await button(page, "Try again").click();
+  await expect(modelStatus).toHaveText(READY);
 });
 
 test("pressing Next before Nook knows what is downloaded still starts the download", async ({ page, extensionId }) => {
