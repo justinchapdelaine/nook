@@ -191,7 +191,8 @@ async function refreshModel(failure?: string): Promise<void> {
   const missing = companions.filter(({ here }) => !here);
   // A download that failed part-way can leave them with no family to go with; deleting then
   // removes them, and whatever came of the family.
-  const strays = status.families.some((each) => each.downloaded) ? [] : companions.filter(({ here }) => here);
+  const families = status.families.filter((each) => each.downloaded).length;
+  const strays = families > 0 ? [] : companions.filter(({ here }) => here);
   const withUses = (list: typeof companions) =>
     list.map(({ model, use }) => `${model.label} (${sizeOf(model)}), ${use}`).join(", and ");
   const names = (list: typeof companions) => list.map(({ model }) => model.label).join(" and ");
@@ -204,7 +205,7 @@ async function refreshModel(failure?: string): Promise<void> {
     text = `${family.label} is downloaded and ready.`;
     downloadButton.textContent = `Load ${family.label} again`;
   } else {
-    text = `${family.label} isn't downloaded yet. Translation, summaries and grouping tabs by topic need it.`;
+    text = `${family.label} isn't downloaded yet. Summaries and grouping tabs by topic need it.`;
     if (missing.length > 0) text += ` The download includes ${withUses(missing)}.`;
     if (strays.length > 0) {
       text += ` ${names(strays)} ${strays.length > 1 ? "are" : "is"} already here. Deleting also removes any part of ${family.label} that was downloaded.`;
@@ -216,7 +217,9 @@ async function refreshModel(failure?: string): Promise<void> {
   // always offers to try again; the download then only loads.
   downloadButton.hidden = downloaded && missing.length === 0 && failure === undefined;
   deleteButton.hidden = !downloaded && strays.length === 0;
-  deleteButton.textContent = `Delete ${strays.length > 0 ? names(strays) : family.label}`;
+  // The last family takes the others with it, so the button says so.
+  const last = families === 1 && missing.length < companions.length;
+  deleteButton.textContent = `Delete ${strays.length > 0 ? names(strays) : last ? "all models" : family.label}`;
 }
 
 /** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */

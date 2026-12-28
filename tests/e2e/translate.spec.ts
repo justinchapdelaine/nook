@@ -35,10 +35,10 @@ test("the settings page downloads and deletes the model, and says the download i
   await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   // The pressed button hid while it worked, so keyboard focus moves to the one shown now.
-  await expect(page.getByRole("button", { name: "Delete Qwen3.5 2B" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Delete all models" })).toBeFocused();
   await page.reload();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
-  await page.getByRole("button", { name: "Delete Qwen3.5 2B" }).click();
+  await page.getByRole("button", { name: "Delete all models" }).click();
   await expect(page.locator("#model-status")).toHaveText(
     /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
   );
