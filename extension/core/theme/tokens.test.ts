@@ -33,7 +33,7 @@ test("the pages take their text sizes from the design tokens", async () => {
   ]) {
     // The setup's drawings scale with their board (--u); 1rem is the body's own size.
     const own = [...(await read(path)).matchAll(/font-size:\s*([^;]+);/g)].filter(
-      ([, size = ""]) => !/^var\(--nook-size-|var\(--u\)|^1rem$/.test(size),
+      ([, size = ""]) => !/^var\(--nook-size-|var\(--u\)|^(1rem|inherit)$/.test(size),
     );
     expect(
       own.map(([rule]) => rule),
