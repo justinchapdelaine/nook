@@ -424,20 +424,22 @@ footer {
   min-inline-size: 7rem;
 }
 
-/* The download: a line that keeps its room when empty, so nothing moves. */
+/* The download: its text, with the bar under it. It keeps its room when empty, so nothing moves. */
 #download {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
+  place-content: start center;
   align-items: center;
-  justify-content: center;
   gap: var(--nook-space-2) var(--nook-space-3);
   min-block-size: 2.5rem;
   font-size: var(--nook-size-small);
   text-align: center;
   color: var(--nook-text-muted);
 
+  /* The margins fill the line, so the bar gets one of its own. */
   progress {
-    inline-size: 9rem;
+    inline-size: 16rem;
+    margin-inline: calc(50% - 8rem);
   }
 }

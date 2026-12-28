@@ -136,5 +136,23 @@ progress {
   display: block;
   inline-size: 100%;
   max-inline-size: 28rem;
-  accent-color: var(--nook-lamp);
+
+  /* A thin line filling with the lamp's amber. High-contrast modes, which drop backgrounds, keep the browser's bar. */
+  @media (forced-colors: none) {
+    appearance: none;
+    block-size: 4px;
+    border: 0 solid;
+    border-radius: 2px;
+    background: var(--nook-border);
+
+    &::-webkit-progress-bar {
+      background: transparent;
+    }
+
+    &::-webkit-progress-value {
+      border-radius: 2px;
+      background: var(--nook-lamp);
+      transition: inline-size var(--nook-duration) var(--nook-ease);
+    }
+  }
 }
