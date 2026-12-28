@@ -6,7 +6,7 @@
 import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/web-llm";
 import { gpuInfo } from "./gpu";
 import { createEmbedder } from "./harrier";
-import { appConfig, availableModels, clearUnpacked, findModel, libUrl } from "./models";
+import { appConfig, findModel, libUrl, MODELS } from "./models";
 import type { PipelineStats } from "./pipelines";
 import { epochNow, pipelineStats, resetPipelines, watchPipelines } from "./pipelines";
 import { stripEmptyThinkBlock } from "./prompts";
@@ -24,7 +24,7 @@ import type {
 import { HEARTBEAT_MS, PRELOAD_FLAG } from "./protocol";
 
 const startedAt = Date.now();
-const configFor = (modelId: string) => appConfig(self.location.origin, findModel(modelId));
+const config = appConfig(self.location.origin);
 watchPipelines();
 
 export function createHost(host: HostName) {
@@ -48,9 +48,8 @@ export function createHost(host: HostName) {
     }
   };
 
-  const getEngine = (modelId: string) => {
-    engine ??= new MLCEngine({ initProgressCallback: (report) => onProgress?.(report.text) });
-    engine.setAppConfig(configFor(modelId));
+  const getEngine = () => {
+    engine ??= new MLCEngine({ appConfig: config, initProgressCallback: (report) => onProgress?.(report.text) });
     return engine;
   };
 
@@ -63,10 +62,7 @@ export function createHost(host: HostName) {
       case "checkLibs":
         return checkLibs();
       case "cacheStatus": {
-        const models = await availableModels(self.location.origin);
-        const entries = await Promise.all(
-          models.map(async (m) => [m.id, await hasModelInCache(m.id, configFor(m.id))]),
-        );
+        const entries = await Promise.all(MODELS.map(async (m) => [m.id, await hasModelInCache(m.id, config)]));
         return Object.fromEntries(entries);
       }
       case "load": {
@@ -87,7 +83,7 @@ export function createHost(host: HostName) {
         Object.assign(globalThis, { [PRELOAD_FLAG]: Boolean(request.preloadAll) });
         let pipelines: PipelineStats;
         try {
-          await getEngine(request.modelId).reload(request.modelId, { context_window_size: contextWindowSize });
+          await getEngine().reload(request.modelId, { context_window_size: contextWindowSize });
         } catch (error) {
           // A failed load can leave the engine half loaded: free what it can, and start the next one fresh.
           await engine?.unload().catch(() => {});
@@ -115,8 +111,7 @@ export function createHost(host: HostName) {
         return { ms: performance.now() - start };
       }
       case "deleteModel":
-        if (findModel(request.modelId).packed) await clearUnpacked();
-        else await deleteModelAllInfoInCache(request.modelId, configFor(request.modelId));
+        await deleteModelAllInfoInCache(request.modelId, config);
         return null;
       case "generate":
         if (!engine || !loaded) throw new Error("No model loaded");
@@ -204,10 +199,10 @@ async function generate(
 /** Fetches and compiles each packaged model library, checking its hash. */
 async function checkLibs(): Promise<LibCheck[]> {
   const results: LibCheck[] = [];
-  for (const model of await availableModels(self.location.origin)) {
+  for (const model of MODELS) {
     const start = performance.now();
     try {
-      const response = await fetch(libUrl(self.location.origin, model));
+      const response = await fetch(libUrl(self.location.origin, model.lib));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const bytes = await response.arrayBuffer();
       const fetchMs = performance.now() - start;

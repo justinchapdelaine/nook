@@ -42,6 +42,8 @@ export class HostError extends Error {
   constructor(
     readonly code: HostErrorCode,
     message: string,
+    /** The model that failed to load, when a request loads more than one. */
+    readonly model?: string,
   ) {
     super(message);
     this.name = "HostError";

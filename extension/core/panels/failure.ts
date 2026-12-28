@@ -15,7 +15,7 @@ export async function reportFailure(error: unknown, setStatus: (text: string) =>
   const reason = error instanceof TaskError ? error.reason : undefined;
   if (reason === "cancelled") return;
   if (reason === "not-downloaded") {
-    setStatus("Nook needs to download its language model first. Opening settings…");
+    setStatus("Nook needs to download a model for this first. Opening settings…");
     // The service worker may be restarting, or the extension reloaded: the message is then lost, not thrown at the page.
     await chrome.runtime
       .sendMessage({ type: "setup:open" } satisfies OpenSetupMessage)

@@ -4,7 +4,7 @@
 import type { AppConfig, ChatOptions } from "@mlc-ai/web-llm";
 import { hasModelInCache, MLCEngine, ModelType } from "@mlc-ai/web-llm";
 import type { EmbedderBuild, ModelBuild } from "../models";
-import { CONTEXT_WINDOW, EMBEDDER, FAMILIES, libUrl } from "../models";
+import { CONTEXT_WINDOW, EMBEDDER, FAMILIES, libUrl, TRANSLATOR } from "../models";
 import type { Engine } from "./engine";
 import { HostError } from "./engine";
 import { explainLoadError } from "./load-errors";
@@ -27,6 +27,10 @@ function appConfig(origin: string): AppConfig {
       ...FAMILIES.flatMap((family) => family.builds).map((build) => ({
         ...record(build),
         overrides: { ...(build.overrides as ChatOptions), context_window_size: CONTEXT_WINDOW },
+      })),
+      ...TRANSLATOR.builds.map((build) => ({
+        ...record(build),
+        overrides: { context_window_size: TRANSLATOR.contextWindow },
       })),
       ...EMBEDDER.builds.map((build) => ({ ...record(build), model_type: ModelType.embedding })),
     ],
@@ -56,6 +60,8 @@ export function createEngine(): Engine {
   const { engine, load } = createLoader();
   // An engine of its own: loading a model in WebLLM unloads the others in the same engine.
   const embedder = createLoader();
+  /** Whether the loaded model has think tags (see models/models.json). */
+  let thinks = true;
 
   return {
     async hasF16() {
@@ -64,7 +70,10 @@ export function createEngine(): Engine {
       return adapter.features.has("shader-f16");
     },
     isCached: (build) => hasModelInCache(build.id, config),
-    load: (build, progress) => load(build.id, progress),
+    load: (build, progress) => {
+      thinks = TRANSLATOR.emptyThinkBlock || !TRANSLATOR.builds.some(({ id }) => id === build.id);
+      return load(build.id, progress);
+    },
     unload: () => engine.unload(),
     loadEmbedder: (build, progress) => embedder.load(build.id, progress),
     unloadEmbedder: () => embedder.engine.unload(),
@@ -89,7 +98,7 @@ export function createEngine(): Engine {
           response_format: request.jsonSchema ? { type: "json_object", schema: request.jsonSchema } : undefined,
           stream: true,
           // Every task wants a direct answer; WebLLM then adds an empty think block, removed below.
-          extra_body: { enable_thinking: false },
+          extra_body: thinks ? { enable_thinking: false } : undefined,
         });
         const filter = createThinkFilter();
         let finishReason: FinishReason = "stop";

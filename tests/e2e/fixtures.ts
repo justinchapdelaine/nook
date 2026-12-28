@@ -19,6 +19,11 @@ interface WorkerFixtures {
   sitePort: number;
 }
 
+/** Text for more than one request, a different sentence each time, so the uppercase reply isn't taken for a loop. */
+export const LONG_PARAGRAPH = ["salon", "bureau", "couloir", "jardin", "grenier", "garage", "balcon", "voisin"]
+  .map((place) => `Le chat dort longtemps sur le canapé du ${place}, puis il part chercher un bol de lait tiède. `)
+  .join("");
+
 /** Fixed pages the test server knows, by path. */
 const PAGES: Record<string, string> = {
   "/french": `<!doctype html><html lang="en"><title>Article</title>
@@ -37,7 +42,7 @@ const PAGES: Record<string, string> = {
     <pre><code id="code">const chat = "endormi";</code></pre>
     <input id="field" value="Le chat dort">
     <p id="quote">The cat has been asleep on the sofa since this morning, and nobody wants to wake it up today.</p>
-    <p id="long">${"Le chat dort longtemps sur le canapé du salon. ".repeat(12)}</p>
+    <p id="long">${LONG_PARAGRAPH}</p>
     <style>.row, .row li { display: inline; } .row li:not(:last-child)::after { content: " · "; }</style>
     <div><b>En cours</b> : <ul class="row"><li id="ev1">La guerre civile au Soudan</li><li id="ev2">La coupe du monde de football</li></ul></div>
     <div style="height: 3000px"></div>

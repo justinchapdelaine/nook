@@ -10,9 +10,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 type Build = { lib: string; sha256: string };
-/** Builds whose libraries come from `libSource`, or from the list's own when left out; `packed` ones are hosted nowhere and bring their own. */
-type Source = { libSource?: string; packed?: boolean; builds: Build[] };
-type Config = { libSource: string; families: Source[]; embedder?: Source };
+/** Builds whose libraries come from `libSource`, or from the list's own when left out. */
+type Source = { libSource?: string; builds: Build[] };
+type Config = { libSource: string; families: Source[]; translator?: Source; embedder?: Source };
 
 const [outArg, ...lists] = process.argv.slice(2);
 if (!outArg || lists.length === 0) throw new Error("Usage: fetch-model-libs.ts <output folder> <models.json>...");
@@ -23,12 +23,10 @@ const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("h
 
 for (const list of lists) {
   const config: Config = JSON.parse(await readFile(resolve(list), "utf8"));
-  const sources = [...config.families, ...(config.embedder ? [config.embedder] : [])];
-  const wanted = sources
-    .filter(({ packed }) => !packed)
-    .flatMap(({ libSource = config.libSource, builds }) =>
-      builds.map(({ lib, sha256 }) => ({ lib, expected: sha256, url: libSource + lib })),
-    );
+  const sources = [...config.families, config.translator, config.embedder].filter((source) => source !== undefined);
+  const wanted = sources.flatMap(({ libSource = config.libSource, builds }) =>
+    builds.map(({ lib, sha256 }) => ({ lib, expected: sha256, url: libSource + lib })),
+  );
   for (const { lib, expected, url } of wanted) {
     const path = resolve(outDir, lib);
     const existing = await readFile(path).catch(() => null);

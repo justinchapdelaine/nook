@@ -1,11 +1,12 @@
-// Inline formatting through translation (E9): runs Nook's shipped page
-// translation requests on sentences with a link and bold text marked by
+// Inline formatting through translation (E9): runs page translation
+// requests, the chat models' in batches as Nook once sent them (see
+// batch-prompt.ts), on sentences with a link and bold text marked by
 // tags, with the prompt's tag rule worded a few ways, and scores what each
 // keeps: tags kept, put back by the repair step, or lost; texts sent again
 // without tags because a tag took words with it; words inside tags left
-// untranslated; and chrF against plain translation. It imports the batch
-// request, the reply check and the tag checks from `extension/`, so the
-// numbers describe what Nook sends. Pure apart from the requests, so the
+// untranslated; and chrF against plain translation. It imports the reply
+// check and the tag checks from `extension/`, so the numbers describe what
+// Nook does. Pure apart from the requests, so the
 // unit tests run it in Node.
 
 import type { TagTree } from "../../extension/core/tasks/tags";
@@ -22,16 +23,9 @@ import {
   tagWords,
   tidyTags,
 } from "../../extension/core/tasks/tags";
-import type { BatchSender } from "../../extension/core/tasks/translate";
-import {
-  batchRequest,
-  batchTranslations,
-  cleanerFor,
-  fitsBatch,
-  TAG_RULE,
-  TAG_RULE_ALONE,
-  translateRequest,
-} from "../../extension/core/tasks/translate";
+import { cleanerFor, TAG_RULE, TAG_RULE_ALONE } from "../../extension/core/tasks/translate";
+import type { BatchSender } from "./batch-prompt";
+import { batchRequest, batchTranslations, fitsBatch, translateRequest } from "./batch-prompt";
 import { corpusChrf } from "./chrf";
 import type { ChatMessage } from "./protocol";
 import { bracketTags, htmlTags, kindsOf, nookTags, type TagFormat } from "./tag-formats";
@@ -169,7 +163,7 @@ const withVariant =
   };
 
 /**
- * Translates texts as Nook's page translation does, through the same
+ * Translates texts as page translation did with the chat models, through
  * batchTranslations: batches as fitsBatch makes them, a batch whose reply
  * doesn't check out text by text, and a text whose reply may have lost words
  * with a tag again without tags. Returns the replies as the model wrote them

@@ -1,9 +1,9 @@
-// End to end with the real model: the settings page downloads Qwen3.5 0.8B
-// (the q4f32 build, since the cloud's software GPU has no shader-f16), a
-// selection is translated, a reply is cancelled part-way, a page is translated
-// and put back, and a few tabs are grouped by topic with the reply held to a
-// JSON schema. It skips itself
-// when the browser has no WebGPU adapter or the weights can't be downloaded.
+// End to end with the real models: the settings page downloads Hy-MT3 (which
+// translates), Harrier and Qwen3.5 0.8B, in the q4f32 builds, since the
+// cloud's software GPU has no shader-f16. A selection is translated, a reply
+// is cancelled part-way, a page is translated and put back, and a few tabs
+// are grouped by topic. It skips itself when the browser has no WebGPU
+// adapter or the weights can't be downloaded.
 import type { Page, Worker } from "@playwright/test";
 import { expect, smokeTest as test } from "../e2e/fixtures";
 import { openTabs, run, windowTabs } from "../e2e/tab-helpers";
@@ -67,7 +67,7 @@ test("the real model downloads, translates a selection, stops when cancelled and
   await expect.poll(() => finished(page), { timeout: 10 * 60_000, intervals: [2_000] }).toMatch(/^Translated/);
   console.log(`Short reply after a cancel took ${((Date.now() - start) / 1000).toFixed(1)} s`);
 
-  // Translate page: batches with JSON output, put in place, then the original put back.
+  // Translate page: each block translated and put in place, then the original put back.
   await page.goto("http://example.com/article");
   const original = await page.evaluate(() => document.body.innerHTML);
   await pickTranslatePage(serviceWorker, page.url());
@@ -80,7 +80,7 @@ test("the real model downloads, translates a selection, stops when cancelled and
   await pickTranslatePage(serviceWorker, page.url());
   expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
 
-  // Grouping by topic: one request with JSON output, checked, then applied.
+  // Grouping by topic: similar tabs found, each group named with JSON output, then applied.
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await openTabs(page, [
     ["http://food.test/soup", "Easy weeknight lentil soup recipe"],

@@ -1,41 +1,42 @@
-// Translation requests for a model that only translates (Hy-MT3), which has
-// its maker's own prompt: one user message, no system prompt, one text per
-// request. Of the ways tried, it kept Nook's tags best with Nook's own tag
-// rule in front (docs/bench-results.md).
-import { fromWire, hasTags } from "../../extension/core/tasks/tags";
-import { TAG_RULE } from "../../extension/core/tasks/translate";
+// How the bench asks Nook's translation model, which takes one text per
+// request in its maker's own prompt, in experiments written for chat models.
+import { fromWire } from "../../extension/core/tasks/tags";
+import { translatePrompt } from "../../extension/core/tasks/translate";
 import type { Lang } from "./fixtures";
-import { LANGUAGE_NAMES } from "./fixtures";
 import type { Send } from "./formatting-quality";
 import type { BenchModel } from "./models";
 import { translatePlain } from "./prompts";
 import type { ChatMessage } from "./protocol";
 
-/** `to` is the language's English name. The text's tags, if any, are written as Nook sends them (toWire). */
-export function ownTranslate(text: string, to: string): ChatMessage[] {
-  const rule = hasTags(fromWire(text)) ? `${TAG_RULE}\n\n` : "";
-  return [
-    {
-      role: "user",
-      content: `${rule}Translate the following text into ${to}. Note that you should only output the translated result without any additional explanation:\n\n${text}`,
-    },
-  ];
-}
+/** Nook's code for each fixture language. */
+const CODES: Record<Lang, string> = {
+  eng: "en",
+  fra: "fr",
+  deu: "de",
+  spa: "es",
+  jpn: "ja",
+  zho: "zh",
+  pol: "pl",
+  ukr: "uk",
+  vie: "vi",
+  swh: "sw",
+  tgl: "fil",
+};
 
 /** How `model` is asked for a plain translation (E2 and E5). */
 export const translationPrompt = (model: BenchModel): ((text: string, from: Lang, to: Lang) => ChatMessage[]) =>
-  model.translationOnly ? (text, _from, to) => ownTranslate(text, LANGUAGE_NAMES[to]) : translatePlain;
+  model.translationOnly ? (text, from, to) => translatePrompt(text, CODES[from], CODES[to]) : translatePlain;
 
 /**
- * `send` for Nook's translation requests (E9), asked the model's own way: a
- * batch goes one text at a time, and its replies come back as the JSON Nook
- * expects, with their times added up.
+ * `send` for E9's batch requests, asked as Nook asks its translation model:
+ * a batch goes one text at a time, and its replies come back as the JSON the
+ * batch expects, with their times added up. `from` and `to` are Nook's codes.
  */
 export const oneTextEach =
-  (send: Send, to: string): Send =>
+  (send: Send, from: string, to: string): Send =>
   async ({ messages, maxTokens, jsonSchema }) => {
     const user = messages.at(-1)?.content ?? "";
-    const one = (text: string) => send({ messages: ownTranslate(text, to), maxTokens });
+    const one = (text: string) => send({ messages: translatePrompt(fromWire(text), from, to), maxTokens });
     if (!jsonSchema) return one(user);
     const translations: Record<string, string> = {};
     let totalMs = 0;

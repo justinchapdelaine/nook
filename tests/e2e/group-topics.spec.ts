@@ -143,7 +143,7 @@ test("a big window with long titles is grouped in one press", async ({ context }
   expect(await windowTabs(page)).toEqual(before);
 });
 
-test("with only the language model downloaded, tabs are grouped by site and the settings offer the small model", async ({
+test("without the embedding model, tabs are grouped by site and the settings offer the small model", async ({
   context,
 }) => {
   const page = context.pages()[0] as Page;
@@ -163,7 +163,7 @@ test("with only the language model downloaded, tabs are grouped by site and the 
 
   await page.reload();
   await expect(page.locator("#model-status")).toHaveText(
-    "Qwen3.5 2B is downloaded and ready. Grouping tabs by topic also needs Harrier 270M, a small model that finds the tabs that go together.",
+    "Qwen3.5 2B is downloaded. Nook also needs Harrier 270M (0.2 GB), which finds the tabs that go together.",
   );
   await page.getByRole("button", { name: "Download Harrier 270M (0.2 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");

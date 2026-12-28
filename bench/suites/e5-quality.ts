@@ -1,8 +1,9 @@
 // E5, quality: chrF against FLORES-200 references, English to and from ten
-// languages, for 2B and 0.8B, and the candidate models when asked.
+// languages, for Nook's translation model, 2B and 0.8B, and the candidate models when asked.
 import { corpusChrf } from "../lib/chrf";
 import type { Lang } from "../lib/fixtures";
 import { OTHER_LANGUAGES, SENTENCES } from "../lib/fixtures";
+import { TRANSLATOR_FAMILY } from "../lib/models";
 import { translationPrompt } from "../lib/own-prompts";
 import type { RunContext } from "./context";
 import { clip, mean, preferredVariant, request, usable, withCandidates, withModel } from "./context";
@@ -16,7 +17,7 @@ export async function runQuality(ctx: RunContext) {
     [l, "eng"],
   ]);
   const results: Record<string, unknown> = {};
-  for (const family of withCandidates(ctx, "e5Candidates", ["Qwen3.5-2B", "Qwen3.5-0.8B"], true)) {
+  for (const family of withCandidates(ctx, "e5Candidates", [TRANSLATOR_FAMILY, "Qwen3.5-2B", "Qwen3.5-0.8B"])) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
     if (!model) continue;
     const client = ctx.offscreen;

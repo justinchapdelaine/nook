@@ -53,7 +53,6 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
         const before = shown + (paragraph ? joinPieces([paragraph, ""], to) : "");
         const job = bubble.track(
           translate(piece, {
-            family: settings.model,
             priority: "user",
             from,
             to,

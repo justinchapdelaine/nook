@@ -3,7 +3,7 @@
 import { loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes } from "../../core/models";
+import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes, TRANSLATOR } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus, OffscreenMessage } from "../../core/runtime/protocol";
@@ -17,6 +17,7 @@ const failed = (what: string, error: unknown) =>
   `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
 
 const client = new HostClient();
+const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
 const sizeOf = (model: Parameters<typeof downloadOf>[0]) => gigabytes(downloadOf(model));
 
 // Translation
@@ -181,47 +182,49 @@ async function refreshModel(failure?: string): Promise<void> {
   // A download started before this page opened keeps going; show its progress again.
   if (chosen?.downloading) return void downloadModel(family);
   const downloaded = chosen?.downloaded ?? false;
-  // The embedding model comes with the family. It is missing on its own when the family was
-  // downloaded by a version of Nook that didn't have it yet.
-  const embedderMissing = !status.embedderDownloaded;
-  const embedderUse = "a small model that finds the tabs that go together";
-  // A download that failed part-way can leave the embedding model with no family to go with;
-  // deleting then removes it, and whatever came of the family.
-  const strayEmbedder = status.embedderDownloaded && !status.families.some((each) => each.downloaded);
+  // Two more models come with the family: one can be missing on its own when the family was downloaded
+  // by a version of Nook that didn't have it yet, or when its part of the download failed.
+  const companions = [
+    { model: TRANSLATOR, here: status.translatorDownloaded, use: "which translates" },
+    { model: EMBEDDER, here: status.embedderDownloaded, use: "which finds the tabs that go together" },
+  ];
+  const missing = companions.filter(({ here }) => !here);
+  // A download that failed part-way can leave them with no family to go with; deleting then
+  // removes them, and whatever came of the family.
+  const strays = status.families.some((each) => each.downloaded) ? [] : companions.filter(({ here }) => here);
+  const withUses = (list: typeof companions) =>
+    list.map(({ model, use }) => `${model.label} (${sizeOf(model)}), ${use}`).join(", and ");
+  const names = (list: typeof companions) => list.map(({ model }) => model.label).join(" and ");
+  const sizes = missing.map(({ model }) => downloadOf(model));
   let text: string;
-  if (downloaded) {
+  if (downloaded && missing.length > 0) {
+    text = `${family.label} is downloaded. Nook also needs ${withUses(missing)}.`;
+    downloadButton.textContent = `Download ${names(missing)} (${gigabytes(sum(sizes))})`;
+  } else if (downloaded) {
     text = `${family.label} is downloaded and ready.`;
     downloadButton.textContent = `Load ${family.label} again`;
-    if (embedderMissing) {
-      text += ` Grouping tabs by topic also needs ${EMBEDDER.label}, ${embedderUse}.`;
-      downloadButton.textContent = `Download ${EMBEDDER.label} (${sizeOf(EMBEDDER)})`;
-    }
   } else {
-    let size = downloadOf(family);
     text = `${family.label} isn't downloaded yet. Translation, summaries and grouping tabs by topic need it.`;
-    if (embedderMissing) {
-      text += ` The download includes ${EMBEDDER.label} (${sizeOf(EMBEDDER)}), ${embedderUse}.`;
-      size += downloadOf(EMBEDDER);
-    } else if (strayEmbedder) {
-      text += ` ${EMBEDDER.label}, ${embedderUse}, is already here. Deleting it also removes any part of ${family.label} that was downloaded.`;
+    if (missing.length > 0) text += ` The download includes ${withUses(missing)}.`;
+    if (strays.length > 0) {
+      text += ` ${names(strays)} ${strays.length > 1 ? "are" : "is"} already here. Deleting also removes any part of ${family.label} that was downloaded.`;
     }
-    downloadButton.textContent = `Download ${family.label} (${gigabytes(size)})`;
+    downloadButton.textContent = `Download ${family.label} (${gigabytes(sum([downloadOf(family), ...sizes]))})`;
   }
   modelStatus.textContent = failure ?? text;
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
-  downloadButton.hidden = downloaded && !embedderMissing && failure === undefined;
-  deleteButton.hidden = !downloaded && !strayEmbedder;
-  deleteButton.textContent = `Delete ${strayEmbedder ? EMBEDDER.label : family.label}`;
+  downloadButton.hidden = downloaded && missing.length === 0 && failure === undefined;
+  deleteButton.hidden = !downloaded && strays.length === 0;
+  deleteButton.textContent = `Delete ${strays.length > 0 ? names(strays) : family.label}`;
 }
 
 /** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */
 function explain(what: string, error: unknown, family: ModelFamily): string {
   const message = error instanceof Error ? error.message : String(error);
-  return (
-    loadAdvice(error instanceof HostRequestError ? error.code : undefined, message, family.id, "above") ??
-    failed(what, error)
-  );
+  const { code = undefined, model = family.id } = error instanceof HostRequestError ? error : {};
+  // Only a model the user picks has a lighter one to advise.
+  return loadAdvice(code, message, model, "above") ?? failed(what, error);
 }
 
 /** The model chosen in settings, which getSettings keeps to a model in the list. */

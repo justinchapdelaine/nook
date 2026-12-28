@@ -4,7 +4,7 @@
 import type { Lang } from "../lib/fixtures";
 import { SCREENS } from "../lib/fixtures";
 import type { BenchModel } from "../lib/models";
-import { MODELS } from "../lib/models";
+import { MODELS, TRANSLATOR_FAMILY } from "../lib/models";
 import { translationPrompt } from "../lib/own-prompts";
 import type { RunContext } from "./context";
 import { clip, median, preferredVariant, request, usable, withCandidates, withModel } from "./context";
@@ -15,7 +15,7 @@ const PREFILL = request([{ role: "user", content: `${LONG_TEXT}\n\nSummarise the
 const SCREEN_TARGETS: Lang[] = ["fra", "jpn"];
 
 function modelsToTest(ctx: RunContext): BenchModel[] {
-  const list = withCandidates(ctx, "e2Candidates", ["Qwen3.5-2B", "Qwen3.5-0.8B"], true).map((f) =>
+  const list = withCandidates(ctx, "e2Candidates", [TRANSLATOR_FAMILY, "Qwen3.5-2B", "Qwen3.5-0.8B"]).map((f) =>
     preferredVariant(ctx, f),
   );
   // With shader-f16, also time 2B in q4f32, the fallback for GPUs without it.

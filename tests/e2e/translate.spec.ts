@@ -1,6 +1,7 @@
 // Translate selection and the model setup, against the scripted fake engine
 // (tests/e2e/fake-engine.ts), which "translates" by upper-casing the text.
 
+import { CACHE } from "./fake-engine-keys";
 import { expect, nookTest as test } from "./fixtures";
 import {
   bubble,
@@ -27,11 +28,11 @@ test("the settings page downloads and deletes the model, and says the download i
   await openSettings(page, extensionId);
   await expect(page.locator("#model")).toContainText("That download is the only time Nook uses the network");
   await expect(page.locator("#model-status")).toHaveText(
-    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Harrier 270M \(0\.2 GB\)/,
+    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
   );
   await expect(page.getByRole("radio", { name: /Qwen3\.5 2B/ })).toBeChecked();
-  await expect(page.getByText(/Qwen3\.5 0\.8B.*translates noticeably worse/)).toBeVisible();
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" }).click();
+  await expect(page.getByText(/Qwen3\.5 0\.8B.*summaries are noticeably worse/)).toBeVisible();
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   // The pressed button hid while it worked, so keyboard focus moves to the one shown now.
   await expect(page.getByRole("button", { name: "Delete Qwen3.5 2B" })).toBeFocused();
@@ -39,7 +40,7 @@ test("the settings page downloads and deletes the model, and says the download i
   await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
   await page.getByRole("button", { name: "Delete Qwen3.5 2B" }).click();
   await expect(page.locator("#model-status")).toHaveText(
-    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Harrier 270M \(0\.2 GB\)/,
+    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
   );
 });
 
@@ -47,7 +48,7 @@ test("translating before the model is downloaded opens the download step", async
   const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
   await translateOn(page, serviceWorker, "/french");
   await opened;
-  await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download its language model");
+  await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download a model");
 });
 
 test("asking again before the model is downloaded goes back to the open settings tab rather than opening another", async ({
@@ -182,7 +183,7 @@ test("with no model loaded, the model host closes well before the idle time", as
   // Checking the models opens the host, and with none downloaded it loads nothing.
   await openSettings(page, extensionId);
   await expect(page.locator("#model-status")).toHaveText(
-    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Harrier 270M \(0\.2 GB\)/,
+    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
   );
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   await page.goto("about:blank");
@@ -345,7 +346,7 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
   await openSettings(page, extensionId);
   // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory: after the files are cached.
   await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" }).click();
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
   await expect(page.locator("#model-status")).toHaveText(
     "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B above.",
   );
@@ -357,12 +358,50 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
 test("a download that loses the network says so", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
   await failNextLoad(page, "network|Failed to fetch");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" }).click();
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
   await expect(page.locator("#model-status")).toContainText(
     "The model's files couldn't be downloaded. Check the network connection",
   );
-  // The small embedding model came down first, so it can be deleted on its own.
-  await page.getByRole("button", { name: "Delete Harrier 270M" }).click();
+  // The two that come with it came down first, so they can be deleted on their own.
+  await page.getByRole("button", { name: "Delete Hy-MT3 1.8B and Harrier 270M" }).click();
   await expect(page.getByRole("button", { name: "Delete" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Download Qwen3.5 2B (1.3 GB)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" })).toBeVisible();
+});
+
+test("when only the translator fails to load, the advice isn't to pick another model", async ({
+  page,
+  extensionId,
+}) => {
+  await openSettings(page, extensionId);
+  await failNextLoad(page, "gpu-memory|The WebGPU device was lost|Hy");
+  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
+  await expect(page.locator("#model-status")).toHaveText(
+    "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again.",
+  );
+  // Every file is there, so trying again only loads both models.
+  await page.getByRole("button", { name: "Load Qwen3.5 2B again" }).click();
+  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+});
+
+test("a model downloaded before Nook had a translator needs only that fetched", async ({
+  context,
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.evaluate(async (name) => {
+    const cache = await caches.open(name);
+    for (const key of await cache.keys()) if (key.url.includes("Hy-MT3")) await cache.delete(key);
+  }, CACHE);
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  await translateOn(page, serviceWorker, "/french");
+  const setup = await opened;
+  await expect(setup.locator("#model-status")).toHaveText(
+    "Qwen3.5 2B is downloaded. Nook also needs Hy-MT3 1.8B (1.0 GB), which translates.",
+  );
+  await setup.getByRole("button", { name: "Download Hy-MT3 1.8B (1.0 GB)" }).click();
+  await expect(setup.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await translateOn(page, serviceWorker, "/french");
+  await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
 });
