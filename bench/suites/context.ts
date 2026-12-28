@@ -3,7 +3,7 @@
 import type { HostClient } from "../lib/client";
 import type { GroupingRequest } from "../lib/grouping-quality";
 import type { BenchModel } from "../lib/models";
-import { CANDIDATES, MODELS } from "../lib/models";
+import { candidates, MODELS } from "../lib/models";
 import type { GenerateRequest, GenerateResult } from "../lib/protocol";
 
 export type RunContext = {
@@ -32,9 +32,12 @@ export function preferredVariant(ctx: RunContext, family: string): BenchModel | 
   return variants.find((m) => m.needsF16) ?? variants[0];
 }
 
-/** `families`, plus the candidate models (bench/models.json) when the experiment's `option` toggle is on. */
-export const withCandidates = (ctx: RunContext, option: string, families: string[]) =>
-  ctx.options[option] ? [...families, ...CANDIDATES] : families;
+/**
+ * `families`, plus the candidate models (bench/models.json) when the experiment's `option` toggle is on.
+ * `translation` says the experiment only translates, so models that do nothing else can run too.
+ */
+export const withCandidates = (ctx: RunContext, option: string, families: string[], translation = false) =>
+  ctx.options[option] ? [...families, ...candidates(translation)] : families;
 
 /** Returns the model if downloaded; otherwise logs why it is skipped. */
 export function usable(ctx: RunContext, model: BenchModel | undefined, family: string): BenchModel | undefined {

@@ -332,6 +332,42 @@ Run 2026-12-21 on the same machine with the `q4f16` builds: E2, E5 (10 sentences
 
 Following this round, Nook offers 4B as an option beside 2B, and sends its tags as real HTML with the worked example (E9's `htmlExample`, now `shipped`; the old tags are `numbered`), since that format keeps 4B's tags best and costs 2B nothing.
 
+## Hy-MT3 1.8B, a translation model (cloud trial)
+
+Run 2026-12-23 on a cloud machine's CPU, not in the bench: Tencent's Hy-MT3 1.8B, a model that only translates, on E5's and E9's sentences with the bench's own scoring. 2B's and 4B's numbers are the owner's GPU runs above. "Converted" is the WebLLM build [models/hy-mt3/](../models/hy-mt3/README.md) makes, its 4-bit weights unpacked for the CPU. The build itself also loaded in WebLLM on a software GPU and translated five texts correctly, too slowly to score. The owner's GPU run is below.
+
+| | Hy-MT3, Tencent's file (1.35 GB) | Hy-MT3, converted (0.97 GB) | 2B | 4B |
+| --- | --- | --- | --- | --- |
+| Mean chrF, 20 pairs (E5) | **57.5** | 56.4 | 45.2 | 53.0 |
+| French sentences keeping their tags, of 24 (E9) | **23** | 21 | 17 | 21 |
+| Japanese, of 24 | **20** | 16 | 5 | 7 |
+
+- **Prompt.** It did best with Tencent's own prompt, one text per request, and Nook's tag rule in front of a text with tags. Nook's own prompt and batches also work, a little worse (23 French and 18 Japanese sentences kept their tags).
+- **Some quality goes in the conversion.** Tencent's compressed file mixes sizes: attention in 8 bits, the word table and a third of the feed-forward weights in 6, the rest in 4. WebLLM's standard format keeps all of these in 4 bits, as for Qwen.
+- **Weak at short labels.** On menu and button texts it is no better than 2B, and 4B is best.
+- **It can't replace Qwen**, which Nook still needs for summaries and for naming tab groups, so it would be a second download of about 1 GB.
+
+### On a real GPU (bench 0.1.30)
+
+Run 2026-12-28 on the owner's machine: E2, E5 and E9 with the converted build and 2B. 4B's figures are from bench 0.1.25 above, on the same machine; 2B's E5 scores came out exactly as they did then, so the two rounds compare. GPU memory was not read; the figures are estimates.
+
+| | Hy-MT3 1.8B | Qwen3.5-2B | Qwen3.5-4B |
+| --- | --- | --- | --- |
+| Download, GPU memory (estimate) | 1.0 GB, 2.1 GB | 1.1 GB, 2.2 GB | 2.4 GB, 3.9 GB |
+| Load (warm) | 1.8 s | 2.2 s | 3.6 s |
+| Decode, prefill (tokens/s) | 101, 2241 | 89, 1290 | 60, 729 |
+| One screen of page text (E2) | 5.0 s | **4.4 s** | 6.5 s |
+| Translation chrF, mean of 20 pairs (E5) | **56.4** | 45.2 | 53.0 |
+| Sentences keeping their tags (E9) | **99 of 120** | 60 of 120 | 75 of 120 |
+| Same, French / German / Spanish / Japanese / Chinese, of 24 each | 21 / 21 / 22 / 15 / 20 | 17 / 14 / 16 / 5 / 8 | 21 / 21 / 20 / 7 / 6 |
+| Time per formatted text (E9) | 0.8 s | 0.9 s | 1.1 s |
+
+- **The converted build does as well in WebLLM as on the CPU:** the same mean chrF, and 21 and 15 French and Japanese sentences with their tags against 21 and 16.
+- **It translates better than 2B in all 20 pairs, and than 4B in 14.** The gain is largest where Qwen is weakest: English to Swahili 57 against 15 (2B) and 35 (4B), to Tagalog 66 against 37 and 46, to Japanese 43 against 31 and 41. 4B stays ahead for French both ways and for German, Spanish, Polish and Ukrainian into English.
+- **It keeps formatting far better**, above all in Japanese and Chinese.
+- **A screen takes a little longer than with 2B**, although it writes faster, because its replies are longer (476 tokens against 362 on the first screen). It is still quicker than 4B.
+- **Not tested here:** whole pages in the browser, short labels, and switching between it and Qwen.
+
 ## Tab grouping by similarity (E12, bench 0.1.27)
 
 Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [models/harrier](../models/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).

@@ -1,10 +1,13 @@
+import { existsSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
 import benchModels from "../../bench/models.json" with { type: "json" };
 import shared from "../../models/models.json" with { type: "json" };
 import { expect, benchTest as test } from "./fixtures";
 
-/** Every build the bench lists, and whose library it packages: Nook's own and the bench's. */
-const BUILDS = [...shared.families, ...benchModels.families].flatMap((f) => f.builds).length;
+/** Every build the bench lists, and whose library it packages: Nook's own, and the bench's, less any packed one it was built without. */
+const BUILDS = [...shared.families, ...benchModels.families].flatMap((f) =>
+  f.builds.filter((b) => !("packed" in f) || existsSync(`bench/public${b.weights}mlc-chat-config.json`)),
+).length;
 
 async function openBench(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/bench.html`);
