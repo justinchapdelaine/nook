@@ -118,12 +118,17 @@ describe("host", () => {
   it("tells replies that waited for a download why it failed", async () => {
     const engine = fakeEngine();
     engine.load = async (build) => {
-      if (build.id.startsWith("Qwen")) throw new HostError("network", "Failed to fetch");
+      if (build.id.startsWith("Qwen")) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        throw new HostError("network", "Failed to fetch");
+      }
       throw new HostError("no-space", "The disk is full");
     };
     const host = createHost(engine, () => {});
     const download = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
     const waited = call(host, 2, 2, { id: 2, request: { type: "generate", request: generate("user") } });
+    // Long enough for the translator's part to have failed, with the family's still under way.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     const translation = call(host, 2, 4, {
       id: 4,
       request: { type: "generate", request: generate("user", TRANSLATOR.id) },

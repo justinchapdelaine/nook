@@ -49,7 +49,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   /** Downloads by family, each with the clients following its progress. */
   type Progress = (text: string, fraction: number) => void;
   const downloads = new Map<string, { result: Promise<null>; followers: Set<Progress> }>();
-  /** Why each model's last download failed, if it did, for the requests asked for before it failed. */
+  /** Why each model failed to download, for the requests that wait for the downloads under way. */
   const failures = new Map<string, unknown>();
 
   const hasF16 = () => {
@@ -141,6 +141,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   function download(family: string, send: Send, id: number): Ticket<null> {
     let entry = downloads.get(family);
     if (!entry) {
+      // Nothing waits for the downloads before this one any more.
+      if (downloads.size === 0) failures.clear();
       const followers = new Set<Progress>();
       const result = scheduler.add({
         priority: "user",
@@ -172,7 +174,6 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           /** Each model does its own work, so one that fails doesn't keep the others from arriving. The last failure is reported at the end: the family's, if it failed, since a lighter one may work. */
           let failure: unknown;
           for (const { model, build, load } of wanted) {
-            failures.delete(model);
             const start = before;
             before += build.downloadMB;
             await load((text, fraction) => {
@@ -250,10 +251,11 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       case "generate": {
         const { family, priority, ...rest } = request.request;
         let waiting = false;
-        const oldFailure = failures.get(family);
+        /** Stays set once it has waited for a download, also when it is stopped and started again. */
+        let waited = false;
         const onWait = () => {
           if (!waiting) send({ id, kind: "waiting" });
-          waiting = true;
+          waiting = waited = true;
         };
         if (downloads.size > 0) onWait();
         return scheduler.add({
@@ -266,9 +268,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
-              // A download that failed since this was asked for is why the model isn't here.
-              const failure = failures.get(family);
-              if (failure !== oldFailure && failure !== undefined && !(await engine.isCached(build))) throw failure;
+              // When the download it waited for failed, that is why the model isn't here.
+              if (waited && failures.has(family) && !(await engine.isCached(build))) throw failures.get(family);
               await requireDownloaded(build, modelOf(family).label);
               await load(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }
