@@ -115,6 +115,20 @@ describe("host", () => {
     }
   });
 
+  it("tells replies that waited for a download why it failed", async () => {
+    const engine = fakeEngine();
+    engine.load = async () => {
+      throw new HostError("network", "Failed to fetch");
+    };
+    const host = createHost(engine, () => {});
+    const download = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
+    const waited = call(host, 2, 2, { id: 2, request: { type: "generate", request: generate("user") } });
+    for (const { done } of [download, waited])
+      expect((await done).at(-1)).toMatchObject({ kind: "error", code: "network" });
+    const after = call(host, 2, 3, { id: 3, request: { type: "generate", request: generate("user") } });
+    expect((await after.done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
+  });
+
   it("passes on a load failure the user can act on", async () => {
     const engine = fakeEngine();
     engine.load = async () => {
@@ -198,7 +212,7 @@ describe("host", () => {
     expect(status.at(-1)).toMatchObject({
       result: {
         families: expect.arrayContaining([
-          { family: "Qwen3.5-2B", build: expect.any(String), downloaded: false, downloading: true },
+          expect.objectContaining({ family: "Qwen3.5-2B", downloaded: false, downloading: true, loaded: false }),
         ]),
       },
     });

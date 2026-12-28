@@ -37,6 +37,8 @@ export interface ModelStatus {
   downloaded: boolean;
   /** A download of this family is queued or running, perhaps for a page that has since closed. */
   downloading: boolean;
+  /** It is on the GPU now, so its last load worked. */
+  loaded: boolean;
 }
 
 export interface ModelsStatus {

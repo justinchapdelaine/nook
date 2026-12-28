@@ -49,6 +49,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   /** Downloads by family, each with the clients following its progress. */
   type Progress = (text: string, fraction: number) => void;
   const downloads = new Map<string, { result: Promise<null>; followers: Set<Progress> }>();
+  /** Why the last download failed, if it did, for the requests that waited for it. */
+  let downloadFailure: unknown;
 
   const hasF16 = () => {
     f16 ??= engine.hasF16().catch((error: unknown) => {
@@ -182,8 +184,14 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       entry = { result, followers };
       downloads.set(family, entry);
       void result.then(
-        () => downloads.delete(family),
-        () => downloads.delete(family),
+        () => {
+          downloads.delete(family);
+          downloadFailure = undefined;
+        },
+        (error: unknown) => {
+          downloads.delete(family);
+          downloadFailure = error;
+        },
       );
     }
     const follow: Progress = (text, fraction) => send({ id, kind: "progress", text, fraction });
@@ -207,7 +215,13 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             FAMILIES.map(async (family): Promise<ModelStatus> => {
               const build = pickBuild(family, f16);
               const downloaded = await engine.isCached(build);
-              return { family: family.id, build: build.id, downloaded, downloading: downloads.has(family.id) };
+              return {
+                family: family.id,
+                build: build.id,
+                downloaded,
+                downloading: downloads.has(family.id),
+                loaded: loaded?.id === build.id,
+              };
             }),
           );
           return {
@@ -254,10 +268,13 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           onWait,
           run: async (signal, attempt): Promise<HostResults["generate"]> => {
             if (waiting) send({ id, kind: "progress", text: "The download is over", fraction: 1 });
+            const waited = waiting;
             waiting = false;
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
+              // When the download it waited for failed, that is why the model isn't here.
+              if (waited && downloadFailure !== undefined && !(await engine.isCached(build))) throw downloadFailure;
               await requireDownloaded(build, modelOf(family).label);
               await load(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }

@@ -131,7 +131,8 @@ test("trying a failed download again keeps the model chosen in the settings mean
   expect((await storedSettings(serviceWorker)).model).toBe("Qwen3.5-0.8B");
 });
 
-test("the settings keep saying why a download failed when the page comes back into view", async ({
+test("the settings keep saying why a download failed until it works, here or on another page", async ({
+  context,
   page,
   extensionId,
 }) => {
@@ -144,7 +145,16 @@ test("the settings keep saying why a download failed when the page comes back in
   // Long enough for the check that follows to answer.
   await page.waitForTimeout(500);
   await expect(modelStatus).toContainText("switch to the Basic model");
-  await button(page, "Try again").click();
+  const other = await context.newPage();
+  await open(other, extensionId);
+  await other.evaluate(async () => {
+    // As the setup page's Try again does.
+    const port = chrome.runtime.connect({ name: "nook:host" });
+    const done = new Promise<void>((resolve) => port.onMessage.addListener((m) => m.kind === "result" && resolve()));
+    port.postMessage({ id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
+    await done;
+  });
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(modelStatus).toHaveText(READY);
 });
 
