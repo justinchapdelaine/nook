@@ -49,7 +49,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   /** Downloads by family, each with the clients following its progress. */
   type Progress = (text: string, fraction: number) => void;
   const downloads = new Map<string, { result: Promise<null>; followers: Set<Progress> }>();
-  /** Why each model's last download failed, if it did, for the requests that waited for it. */
+  /** Why each model's last download failed, if it did, for the requests asked for before it failed. */
   const failures = new Map<string, unknown>();
 
   const hasF16 = () => {
@@ -250,11 +250,10 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       case "generate": {
         const { family, priority, ...rest } = request.request;
         let waiting = false;
-        /** Whether it has waited for a download at all, also before it was stopped and started again. */
-        let waited = false;
+        const oldFailure = failures.get(family);
         const onWait = () => {
           if (!waiting) send({ id, kind: "waiting" });
-          waiting = waited = true;
+          waiting = true;
         };
         if (downloads.size > 0) onWait();
         return scheduler.add({
@@ -267,8 +266,9 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
-              // When the download it waited for failed, that is why the model isn't here.
-              if (waited && failures.has(family) && !(await engine.isCached(build))) throw failures.get(family);
+              // A download that failed since this was asked for is why the model isn't here.
+              const failure = failures.get(family);
+              if (failure !== oldFailure && failure !== undefined && !(await engine.isCached(build))) throw failure;
               await requireDownloaded(build, modelOf(family).label);
               await load(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }

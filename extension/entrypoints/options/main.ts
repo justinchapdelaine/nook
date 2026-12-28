@@ -104,7 +104,8 @@ let checks = 0;
 /**
  * Why the last download or delete failed, and what the family was missing
  * right after. It stays on show until the user acts on it, or the chosen
- * model or its files change from another page.
+ * model or its files change from another page. A load that failed with every
+ * file here can work from another page unseen; Try again then clears it at once.
  */
 let lastFailure: { why: string; family: string; missing?: number } | undefined;
 
@@ -169,12 +170,16 @@ async function refreshModel(failure?: string): Promise<void> {
   } catch (error) {
     if (overtaken()) return;
     downloadButton.hidden = deleteButton.hidden = true;
+    // Right after a download fails, why it did says more than why this check did.
+    const justFailed = lastFailure?.missing === undefined && lastFailure?.family === family.id;
     const noWebGPU = error instanceof HostRequestError && error.code === "no-webgpu";
     // Without WebGPU no model can run, so there is nothing to pick, download or free.
     modelChoice.hidden = idleField.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
       ? NO_WEBGPU
-      : (failure ?? explainFailure("Checking the model", error, family, "above"));
+      : (failure ??
+        (justFailed ? lastFailure?.why : undefined) ??
+        explainFailure("Checking the model", error, family, "above"));
     return;
   }
   // A check started before the user picked another model, or pressed Download, is out of date.
@@ -245,7 +250,7 @@ async function run(what: string, work: () => Promise<unknown>, family: ModelFami
     progress.hidden = true;
   }
   // The buttons come back either way, so a failed download can be tried again.
-  await refreshModel(lastFailure?.why);
+  await refreshModel();
 }
 
 /** Starts the family's download, or follows the one already under way, showing its progress. */

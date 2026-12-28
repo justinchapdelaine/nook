@@ -132,7 +132,11 @@ describe("host", () => {
       expect((await done).at(-1)).toMatchObject({ kind: "error", code: "network" });
     // Each hears about its own model.
     expect((await translation.done).at(-1)).toMatchObject({ kind: "error", code: "no-space" });
+    // An older failure isn't why a later request finds no model, even one that waits for another download.
+    engine.load = async () => {};
+    const other = call(host, 1, 5, { id: 5, request: { type: "download", family: "Qwen3.5-0.8B" } });
     const after = call(host, 2, 3, { id: 3, request: { type: "generate", request: generate("user") } });
+    expect((await other.done).at(-1)).toMatchObject({ kind: "result" });
     expect((await after.done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
 
