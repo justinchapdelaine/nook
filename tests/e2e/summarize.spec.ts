@@ -90,5 +90,5 @@ test("summarizing before the model is downloaded opens the download step", async
   await page.goto("http://example.com/english");
   await summarizeOn(serviceWorker, page, "page");
   await opened;
-  await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download its language model");
+  await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download a model");
 });

@@ -20,7 +20,7 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
 export type Priority = "user" | "background";
 
 export interface GenerateRequest {
-  /** A model family from models/models.json; the host loads it first if needed. */
+  /** A model family from models/models.json, or the translator; the host loads it first if needed. */
   family: string;
   priority: Priority;
   messages: ChatMessage[];
@@ -41,6 +41,8 @@ export interface ModelStatus {
 
 export interface ModelsStatus {
   families: ModelStatus[];
+  /** Whether the model that translates is downloaded. */
+  translatorDownloaded: boolean;
   /** Whether the embedding model Group tabs needs is downloaded. */
   embedderDownloaded: boolean;
 }
@@ -49,14 +51,15 @@ export type HostRequest =
   /** Download state of every model, for this GPU. */
   | { type: "models" }
   /**
-   * Downloads whichever of a family and the embedding model is missing, and loads the family, unless
-   * the embedding model was all there was to fetch. Only the settings page sends this, after the user agreed.
+   * Downloads whichever is missing of a family, the translator and the embedding model, which loads each
+   * in turn. With nothing missing, it loads the translator and the family again, to show they work.
+   * Only the settings page sends this, after the user agreed.
    * A download keeps going when its page closes; asking again for the same family follows it.
    */
   | { type: "download"; family: string }
   /**
-   * Removes every build of a family from the cache, unloading it first if loaded. The embedding
-   * model goes too when no other family is left, since Group tabs needs both.
+   * Removes every build of a family from the cache, unloading it first if loaded. The translator
+   * and the embedding model go too when no other family is left.
    */
   | { type: "delete"; family: string }
   | { type: "generate"; request: GenerateRequest }
@@ -95,7 +98,8 @@ export type ClientMessage = { id: number; request: HostRequest } | { id: number;
 
 export type HostMessage =
   | { id: number; kind: "result"; result: unknown }
-  | { id: number; kind: "error"; error: string; code?: HostErrorCode }
+  /** `model` is the one that failed to load, when the request loads more than one. */
+  | { id: number; kind: "error"; error: string; code?: HostErrorCode; model?: string }
   /** Download or load progress, as text and a fraction from 0 to 1. */
   | { id: number; kind: "progress"; text: string; fraction: number }
   /** Generated text so far is extended by `text`. */

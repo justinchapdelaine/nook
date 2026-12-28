@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { fromWire } from "../../extension/core/tasks/tags";
+import { translateRequest } from "../../extension/core/tasks/translate";
 import type { FormattingItem, Send } from "./formatting-quality";
 import { scoreFormatting, TAG_RULES } from "./formatting-quality";
 
@@ -44,7 +45,7 @@ const send: Send = async ({ messages }) => {
   return { text: JSON.stringify({ translations }), totalMs: 40 };
 };
 
-test("E9 scores each tag rule on the shipped batch requests", async () => {
+test("E9 scores each tag rule on batch requests", async () => {
   const scored = await scoreFormatting(items, "en", "fr", send, () => {});
   expect(scored.count).toBe(4);
   expect(scored.plain.chrf).toBe(100);
@@ -65,6 +66,19 @@ test("E9 scores each tag rule on the shipped batch requests", async () => {
   expect(scored.variants.shipped?.chrf.placed).toBe(100);
   expect(scored.variants.shipped?.chrf.tagged).toBeLessThan(100);
   expect(scored.variants.previous).toMatchObject({ untranslatedTags: 1, untranslated: ["red"] });
+});
+
+test("Nook's translation model gets Nook's own requests, one text at a time, and only the shipped tags", async () => {
+  const sent: Parameters<Send>[0][] = [];
+  const own: Send = async (request) => {
+    sent.push(request);
+    return { text: "Le chat", totalMs: 10 };
+  };
+  const scored = await scoreFormatting(items.slice(0, 2), "en", "fr", own, () => {}, undefined, undefined, true);
+  expect(Object.keys(scored.variants)).toEqual(["shipped"]);
+  expect(sent[0]).toEqual(translateRequest("The red cat", "en", "fr"));
+  expect(sent).toContainEqual(translateRequest("The <b1>red</b1> cat", "en", "fr"));
+  expect(sent.every(({ messages, jsonSchema }) => messages.length === 1 && !jsonSchema)).toBe(true);
 });
 
 test("E9 sends the formats' tags and reads the replies back into Nook's", async () => {

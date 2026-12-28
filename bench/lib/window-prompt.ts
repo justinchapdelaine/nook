@@ -1,16 +1,13 @@
 // The prompt Nook grouped tabs with up to 0.9: the chat model sorts and names a whole window's tabs
 // in one reply, held to a JSON schema. Nook now finds the groups with an embedding model
 // (extension/core/tasks/group-tabs.ts); this stays as what E8 and E12 compare that with.
-import {
-  estimateTokens,
-  fitsContext,
-  MAX_OUTPUT_TOKENS,
-  oneLine,
-  promptTokens,
-} from "../../extension/core/tasks/budget";
+import { estimateTokens, fitsContext, oneLine, promptTokens } from "../../extension/core/tasks/budget";
 import type { TabItem } from "../../extension/core/tasks/group-tabs";
 import { MAX_NAME_CHARS } from "../../extension/core/tasks/group-tabs";
 import type { ChatMessage } from "./protocol";
+
+/** The most tokens Nook asked for in one reply while the chat model translated and grouped tabs. */
+export const MAX_OUTPUT_TOKENS = 3072;
 
 /** A group the model made: its name and the indexes (from 0) of the items in it. */
 export interface WindowGroup {

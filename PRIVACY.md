@@ -1,6 +1,6 @@
 # Nook privacy policy
 
-Last updated: 2026-12-22
+Last updated: 2026-12-28
 
 Nook is a browser extension with tab tools, translation and summaries that run on your own device. It does not collect, sell or share any data about you, and it has no accounts, analytics, advertising or error reporting.
 
@@ -15,7 +15,7 @@ None of this is sent anywhere.
 
 Everything Nook keeps stays in your browser on this device:
 
-- **Settings:** the language to translate into, the model you chose, the sites where translation is off, and how long the model stays loaded.
+- **Settings:** the language to translate into, the model you chose for summaries, the sites where translation is off, and how long a model stays loaded.
 - **The last tab change** (which tabs were grouped or closed, and where they were), so Undo last change can put them back. It is cleared when the browser closes.
 - **The models' files**, downloaded when you agree on the settings page. You can delete them there.
 
@@ -23,7 +23,7 @@ Translations are kept only while the translated page is open, and a summary only
 
 ## Network use
 
-The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after you press Download on the settings page, which shows the size. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the model's program code, ships inside the extension and is never downloaded.
+The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after you press Download on the settings page, which shows the size. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the models' program code, ships inside the extension and is never downloaded.
 
 ## Changes
 

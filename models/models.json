@@ -1,5 +1,5 @@
 {
-  "$comment": "The models Nook ships, shared by the extension and the bench. model_lib files ship in each package (fetched by scripts/fetch-model-libs.ts and checked against sha256); only weights are downloaded, from the weights URL. Each family is what the user picks; its builds are the GPU variants (q4f16 needs shader-f16, q4f32 doesn't). Build records follow WebLLM 0.2.89's catalogue, including its overrides. downloadMB is the size of the weights on Hugging Face. contextWindow is the one window the extension loads every model with, for every task; changing it means reloading the model.",
+  "$comment": "The models Nook ships, shared by the extension and the bench. model_lib files ship in each package (fetched by scripts/fetch-model-libs.ts and checked against sha256); only weights are downloaded, from the weights URL. Each family is what the user picks; its builds are the GPU variants (q4f16 needs shader-f16, q4f32 doesn't). Build records follow WebLLM 0.2.89's catalogue, including its overrides. downloadMB is the size of the weights on Hugging Face. contextWindow is the one window the extension loads every family with, for every task; changing it means reloading the model.",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
   "contextWindow": 8192,
   "embedder": {
@@ -29,6 +29,36 @@
         "needsF16": false,
         "vramMB": 600,
         "downloadMB": 185
+      }
+    ]
+  },
+  "translator": {
+    "$comment": "The model that translates, downloaded along with whichever family the user picks: Tencent's Hy-MT3, which does nothing else. Its files, weights and model_lib alike, are Nook's own conversion (models/hy-mt3/README.md). Its model_lib is compiled for a 4096-token window, so it has a contextWindow of its own. emptyThinkBlock is false because it has no think tags: WebLLM would put the empty think block Qwen needs for a direct answer into its prompt as plain text.",
+    "id": "Hy-MT3-1.8B",
+    "label": "Hy-MT3 1.8B",
+    "contextWindow": 4096,
+    "emptyThinkBlock": false,
+    "libSource": "https://huggingface.co/Plateule/Hy-MT3-1.8B-MLC/resolve/main/lib/",
+    "builds": [
+      {
+        "id": "Hy-MT3-1.8B-q4f16_1-MLC",
+        "label": "Hy-MT3 1.8B (q4f16)",
+        "weights": "https://huggingface.co/Plateule/Hy-MT3-1.8B-MLC/resolve/main/q4f16_1/",
+        "lib": "Hy-MT3-1.8B-q4f16_1-ctx4k_cs1k-webgpu.wasm",
+        "sha256": "791e7b26291cd04845c6304a7cd628e72ad425a8bf2b00e518b4dd8f818d4509",
+        "needsF16": true,
+        "vramMB": 2070,
+        "downloadMB": 1018
+      },
+      {
+        "id": "Hy-MT3-1.8B-q4f32_1-MLC",
+        "label": "Hy-MT3 1.8B (q4f32)",
+        "weights": "https://huggingface.co/Plateule/Hy-MT3-1.8B-MLC/resolve/main/q4f32_1/",
+        "lib": "Hy-MT3-1.8B-q4f32_1-ctx4k_cs1k-webgpu.wasm",
+        "sha256": "574eb67a23e4777b1e95dfc41709d340e954b7416f421f85b5e936a6b8e17dc6",
+        "needsF16": false,
+        "vramMB": 2390,
+        "downloadMB": 1018
       }
     ]
   },
@@ -77,7 +107,7 @@
     {
       "id": "Qwen3.5-4B",
       "label": "Qwen3.5 4B",
-      "note": "Better translations and summaries, for graphics cards with more memory. It is slower.",
+      "note": "Better summaries and names for tab groups, for graphics cards with more memory. It is slower.",
       "builds": [
         {
           "id": "Qwen3.5-4B-q4f16_1-MLC",
@@ -118,7 +148,7 @@
     {
       "id": "Qwen3.5-0.8B",
       "label": "Qwen3.5 0.8B",
-      "note": "Lighter option for graphics cards with little memory. It translates noticeably worse.",
+      "note": "A smaller download. Its summaries are noticeably worse.",
       "builds": [
         {
           "id": "Qwen3.5-0.8B-q4f16_1-MLC",

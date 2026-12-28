@@ -1,10 +1,11 @@
-// translate() and translateBatch(): turn text into translation requests,
-// stream the answers back through the shared host connection (see host.ts),
-// and check them. Features call these and never see the model or the host.
+// translate() and translateBlock(): turn text into requests to the
+// translation model, stream the answers back through the shared host
+// connection (see host.ts), and check them. Features call these and never
+// see the model or the host.
+import { TRANSLATOR } from "../models";
 import type { PendingRequest } from "../runtime/client";
-import type { ChatMessage, GenerateRequest, Priority } from "../runtime/protocol";
-import { MAX_OUTPUT_TOKENS } from "./budget";
-import { type CheckedReply, checkedRequest, guardedRequest, usable } from "./checked";
+import type { ChatMessage, Priority } from "../runtime/protocol";
+import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
 import { hasTags, keepTags, replyTagsFor, stripTags, toWire } from "./tags";
@@ -15,20 +16,14 @@ const TOKENS_PER_CHAR = 1.5;
 const REPLY_BASE_TOKENS = 64;
 
 /**
- * A token limit sized to the input, so a reply stuck repeating itself stops
- * soon.
+ * Longest text one request takes. With the prompt and the longest reply it
+ * gets, it fits the translation model's context window even for Chinese or
+ * Japanese at a token a character (translate.test.ts checks it).
  */
-function maxTokensFor(text: string): number {
-  return Math.min(MAX_OUTPUT_TOKENS, Math.ceil(text.length * TOKENS_PER_CHAR) + REPLY_BASE_TOKENS);
-}
+export const MAX_INPUT_CHARS = 1200;
 
-/**
- * Longest text one request takes: the most whose reply gets its full room
- * under MAX_OUTPUT_TOKENS. With that reply it fits the context window even
- * for Chinese or Japanese, a token a character (translate.test.ts checks
- * it against CONTEXT_WINDOW).
- */
-export const MAX_INPUT_CHARS = Math.floor((MAX_OUTPUT_TOKENS - REPLY_BASE_TOKENS) / TOKENS_PER_CHAR);
+/** A token limit sized to the input, so a reply stuck repeating itself stops soon. */
+const maxTokensFor = (text: string) => Math.ceil(text.length * TOKENS_PER_CHAR) + REPLY_BASE_TOKENS;
 
 /** The tag rule without its example (Nook Bench E9's `html`). */
 export const TAG_RULE_ALONE =
@@ -44,23 +39,26 @@ export const TAG_RULE_ALONE =
  */
 export const TAG_RULE = `${TAG_RULE_ALONE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`;
 
-/** The tag rule, only when there are tags. */
-const tagRule = (texts: readonly string[]) => (texts.some(hasTags) ? ` ${TAG_RULE}` : "");
-
+/**
+ * The translation model's own prompt, as its maker words it: one user
+ * message, no system message, and one text a request. Naming the source
+ * language, when it's known, gets single words translated that otherwise
+ * come back as they were ("Petite", "Sombre"). Nook's tag rule goes in
+ * front of a text with tags, which kept more of them than the maker's own
+ * prompt for markup (docs/bench-results.md).
+ */
 export function translatePrompt(text: string, from: string | undefined, to: string): ChatMessage[] {
-  const source = from ? ` from ${languageName(from)}` : "";
+  const rule = hasTags(text) ? `${TAG_RULE}\n\n` : "";
+  const source = from ? `${languageName(from)} ` : "";
   return [
     {
-      role: "system",
-      content: `Translate the user's text${source} to ${languageName(to)}. Reply in plain text with the translation only, without Markdown, notes, quotes or explanations.${tagRule([text])}`,
+      role: "user",
+      content: `${rule}Translate the following ${source}text into ${languageName(to)}. Note that you should only output the translated result without any additional explanation:\n\n${toWire(text)}`,
     },
-    { role: "user", content: toWire(text) },
   ];
 }
 
 export interface TranslateOptions {
-  /** The model family, from settings; a feature reads it once, so a whole selection or page uses one model. */
-  family: string;
   priority: Priority;
   /** Source language, when known. */
   from?: string;
@@ -69,16 +67,9 @@ export interface TranslateOptions {
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1. */
   onLoading?(fraction: number): void;
-  /**
-   * Checks the reply (see checksOut) and, when it doesn't check out, asks
-   * once more, a little less strictly; the result is `unsure` if that one
-   * doesn't either. For a reply shown as it streams, where no other
-   * translation can stand in.
-   */
-  checked?: boolean;
 }
 
-/** `unsure` is set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see TranslateOptions.checked). */
+/** `unsure` is set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see checksOut). */
 export type Translation = CheckedReply;
 
 /**
@@ -99,315 +90,89 @@ export const translateRequest = (text: string, from: string | undefined, to: str
   maxTokens: maxTokensFor(text),
 });
 
+/** Translates one text. A reply that doesn't check out (see checksOut) is asked for once more, a little less strictly. */
 export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
   const { from, to } = options;
   return checkedRequest(
-    { family: options.family, priority: options.priority, ...translateRequest(text, from, to) },
+    { family: TRANSLATOR.id, priority: options.priority, ...translateRequest(text, from, to) },
     text,
     {
       clean: cleanerFor(text),
-      checksOut: options.checked ? (reply) => checksOut(reply, text, from, to) : undefined,
+      checksOut: (reply) => checksOut(reply, text, from, to),
       onText: options.onText,
       onLoading: options.onLoading,
     },
   );
 }
 
-/** Most texts one batch request takes (Nook Bench E6: 4 is about 15% faster per text than 1, with no loss). */
-const BATCH_SIZE = 4;
-/** Most text one batch carries, so its reply stays a few seconds long and well inside the token limit. */
-export const MAX_BATCH_CHARS = 1200;
-
-/** Whether `next` can join a batch that holds `texts`: at most BATCH_SIZE texts and MAX_BATCH_CHARS together, but a first text always fits. */
-export function fitsBatch(texts: readonly string[], next: string): boolean {
-  if (texts.length === 0) return true;
-  if (texts.length >= BATCH_SIZE) return false;
-  return texts.reduce((sum, text) => sum + text.length, next.length) <= MAX_BATCH_CHARS;
+/** Whether a translation of `text` is usable and, when the source language is known, not still in it. Tags don't count. */
+async function checksOut(reply: string, text: string, from: string | undefined, to: string): Promise<boolean> {
+  // Both checks read the words, not the tags around them.
+  const [translation, source] = [stripTags(reply), stripTags(text)];
+  return usable(translation, source, to) && (!from || (await translated(translation, source, from, to)));
 }
 
-/** The numbers a batch's texts go by, "1" to the batch's size. */
-const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i + 1));
+/** As for translate(), for text put in the page once it's whole. */
+type BlockOptions = Omit<TranslateOptions, "onText">;
+
+/** What settleBlock makes of a text. */
+export interface BlockResult {
+  /** The translation as it goes in the page (see keepTags), or undefined when it failed. */
+  translation?: string;
+  /** The first usable reply as the model wrote it, tags and all, even when the text was sent again. */
+  reply?: string;
+  /** Whether the text was sent again without its tags, because a tag took words with it (see droppedWords). */
+  retried: boolean;
+}
 
 /**
- * The texts go numbered, and each translation comes back under its text's
- * number. A plain array let small models slide translations into the next
- * text's place (seen on Wikipedia's front page); the number written before
- * each translation keeps it with its text.
+ * The decisions behind translateBlock, with the model behind `send`, so
+ * Nook Bench runs the same steps. `send` gives a text's translation, tags
+ * and all, or undefined when it has none that can be used.
  */
-export function batchPrompt(texts: readonly string[], from: string | undefined, to: string): ChatMessage[] {
-  const source = from ? ` from ${languageName(from)}` : "";
-  const numbered = Object.fromEntries(keys(texts.length).map((key, i) => [key, toWire(texts[i] ?? "")]));
-  return [
-    {
-      role: "system",
-      content:
-        `Translate${source} to ${languageName(to)}. The user sends a JSON object of ${texts.length} separate texts from one web page, numbered 1 to ${texts.length}. ` +
-        `Reply with JSON only, in this shape: {"translations":{"1":"...","2":"..."}}, with the translation of each text under the same number. ` +
-        `Translate each text on its own, in plain text without Markdown, notes or explanations, and write every translation in ${languageName(to)}.${tagRule(texts)}`,
-    },
-    { role: "user", content: JSON.stringify(numbered) },
-  ];
-}
-
-/** The reply's JSON schema: a translation under each text's number and no other, so a reply can't drop, merge or add texts. */
-export function batchSchema(count: number): string {
-  const numbers = keys(count);
-  return JSON.stringify({
-    type: "object",
-    properties: {
-      translations: {
-        type: "object",
-        properties: Object.fromEntries(numbers.map((key) => [key, { type: "string" }])),
-        required: numbers,
-        additionalProperties: false,
-      },
-    },
-    required: ["translations"],
-    additionalProperties: false,
-  });
+export async function settleBlock(
+  text: string,
+  send: (text: string) => Promise<string | undefined>,
+): Promise<BlockResult> {
+  const reply = await send(text);
+  if (reply === undefined) return { retried: false };
+  const kept = keepTags(text, reply);
+  if (kept !== undefined) return { translation: kept, reply, retried: false };
+  // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
+  console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
+  const plain = stripTags(text);
+  const again = await send(plain);
+  // Tags a model writes into a reply to text with none are stripped, as for any such reply.
+  return { translation: again === undefined ? undefined : keepTags(plain, again), reply, retried: true };
 }
 
 /**
- * Whether a text reads as running prose, which a translation always changes:
- * four words or more, mostly lower case. A list of names or a title, often
- * the same in every language, isn't.
- */
-function prose(text: string): boolean {
-  const words = text.split(/\s+/).filter((w) => /\p{L}/u.test(w));
-  return words.length >= 4 && words.filter((w) => /^\P{L}*\p{Ll}/u.test(w)).length > words.length / 2;
-}
-
-/** Added to every length in misaligned, so short texts, such as a menu item, don't swing the ratio. */
-const PAD = 12;
-const sameText = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
-
-/**
- * Whether a batch's translations look misplaced. The schema fixes how many
- * there are, not which text each belongs to, and a small model sometimes
- * spreads one long text over the next texts' places, or hands a text back
- * untranslated. A translation far longer or shorter than its text,
- * compared with the batch as a whole (languages differ in length, so the
- * batch's own ratio is the yardstick), a sentence handed back as it
- * was, or a text whose numbers all went missing, sends the batch back to
- * be translated text by text.
- */
-export function misaligned(translations: readonly string[], texts: readonly string[]): boolean {
-  const length = (list: readonly string[]) => list.reduce((sum, t) => sum + t.length + PAD, 0);
-  const overall = length(translations) / length(texts);
-  return translations.some((translation, i) => {
-    const text = texts[i] ?? "";
-    const ratio = (translation.length + PAD) / (text.length + PAD) / overall;
-    if (ratio < 1 / 2.5 || ratio > 2.5) return true;
-    return (prose(text) && sameText(translation, text)) || lostNumbers(translation, text);
-  });
-}
-
-/**
- * Numbers of three digits or more (years, counts), with the separator
- * between thousands taken out ("3 800", "3,800", "3’800"). Shorter ones are
- * left out: a century or a day of the month may come back as a Roman
- * numeral or a word. Expects text already through NFKC, which turns
- * full-width digits into ASCII and the narrow spaces into plain ones.
- */
-const numbersIn = (text: string) =>
-  new Set(text.replace(/(?<=(?<!\d)\d{1,3}(?:[ ,.'’]\d{3})*)[ ,.'’](?=\d{3}(?!\d))/g, "").match(/\d{3,}/g) ?? []);
-
-/**
- * Whether a text with numbers (a year, a count) got a translation with
- * none of them. Numbers come through translation, so this is a text that
- * got another text's translation: on Wikipedia's front page a list item
- * for 1971 got the end of the line above it, of a length close enough to
- * pass the ratio. One number written another way (35.8万 for 358 000)
- * doesn't count while another one comes through.
- */
-function lostNumbers(translation: string, text: string): boolean {
-  const numbers = numbersIn(text.normalize("NFKC"));
-  const written = translation.normalize("NFKC");
-  // A language with digits of its own (Arabic, Persian, Hindi…) may write them in those, so the check can't tell.
-  if (numbers.size === 0 || /(?![0-9])\p{Nd}/u.test(written)) return false;
-  const kept = numbersIn(written);
-  return ![...numbers].some((n) => kept.has(n));
-}
-
-/** Whether a translation of `text` is usable and, when the source language is known, not still in it. */
-async function checksOut(translation: string, text: string, from: string | undefined, to: string): Promise<boolean> {
-  return usable(translation, text, to) && (!from || (await translated(translation, text, from, to)));
-}
-
-/**
- * A batch reply's translations, as the model wrote them, tags and all, or
- * undefined when it doesn't check out:
- * a number missing, a translation left empty, one written in another language's
- * script (see inWrongScript), or translations that look misplaced (see
- * misaligned).
- */
-export function parseBatch(reply: string, texts: readonly string[], to: string): string[] | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(reply);
-  } catch {
-    return undefined;
-  }
-  const translations = (parsed as { translations?: Record<string, unknown> } | null)?.translations;
-  if (typeof translations !== "object" || translations === null) return undefined;
-  const result = keys(texts.length).map((key, i) => {
-    const t = translations[key];
-    return typeof t === "string" ? cleanerFor(texts[i] ?? "")(t) : "";
-  });
-  // The checks read the words, not the tags around them.
-  const plain = result.map(stripTags);
-  const plainTexts = texts.map(stripTags);
-  if (!plain.every((t, i) => usable(t, plainTexts[i] ?? "", to))) return undefined;
-  return misaligned(plain, plainTexts) ? undefined : result;
-}
-
-/** As for translate(), with `from` one language for the whole batch. */
-export type BatchOptions = Omit<TranslateOptions, "onText" | "checked">;
-
-/**
- * The request for a batch of texts, as translateBatch sends it (Nook Bench
- * sends the same).
- */
-export function batchRequest(
-  texts: readonly string[],
-  from: string | undefined,
-  to: string,
-): Pick<GenerateRequest, "messages" | "maxTokens" | "jsonSchema"> {
-  return {
-    messages: batchPrompt(texts, from, to),
-    // Quotes, commas and the JSON around the texts take a few tokens each.
-    maxTokens: Math.min(MAX_OUTPUT_TOKENS, maxTokensFor(texts.join("\n")) + 16 * texts.length),
-    jsonSchema: batchSchema(texts.length),
-  };
-}
-
-/** A reply as batchTranslations needs it: the text, and whether it was cut short (length limit or repetition). */
-interface SentReply {
-  text: string;
-  cut: boolean;
-}
-
-/** How batchTranslations reaches the model: the whole batch at once, or one text on its own (its reply cleaned as translate() cleans it). */
-export interface BatchSender {
-  batch(texts: readonly string[]): Promise<SentReply>;
-  single(text: string, index: number): Promise<SentReply>;
-}
-
-/** What batchTranslations gives back for a batch. */
-export interface BatchResult {
-  /** Each text's translation as it goes in the page (see keepTags), or undefined when it failed. */
-  translations: (string | undefined)[];
-  /** Each text's first usable reply as the model wrote it, tags and all, even when the text was sent again; undefined when there was none. */
-  replies: (string | undefined)[];
-  /** Whether the batch reply was turned down and the texts sent one by one. */
-  redone: boolean;
-  /** How many texts with tags were sent again without them, because a tag took words with it (see droppedWords). */
-  retried: number;
-}
-
-/**
- * The decisions behind translateBatch, with the model behind `send`, so
- * Nook Bench runs the same steps. `accept` is a further check on each
- * translation, that it isn't still in the source language (see
- * translated): a batch with a translation it turns down is translated text
- * by text, and a text whose own translation it turns down counts as failed.
- */
-export async function batchTranslations(
-  texts: readonly string[],
-  to: string,
-  send: BatchSender,
-  accept: (translation: string, text: string) => Promise<boolean> = async () => true,
-): Promise<BatchResult> {
-  // The checks read the words, not the tags around them.
-  const plainTexts = texts.map(stripTags);
-  const accepted = (translation: string, i: number) => accept(stripTags(translation), plainTexts[i] ?? "");
-  /** One text sent on its own, or undefined when its reply can't be used: cut short (it would lose the rest), unusable or turned down. */
-  const alone = async (text: string, i: number) => {
-    const { text: translation, cut } = await send.single(text, i);
-    const ok = !cut && usable(stripTags(translation), plainTexts[i] ?? "", to) && (await accepted(translation, i));
-    return ok ? translation : undefined;
-  };
-  let replies: (string | undefined)[] | undefined;
-  let redone = false;
-  if (texts.length > 1) {
-    const { text: reply, cut } = await send.batch(texts);
-    const parsed = cut ? undefined : parseBatch(reply, texts, to);
-    if (parsed && (await Promise.all(parsed.map(accepted))).every(Boolean)) {
-      replies = parsed;
-    } else {
-      console.warn(`Nook: a batch of ${texts.length} didn't check out; translating each text on its own`, reply);
-      redone = true;
-    }
-  }
-  if (!replies) {
-    replies = [];
-    for (const [i, text] of texts.entries()) replies.push(await alone(text, i));
-  }
-  const translations: (string | undefined)[] = [];
-  let retried = 0;
-  for (const [i, reply] of replies.entries()) {
-    const kept = reply === undefined ? undefined : keepTags(texts[i] ?? "", reply);
-    if (reply !== undefined && kept === undefined) {
-      // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
-      console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
-      retried++;
-      const again = await alone(plainTexts[i] ?? "", i);
-      // Tags a model writes into a reply to text with none are stripped, as for any such reply.
-      translations.push(again === undefined ? again : keepTags(plainTexts[i] ?? "", again));
-    } else translations.push(kept);
-  }
-  return { translations, replies, redone, retried };
-}
-
-/**
- * Translates separate texts, as many as fitsBatch allows, in one request,
- * the reply held to a translation under each text's number. A reply that
- * doesn't check out (cut off, stuck repeating itself, a translation left
- * empty, or one turned down by parseBatch or as untranslated)
- * is not retried as a batch: each text is then translated on its own, so
- * one bad reply costs a few small requests rather than the batch. A single
- * text goes straight to translate(). The result has one translation per
- * text, in order; a text whose own translation came back empty, cut short,
- * in the wrong script or untranslated (see translated) is undefined. A host failure rejects with TaskError.
+ * Translates one text of a page (a block, or a piece of one). The result is
+ * undefined when the translation, asked for twice, still came back empty,
+ * in the wrong script or untranslated (see translated), or was cut short,
+ * which would lose the rest. A host failure rejects with TaskError.
  *
  * A text with tags (see tags.ts) gets its translation with the same tags,
  * or, when the reply dropped or moved some that repairTags can't put back,
  * with none: the translation then goes in as plain text. When a dropped tag
  * may have taken its words with it, the text is translated again without
- * tags. The checks see translations without their tags.
+ * tags.
  */
-export function translateBatch(
-  texts: readonly string[],
-  options: BatchOptions,
-): PendingRequest<(string | undefined)[]> {
-  if (!texts.every((text, i) => fitsBatch(texts.slice(0, i), text))) throw new Error("Too much text for one batch");
+export function translateBlock(text: string, options: BlockOptions): PendingRequest<string | undefined> {
   let cancelled = false;
   let current: PendingRequest<unknown> | undefined;
-  const cancel = () => {
-    cancelled = true;
-    current?.cancel();
+  const send = async (sent: string): Promise<string | undefined> => {
+    if (cancelled) throw new TaskError("Cancelled", "cancelled");
+    const request = translate(sent, options);
+    current = request;
+    const { text: translation, cut, unsure } = await request.result;
+    return cut || unsure ? undefined : translation;
   };
-  const send: BatchSender = {
-    batch: async (batch) => {
-      const request = guardedRequest(
-        { family: options.family, priority: options.priority, ...batchRequest(batch, options.from, options.to) },
-        batch.join("\n"),
-        { onLoading: options.onLoading },
-      );
-      current = request;
-      const { text, finishReason } = await request.result;
-      return { text, cut: finishReason !== "stop" };
-    },
-    single: async (text) => {
-      if (cancelled) throw new TaskError("Cancelled", "cancelled");
-      const single = translate(text, options);
-      current = single;
-      const { text: translation, cut } = await single.result;
-      return { text: translation, cut: cut !== undefined };
+  return {
+    result: settleBlock(text, send).then(({ translation }) => translation),
+    cancel: () => {
+      cancelled = true;
+      current?.cancel();
     },
   };
-  const { from, to } = options;
-  const accept = from ? (translation: string, text: string) => translated(translation, text, from, to) : undefined;
-  const result = batchTranslations(texts, to, send, accept).then(({ translations }) => translations);
-  return { result, cancel };
 }

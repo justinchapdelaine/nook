@@ -1,18 +1,34 @@
 // The models Nook ships, read from models/models.json. A model "family"
-// (Qwen3.5-2B) is what the user picks; the runtime loads the family's
-// q4f16 build when the GPU has shader-f16 and its q4f32 build otherwise.
+// (Qwen3.5-2B) is what the user picks, for summaries and naming tab groups;
+// translation and comparing tabs have a model each that comes with it. The
+// runtime loads a model's q4f16 build when the GPU has shader-f16 and its
+// q4f32 build otherwise.
 // Changing model is a change to that file, not to code.
 import config from "../../models/models.json";
 
 export type ModelFamily = (typeof config.families)[number];
-export type ModelBuild = ModelFamily["builds"][number];
+/** A build of a language model: a family's, or the translator's. */
+export type ModelBuild = ModelFamily["builds"][number] | (typeof config.translator.builds)[number];
 export type EmbedderBuild = (typeof config.embedder.builds)[number];
 
-/** One context window for every task; changing it means reloading the model. */
+/** One context window for every task a family does; changing it means reloading the model. */
 export const CONTEXT_WINDOW: number = config.contextWindow;
 
 /** The families the user picks from, in the settings page's order. Each has an id (which settings store), a label and a note for that page, and its builds. */
 export const FAMILIES: ModelFamily[] = config.families;
+
+/**
+ * The model that translates, and does nothing else. The user doesn't pick
+ * it: it comes with the download of any family, and takes turns with it on
+ * the GPU.
+ */
+export const TRANSLATOR = config.translator;
+
+/** Every language model, with the context window it is loaded with and whether it needs an empty think block to answer directly. */
+export const LANGUAGE_MODELS = [
+  ...FAMILIES.map((family) => ({ ...family, contextWindow: CONTEXT_WINDOW, emptyThinkBlock: true })),
+  TRANSLATOR,
+];
 
 /**
  * The model that turns a tab's title and address into numbers to compare, so

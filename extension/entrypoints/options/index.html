@@ -36,8 +36,8 @@
           </label>
           <p class="note">
             Quality varies by language. It was measured for French, German, Spanish, Vietnamese, Ukrainian, Polish,
-            Japanese, Chinese and Tagalog; translations into Japanese, Chinese and Tagalog are noticeably weaker, a
-            little less so with the larger model. The other languages haven't been measured yet.
+            Japanese, Chinese and Tagalog. The other languages haven't been measured yet. Single words, such as those
+            on a button, are translated less reliably than sentences.
           </p>
 
           <h3>Sites where translation is off</h3>
@@ -56,15 +56,16 @@
       </section>
 
       <section id="model" aria-labelledby="model-heading">
-        <h2 id="model-heading">Language model</h2>
+        <h2 id="model-heading">Models</h2>
         <div class="body">
           <p>
             Nook translates, summarizes, and groups tabs by topic, with models that run on this device's graphics
-            processor. They are downloaded once, from Hugging Face. <strong>That download is the only time Nook uses
+            processor. One translates, one finds the tabs that go together, and you pick the one that does the rest. They
+            are downloaded once, from Hugging Face. <strong>That download is the only time Nook uses
             the network</strong>; the text you translate or summarize and your tabs' titles never leave this device.
           </p>
           <fieldset id="models">
-            <legend>Model</legend>
+            <legend>For summaries and naming tab groups</legend>
           </fieldset>
           <p id="model-status" role="status"></p>
           <progress id="download-progress" max="1" value="0" aria-label="Download progress" hidden></progress>

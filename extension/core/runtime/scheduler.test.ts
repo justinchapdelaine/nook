@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "./scheduler";
-import { CancelledError, Scheduler } from "./scheduler";
+import { CancelledError, LINGER_MS, Scheduler, TURN_MS } from "./scheduler";
 
 /** A job that runs until `finish` is called or its signal aborts, and records each start. */
 function controllableJob(name: string, priority: Job<string>["priority"], log: string[]) {
@@ -147,5 +147,79 @@ describe("Scheduler", () => {
     await result;
     await tick();
     expect(changes).toEqual([true, false]);
+  });
+});
+
+describe("Scheduler with two models", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Adds a job on a model that takes `ms`, and records its start. */
+  function add(
+    scheduler: Scheduler,
+    log: string[],
+    name: string,
+    model: string,
+    priority: Job<void>["priority"],
+    ms = 100,
+  ) {
+    return scheduler.add<void>({
+      priority,
+      model,
+      run: (signal) => {
+        log.push(name);
+        return new Promise((resolve) => {
+          setTimeout(resolve, ms);
+          signal.addEventListener("abort", () => resolve());
+        });
+      },
+    }).result;
+  }
+
+  it("goes on with the model at work, then gives the other its turn", async () => {
+    const log: string[] = [];
+    const scheduler = new Scheduler();
+    void add(scheduler, log, "a1", "a", "user");
+    void add(scheduler, log, "b1", "b", "user");
+    void add(scheduler, log, "a2", "a", "user", TURN_MS);
+    void add(scheduler, log, "a3", "a", "user");
+    await vi.advanceTimersByTimeAsync(TURN_MS + 1000);
+    expect(log).toEqual(["a1", "a2", "b1", "a3"]);
+  });
+
+  it("waits a moment for the next part of a summary before it changes model", async () => {
+    const log: string[] = [];
+    const scheduler = new Scheduler();
+    const part = add(scheduler, log, "part 1", "a", "user");
+    void add(scheduler, log, "page", "b", "user");
+    void part.then(() => setTimeout(() => add(scheduler, log, "part 2", "a", "user"), LINGER_MS / 2));
+    await vi.advanceTimersByTimeAsync(100 + LINGER_MS);
+    expect(log).toEqual(["part 1", "part 2"]);
+    await vi.advanceTimersByTimeAsync(LINGER_MS);
+    expect(log).toEqual(["part 1", "part 2", "page"]);
+  });
+
+  it("holds background work of the other model back between parts even once the turn is over", async () => {
+    const log: string[] = [];
+    const scheduler = new Scheduler();
+    const part = add(scheduler, log, "part 1", "a", "user", TURN_MS + 1);
+    void add(scheduler, log, "page", "b", "background");
+    void part.then(() => setTimeout(() => add(scheduler, log, "part 2", "a", "user"), LINGER_MS / 2));
+    await vi.advanceTimersByTimeAsync(TURN_MS + LINGER_MS);
+    expect(log).toEqual(["part 1", "part 2"]);
+  });
+
+  it("changes model at once when the one at work has been idle", async () => {
+    const log: string[] = [];
+    const scheduler = new Scheduler();
+    void add(scheduler, log, "a1", "a", "user");
+    await vi.advanceTimersByTimeAsync(100 + LINGER_MS);
+    void add(scheduler, log, "b1", "b", "background");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toEqual(["a1", "b1"]);
   });
 });

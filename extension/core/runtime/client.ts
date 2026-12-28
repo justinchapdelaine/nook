@@ -32,6 +32,8 @@ export class HostRequestError extends Error {
   constructor(
     message: string,
     readonly code?: HostErrorCode,
+    /** The model that failed to load, when the request loads more than one. */
+    readonly model?: string,
   ) {
     super(message);
     this.name = "HostRequestError";
@@ -134,7 +136,7 @@ export class HostClient {
     else if (message.kind === "restart") pending.handlers.onRestart?.();
     else if (message.kind === "result") this.settle(message.id, (p) => p.resolve(message.result));
     else if (message.kind === "error")
-      this.settle(message.id, (p) => p.reject(new HostRequestError(message.error, message.code)));
+      this.settle(message.id, (p) => p.reject(new HostRequestError(message.error, message.code, message.model)));
   }
 
   private settle(id: number, outcome: (pending: Pending) => void): void {

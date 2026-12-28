@@ -2,7 +2,7 @@
 // boundaries, and a selection into paragraphs. Pure functions, so they run
 // in Node.
 import { openTags, stripTags } from "../../core/tasks/tags";
-import { MAX_BATCH_CHARS, MAX_INPUT_CHARS } from "../../core/tasks/translate";
+import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
 
 /** A block longer than this is split at sentence boundaries into pieces up to this long. */
 export const MAX_PIECE_CHARS = 400;
@@ -30,7 +30,7 @@ export function piecesOf(text: string, lang?: string, tagged = false): string[] 
   if (text.length <= MAX_PIECE_CHARS) return [text];
   const pieces = cut(text, lang, tagged);
   // A formatted element with too much text in it to cut around: the block is sent without its formatting.
-  if (tagged && pieces.some((p) => p.length > MAX_BATCH_CHARS)) return cut(stripTags(text), lang, false);
+  if (tagged && pieces.some((p) => p.length > MAX_INPUT_CHARS)) return cut(stripTags(text), lang, false);
   return pieces;
 }
 
@@ -47,8 +47,8 @@ function cut(text: string, lang: string | undefined, tagged: boolean): string[] 
     }
     piece += sentence;
     depth += openTags(sentence);
-    // A sentence too long for one request (rare: text with no full stops) is cut where it must be.
-    while (piece.length > MAX_INPUT_CHARS) {
+    // A sentence too long for one request (rare: text with no full stops) is cut where it must be, unless that could be inside a tag.
+    while (!tagged && piece.length > MAX_INPUT_CHARS) {
       pieces.push(piece.slice(0, MAX_INPUT_CHARS));
       piece = piece.slice(MAX_INPUT_CHARS);
     }

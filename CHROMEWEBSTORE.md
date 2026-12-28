@@ -1,6 +1,6 @@
 # Chrome Web Store listing: Nook
 
-Last updated: 2026-12-17
+Last updated: 2026-12-28
 
 What the Chrome Developer Dashboard asks for, kept beside the code so the listing never has to catch up. Every PR that adds or widens a permission adds its justification here. The text below is ready to paste; what is still missing before a first submission is under [Before submitting](#before-submitting).
 
@@ -8,7 +8,7 @@ What the Chrome Developer Dashboard asks for, kept beside the code so the listin
 
 **Name:** Nook (matches the manifest)
 
-**Single purpose:** Organize the tabs in a window, and translate and summarize web pages, with a language model that runs on the user's device.
+**Single purpose:** Organize the tabs in a window, and translate and summarize web pages, with language models that run on the user's device.
 
 **Short description (132 characters at most, matches the manifest):** Tab tools, translation and summaries that run only on your device.
 
@@ -19,29 +19,29 @@ What the Chrome Developer Dashboard asks for, kept beside the code so the listin
 **Detailed description** (plain text; the store drops Markdown):
 
 ```text
-Nook translates and summarizes web pages and tidies your tabs with a language model that runs on your own computer. The text you translate or summarize and your tabs never leave your device.
+Nook translates and summarizes web pages and tidies your tabs with language models that run on your own computer. The text you translate or summarize and your tabs never leave your device.
 
 FEATURES
 • Translate selection: select text on any page and pick Translate selection from the right-click menu, or press Alt+Shift+L. The translation appears just under the text.
 • Translate page: translate a whole page in place, keeping its links and layout. Pick it again to see the original at once.
 • Summarize: a short summary of the selected text, or of the article on the page, in your language, just under the text or in the page's corner. Long articles are read in parts.
-• Group tabs: sorts the tabs in a window into named, coloured tab groups by topic. Without the model, it groups them by site.
+• Group tabs: sorts the tabs in a window into named, coloured tab groups by topic. Without the models, it groups them by site.
 • Close duplicates: closes tabs showing the same page, keeping one of each.
 • Undo last change: puts back the tabs the last grouping moved or the last cleanup closed.
 
 HOW TO USE
-1. Nook opens its settings when installed. Press Download to get the language model (about 1.1 GB; 2.4 GB for the larger one, or 0.45 GB for the lighter one) and the small model that groups tabs (about 0.2 GB). This is a one-time download.
+1. Nook opens its settings when installed. Press Download to get the models: one that translates, one that writes summaries, and a small one that groups tabs. That is about 2.3 GB in all, or 3.6 GB with the larger summary model and 1.6 GB with the lighter one. This is a one-time download.
 2. Click Nook's toolbar icon for its menu: Translate page, Summarize page and the tab tools. They are also on the right-click menus of a page and a tab.
 3. Change the language to translate and summarize into, the shortcuts and the sites where translation is off in Settings.
 
 LANGUAGES
-Translation works best into French, German, Spanish, Vietnamese, Ukrainian and Polish, and is noticeably weaker into Japanese, Chinese and Tagalog. Other languages haven't been measured.
+Translation was measured for French, German, Spanish, Vietnamese, Ukrainian, Polish, Japanese, Chinese and Tagalog. Other languages haven't been measured. Single words, such as those on a button, are translated less reliably than sentences.
 
 REQUIREMENTS
-Translation, summaries and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 4 GB for the larger model, or 5 GB on graphics cards without 16-bit shader support; about 2 GB for the lighter one). The tab tools work on any computer.
+Translation, summaries and grouping by topic need a graphics card the browser can use through WebGPU, with about 2.5 GB of free graphics memory (about 4 GB for the larger summary model, or 5 GB on graphics cards without 16-bit shader support). The tab tools work on any computer.
 
 PRIVACY
-Nook has no accounts, analytics or ads. Downloading the model is the only time it uses the network. Pages, selections, tab titles and addresses are read only when you use a feature, are processed on your device, and are never sent anywhere.
+Nook has no accounts, analytics or ads. Downloading the models is the only time it uses the network. Pages, selections, tab titles and addresses are read only when you use a feature, are processed on your device, and are never sent anywhere.
 
 PERMISSIONS
 • "Read your browsing history": asked the first time you use a tab tool, to read the addresses and titles of your open tabs. You can turn it off in Settings.
@@ -67,7 +67,7 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `activeTab` | permissions | When the user picks Translate selection, Translate page, Summarize selection or Summarize page from a right-click menu or Nook's toolbar menu, or presses a shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation or summary under it, to translate the page's text in place and put the original back on request, or to read the page's article and show its summary. Nook has no access to pages otherwise. |
 | `scripting` | permissions | Translate and Summarize add Nook's page script, which reads the text and shows the result, to the page the user is on, only after the user picks one of them there. Nothing is added to pages in advance. |
 | `offscreen` | permissions | The on-device models, used for translation, summaries and grouping tabs by topic, run in a hidden extension page, which keeps them loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
-| `unlimitedStorage` | permissions | The language model is about 1.1 GB (2.4 GB for the larger model, 0.45 GB for the lighter one) and the model that finds related tabs about 0.2 GB, downloaded once when the user agrees on the settings page. This keeps the browser from deleting them to make room, which would mean downloading them again. The user can delete them from the settings page. |
+| `unlimitedStorage` | permissions | The model that translates is about 1.0 GB, the one that writes summaries about 1.1 GB (2.4 GB for the larger one, 0.45 GB for the lighter one) and the one that finds related tabs about 0.2 GB, downloaded once when the user agrees on the settings page. This keeps the browser from deleting them to make room, which would mean downloading them again. The user can delete them from the settings page. |
 
 ## Privacy and data use
 
@@ -100,14 +100,15 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.8.0 | 2026-12-17 | Summarize selection and Summarize page: a short summary, made on the device, in the bubble under the selection or in the page's corner. | Draft, not submitted |
 | 0.9.0 | 2026-12-21 | A larger model to choose in the settings, Qwen3.5 4B, for better translations, summaries and tab groups on graphics cards with more memory. | Draft, not submitted |
 | 0.10.0 | 2026-12-22 | Group tabs finds related tabs with a small second model, so groups are more accurate and new tabs join the groups they fit. | Draft, not submitted |
+| 0.11.0 | 2026-12-28 | Translate selection and Translate page use a model made for translation, downloaded with the others, for better translations that keep more links and formatting. | Draft, not submitted |
 
 ## Review notes
 
 - The keyboard shortcuts (Alt+Shift+L, Alt+Shift+G, Alt+Shift+D, Alt+Shift+U) need no permission.
 - The extension page content security policy allows `'wasm-unsafe-eval'` because the on-device model's code is WebAssembly, compiled at run time. Those files ship inside the package (`model-libs/`); none is fetched from the network.
-- To test translation: open Settings, download the model, then select text on any page and pick Translate selection, or right-click a page and pick Translate page (pick it again to see the original).
-- To test summaries: with the model downloaded, open an article, click Nook's toolbar icon and pick Summarize page, or select a few paragraphs and pick Summarize selection from the right-click menu.
-- To test grouping by topic: with the model downloaded, open a few tabs on different subjects and click Nook's toolbar icon and pick Group tabs.
+- To test translation: open Settings, download the models, then select text on any page and pick Translate selection, or right-click a page and pick Translate page (pick it again to see the original).
+- To test summaries: with the models downloaded, open an article, click Nook's toolbar icon and pick Summarize page, or select a few paragraphs and pick Summarize selection from the right-click menu.
+- To test grouping by topic: with the models downloaded, open a few tabs on different subjects and click Nook's toolbar icon and pick Group tabs.
 - A new install opens Nook's settings at the model step once. Nothing else opens a page unless the user asks.
 
 ## Before submitting
@@ -118,7 +119,7 @@ The store's review checklist, checked against 0.6.0:
 - [x] The store zip (`npm run zip`) holds only the built extension: no source maps, tests, sources or this file.
 - [x] Minimal permissions: no host permissions, `activeTab` for pages, and `tabs` optional. Every permission is justified above, and none is unused.
 - [x] No remote code: the models' program code ships in `model-libs/`; only their data files are downloaded.
-- [x] Listing copy is specific, makes no claim the extension doesn't meet (weaker languages are named), and uses no other company's marks beyond naming Hugging Face as the download source.
+- [x] Listing copy is specific, makes no claim the extension doesn't meet (it says which languages were measured), and uses no other company's marks beyond naming Hugging Face as the download source.
 - [x] The privacy policy matches the disclosure above: nothing collected, one download, nothing sent.
 - [x] Fails gracefully: no WebGPU, too little graphics memory, a full disk, a lost connection and browser pages that can't be scripted all give a plain message, and the tab tools work without the model.
 - [ ] Screenshots, taken on a machine with a graphics card (see Graphics and assets).

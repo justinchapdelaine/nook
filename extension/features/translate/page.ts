@@ -4,16 +4,16 @@
 // original.
 //
 // Blocks are queued here rather than in the host, so the order follows the
-// user's scrolling: each request takes the waiting blocks nearest the
-// viewport, and is "user" work when one of them is on screen, so it goes
-// ahead of (and stops) background work. At most two requests are out at
+// user's scrolling: each request takes one text, from the waiting block
+// nearest the viewport, and is "user" work when that block is on screen, so
+// it goes ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
 
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
 import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
-import { fitsBatch, translateBatch } from "../../core/tasks/translate";
+import { translateBlock } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
 import { detectLanguage, sourceFor } from "./detect-language";
@@ -25,15 +25,14 @@ import { joinPieces, piecesOf } from "./segments";
 const MAX_IN_FLIGHT = 2;
 /** A text node the page rewrites more often than this (a clock, a counter) is left as the page wrote it. */
 const MAX_REWRITES = 3;
-/** Blocks whose language is detected at once, ahead of the next batch. */
+/** Blocks whose language is detected at once, ahead of the next request. */
 const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
 const cache = new Map<string, string>();
 /** Most entries kept per text in a map, so a feed left translated for hours doesn't grow without end. */
 const MAX_CACHED = 5000;
-const cacheKey = (family: string, from: string | undefined, to: string, text: string) =>
-  `${family}\n${from ?? ""}\n${to}\n${text}`;
+const cacheKey = (from: string | undefined, to: string, text: string) => `${from ?? ""}\n${to}\n${text}`;
 /** Puts `value` in `map` as its newest entry, letting the oldest go past MAX_CACHED. */
 function remember<V>(map: Map<string, V>, key: string, value: V): V {
   map.delete(key);
@@ -121,7 +120,6 @@ class PageSession {
   private pumping = false;
   private pumpAgain = false;
   private to = "";
-  private family = "";
   private pageLanguage: string | undefined;
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private readonly markStale = () => {
@@ -166,7 +164,6 @@ class PageSession {
     const [settings, language] = await Promise.all([getSettings(), detectLanguage(sample, body)]);
     if (this.stopped) return;
     this.to = settings.targetLanguage;
-    this.family = settings.model;
     const { already, from } = sourceFor(language, this.to);
     this.pageLanguage = from;
     if (already) {
@@ -306,9 +303,9 @@ class PageSession {
   }
 
   /**
-   * Sends the next batch: waiting pieces of the blocks nearest the viewport,
-   * all in one source language. Pieces already in the cache are filled in on
-   * the way. False when nothing is left to send.
+   * Sends the next piece: a waiting one of the block nearest the viewport.
+   * Pieces already in the cache are filled in on the way. False when
+   * nothing is left to send.
    */
   private async sendNext(): Promise<boolean> {
     this.queue = this.queue.filter((e) => e.state === "pending" && e.pieces.some((p) => p.state === "waiting"));
@@ -318,63 +315,43 @@ class PageSession {
       this.queue.sort((a, b) => a.distance - b.distance);
       this.stale = false;
     }
-    // Skipping text already in the target language needs a reliable answer, which short text
-    // often doesn't give; blocks are detected DETECT_AHEAD at a time, from the one being looked at.
-    const detectFrom = (start: number) => {
-      for (const entry of this.queue.slice(start, start + DETECT_AHEAD))
-        entry.from ??= this.languageOf(entry.block.text);
-    };
-    detectFrom(0);
-
-    const batch: { entry: Entry; piece: Piece }[] = [];
-    const texts: string[] = [];
-    let from: string | undefined;
-    let visible = false;
-    collecting: for (const [i, entry] of this.queue.entries()) {
-      if (!entry.from) detectFrom(i);
+    for (const [i, entry] of this.queue.entries()) {
+      // Skipping text already in the target language needs a reliable answer, which short text
+      // often doesn't give; blocks are detected DETECT_AHEAD at a time, from the one being looked at.
+      if (!entry.from) {
+        for (const next of this.queue.slice(i, i + DETECT_AHEAD)) next.from ??= this.languageOf(next.block.text);
+      }
       const detected = await entry.from;
       if (this.stopped) return false;
       // The page may have rewritten the block, or removed it, while its language was detected.
       if (entry.state !== "pending") continue;
-      if (!entry.block.element.isConnected) {
+      if (!entry.block.element.isConnected || (detected && sameLanguage(detected, this.to))) {
         this.settle(entry, "skipped");
         continue;
       }
-      if (detected && sameLanguage(detected, this.to)) {
-        this.settle(entry, "skipped");
-        continue;
-      }
-      const lang = detected ?? this.pageLanguage;
-      // A block in another language ends the batch, so it never passes over blocks nearer the viewport.
-      if (batch.length > 0 && lang !== from) break;
+      const from = detected ?? this.pageLanguage;
       for (const piece of entry.pieces) {
         if (piece.state !== "waiting") continue;
-        const cached = cache.get(cacheKey(this.family, lang, this.to, piece.text));
-        if (cached !== undefined) {
-          piece.state = "done";
-          piece.translation = cached;
-          this.queueLinks(entry, piece, lang);
-          continue;
+        const cached = cache.get(cacheKey(from, this.to, piece.text));
+        if (cached === undefined) {
+          this.send(entry, piece, from);
+          return true;
         }
-        if (!fitsBatch(texts, piece.text)) break collecting;
-        from = lang;
-        visible ||= entry.distance === 0;
-        batch.push({ entry, piece });
-        texts.push(piece.text);
+        this.answer(entry, piece, from, cached);
       }
       this.finishIfDone(entry);
     }
-    if (batch.length === 0) return this.sendLinks();
+    return this.sendLinks();
+  }
 
-    const entries = new Set(batch.map((b) => b.entry));
-    for (const { piece } of batch) piece.state = "sent";
-    for (const entry of entries) this.pulse(entry);
-    const to = this.to;
-    const request = translateBatch(texts, {
-      family: this.family,
-      priority: visible ? "user" : "background",
+  /** Sends one piece to be translated. */
+  private send(entry: Entry, piece: Piece, from: string | undefined): void {
+    piece.state = "sent";
+    this.pulse(entry);
+    const request = translateBlock(piece.text, {
+      priority: entry.distance === 0 ? "user" : "background",
       from,
-      to,
+      to: this.to,
       onLoading: (fraction) => {
         if (fraction >= 1) {
           this.update();
@@ -386,17 +363,12 @@ class PageSession {
     });
     this.requests.add(request);
     request.result.then(
-      (translations) => {
+      (translation) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        for (const [i, { entry, piece }] of batch.entries()) {
-          const translation = translations[i];
-          piece.state = "done";
-          piece.translation = translation;
-          if (translation !== undefined) remember(cache, cacheKey(this.family, from, to, piece.text), translation);
-          this.queueLinks(entry, piece, from);
-        }
-        for (const entry of entries) this.finishIfDone(entry);
+        if (translation !== undefined) remember(cache, cacheKey(from, this.to, piece.text), translation);
+        this.answer(entry, piece, from, translation);
+        this.finishIfDone(entry);
         void this.pump();
       },
       (error: unknown) => {
@@ -404,48 +376,46 @@ class PageSession {
         if (!this.stopped) this.fail(error);
       },
     );
-    return true;
+  }
+
+  /** Records a piece's translation, or undefined when it failed. */
+  private answer(entry: Entry, piece: Piece, from: string | undefined, translation: string | undefined): void {
+    piece.state = "done";
+    piece.translation = translation;
+    this.queueLinks(entry, piece, from);
   }
 
   /**
    * Puts back the links (and other formatting) of pieces whose translation
    * lost its tags, once no page text waits or is out: their tags' words are
-   * translated on their own in a background request, and placeTags looks
-   * for them in the piece's translation (see placeLinks). A piece waits
-   * until each of its words has been sent, over as many requests as that
-   * takes; only one is out at a time, so a slot stays free for text the
-   * page adds. False when there is nothing to send.
+   * translated on their own in background requests, and placeTags looks for
+   * them in the piece's translation (see placeLinks). A piece waits until
+   * each of its words has been sent; only one is out at a time, so a slot
+   * stays free for text the page adds. False when there is nothing to send.
    */
   private sendLinks(): boolean {
     if (this.requests.size > 0) return false;
     this.placeLinks();
-    const texts: string[] = [];
-    for (const { words } of this.linkWork) {
-      for (const w of words) {
-        if (!this.wordsSent.has(w) && !cache.has(this.wordKey(w)) && !texts.includes(w) && fitsBatch(texts, w)) {
-          texts.push(w);
-        }
-      }
-    }
-    if (texts.length === 0) return false;
-    for (const w of texts) this.wordsSent.add(w);
-    const request = translateBatch(texts, { family: this.family, priority: "background", to: this.to });
+    const next = this.linkWork
+      .flatMap(({ words, from }) => words.map((w) => ({ words: w, from, key: this.wordKey(w, from) })))
+      .find(({ key }) => !this.wordsSent.has(key) && !cache.has(key));
+    if (next === undefined) return false;
+    const { words, from, key } = next;
+    this.wordsSent.add(key);
+    const request = translateBlock(words, { priority: "background", from, to: this.to });
     this.requests.add(request);
     request.result.then(
-      (translations) => {
+      (translation) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        texts.forEach((text, i) => {
-          const translation = translations[i];
-          if (translation !== undefined) remember(cache, this.wordKey(text), translation);
-        });
+        if (translation !== undefined) remember(cache, key, translation);
         void this.pump();
       },
       (error: unknown) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        // Links are a nicety: the text is already in, so a failure here only leaves these words' links out.
-        console.warn("Nook: couldn't put links back", error);
+        // Links are a nicety: the text is already in, so a failure here only leaves this link out.
+        console.warn("Nook: couldn't put a link back", error);
         void this.pump();
       },
     );
@@ -458,8 +428,8 @@ class PageSession {
   }
 
   /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
-  private wordKey(words: string): string {
-    return cacheKey(this.family, "tag words", this.to, words);
+  private wordKey(words: string, from: string | undefined): string {
+    return cacheKey(`tag words ${from ?? ""}`, this.to, words);
   }
 
   /** Queues a piece for sendLinks when its translation lost the tags its text has, and they have words to look for. */
@@ -477,23 +447,24 @@ class PageSession {
   private placeLinks(): void {
     // The page's queued changes come first: one may have let go of a block here.
     this.flush();
-    const ready = (w: string) => this.wordsSent.has(w) || cache.has(this.wordKey(w));
+    const ready = ({ words, from }: LinkWork) =>
+      words.map((w) => this.wordKey(w, from)).every((key) => this.wordsSent.has(key) || cache.has(key));
     const alive = this.linkWork.filter(({ entry }) => entry.state === "pending" || entry.state === "translated");
-    const work = alive.filter(({ words }) => words.every(ready));
-    this.linkWork = alive.filter(({ words }) => !words.every(ready));
+    const work = alive.filter(ready);
+    this.linkWork = alive.filter((work) => !ready(work));
     this.linksDone += work.length;
     const changed = new Set<Entry>();
     for (const { entry, piece, from, words } of work) {
       const alone = new Map(
         words.flatMap((w) => {
-          const translation = cache.get(this.wordKey(w));
+          const translation = cache.get(this.wordKey(w, from));
           return translation === undefined ? [] : [[w, translation] as const];
         }),
       );
       const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
       if (placed === undefined) continue;
       piece.translation = placed;
-      remember(cache, cacheKey(this.family, from, this.to, piece.text), placed);
+      remember(cache, cacheKey(from, this.to, piece.text), placed);
       if (entry.state === "translated") changed.add(entry);
     }
     for (const entry of changed) this.writeTranslation(entry);

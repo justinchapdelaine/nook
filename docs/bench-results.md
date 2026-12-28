@@ -343,6 +343,7 @@ Run 2026-12-23 on a cloud machine's CPU, not in the bench: Tencent's Hy-MT3 1.8B
 | Japanese, of 24 | **20** | 16 | 5 | 7 |
 
 - **Prompt.** It did best with Tencent's own prompt, one text per request, and Nook's tag rule in front of a text with tags. Nook's own prompt and batches also work, a little worse (23 French and 18 Japanese sentences kept their tags).
+- **The two additions to the prompt stay** (checked 2026-12-28 on the CPU with the converted weights, 96 sentences with a bold span and a link: French, German and Spanish into English, and English into French). With the source language named and the tag rule in front, 83 kept their tags; with the language alone 73, and with Tencent's exact prompt 69. chrF was 62.5, 63.4 and 63.2, a gap small enough to be luck. On a French Wikipedia page, wrong rare words ("faides" as "subsidies") came back whatever the prompt, and Tencent's suggested sampling mostly gave the same mistakes.
 - **Some quality goes in the conversion.** Tencent's compressed file mixes sizes: attention in 8 bits, the word table and a third of the feed-forward weights in 6, the rest in 4. WebLLM's standard format keeps all of these in 4 bits, as for Qwen.
 - **Weak at short labels.** On menu and button texts it is no better than 2B, and 4B is best.
 - **It can't replace Qwen**, which Nook still needs for summaries and for naming tab groups, so it would be a second download of about 1 GB.
@@ -367,6 +368,17 @@ Run 2026-12-28 on the owner's machine: E2, E5 and E9 with the converted build an
 - **It keeps formatting far better**, above all in Japanese and Chinese.
 - **A screen takes a little longer than with 2B**, although it writes faster, because its replies are longer (476 tokens against 362 on the first screen). It is still quicker than 4B.
 - **Not tested here:** whole pages in the browser, short labels, and switching between it and Qwen.
+
+### Naming the source language, and short labels (cloud CPU)
+
+Run 2026-12-28 with the converted build unpacked for the CPU, as in the trial, to see what helps menu and button texts. By hand, not a score.
+
+- **Naming the source language helps single words.** With "Translate the following French text into English" rather than "the following text", "Petite", "Sombre" and "Début" came out as "Small", "Dark" and "Start" where they had come back wrong or unchanged. "Clair" and "Enregistrer" stayed wrong.
+- **It changes sentences little**: chrF with the source named against not, on E5's first 10 sentences: French to English 62.9 against 63.5, German to English 58.9 against 60.4, Japanese to English 58.8 against 59.4, English to German 64.1 against 63.4, and to Japanese 40.6 against 42.8.
+- **It keeps formatting as well**: on E9's 24 French sentences 21 kept their tags with the source named and 21 without; on the 24 Japanese ones 18 did, against 16 without in the trial above.
+- **Sending the text around a label makes it worse.** With Tencent's own format for background information, words of the background came back in the label's translation.
+
+**Outcome.** Owner decision (2026-12-28): Hy-MT3 translates in Nook, and Qwen writes the summaries and names the tab groups. The download grows by about 1 GB, and only one of the two is on the GPU at a time. The 4B option is then for better summaries and names.
 
 ## Tab grouping by similarity (E12, bench 0.1.27)
 

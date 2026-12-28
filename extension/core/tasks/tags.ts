@@ -59,8 +59,8 @@ export const tidyTags = (text: string) =>
  * own <a1> tags: with a worked example in the prompt, Qwen3.5 4B kept every
  * tag in 75 of 120 sentences against 52, and 2B in as many as before (Nook
  * Bench E9). Only the request and the reply are written this way; the rest
- * of Nook works with its own tags. The id has no quotes, since a batch goes
- * as JSON, where quotes would come back escaped.
+ * of Nook works with its own tags. The id has no quotes, as in the prompt's
+ * example and in what E9 measured.
  */
 export const toWire = (text: string) =>
   wireable(text)

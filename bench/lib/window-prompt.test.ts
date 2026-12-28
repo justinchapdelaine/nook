@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
-import { fitsContext, MAX_OUTPUT_TOKENS, promptTokens } from "../../extension/core/tasks/budget";
+import { fitsContext, promptTokens } from "../../extension/core/tasks/budget";
 import { MAX_NAME_CHARS } from "../../extension/core/tasks/group-tabs";
 import {
   groupingPrompt,
   groupingSchema,
   itemsThatFit,
   MAX_ITEMS,
+  MAX_OUTPUT_TOKENS,
   maxTokensForGrouping,
   parseGrouping,
 } from "./window-prompt";
