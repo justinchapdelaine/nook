@@ -15,7 +15,7 @@ const STYLE = `
   font: 15px/1.5 var(--nook-font-body);
 }
 header {
-  font-size: 12px;
+  font-size: var(--nook-size-tiny);
   color: var(--nook-text-muted);
 }
 /* Centred on the status text as a flex item: vertical-align: middle set it a little low. */

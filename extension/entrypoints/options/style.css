@@ -32,7 +32,7 @@ h2 {
   .lead {
     margin: 0;
     color: var(--nook-text-muted);
-    font-size: 1.05rem;
+    font-size: var(--nook-size-medium);
 
     /* A small lamp before the promise that nothing leaves the device. */
     &::before {
@@ -159,7 +159,7 @@ dt {
   justify-self: start;
   padding: 0.1em var(--nook-space-2);
   font-family: var(--nook-font-mono);
-  font-size: 0.85em;
+  font-size: var(--nook-size-tiny);
   background: var(--nook-surface-sunk);
   border: 1px solid var(--nook-border);
   border-block-end-width: 2px;

@@ -25,3 +25,19 @@ test("the icon's and the badge's colours are in the design tokens", async () => 
   expect(copies.length).toBeGreaterThan(0);
   for (const hex of copies) expect(tokens, `${hex} is not in tokens.css`).toContain(hex);
 });
+
+test("the pages take their text sizes from the design tokens", async () => {
+  for (const path of [
+    "core/theme/base.css",
+    ...["options", "popup", "setup"].map((page) => `entrypoints/${page}/style.css`),
+  ]) {
+    // The setup's drawings scale with their board (--u); 1rem is the body's own size.
+    const own = [...(await read(path)).matchAll(/font-size:\s*([^;]+);/g)].filter(
+      ([, size = ""]) => !/^var\(--nook-size-|var\(--u\)|^1rem$/.test(size),
+    );
+    expect(
+      own.map(([rule]) => rule),
+      path,
+    ).toEqual([]);
+  }
+});

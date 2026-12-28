@@ -40,15 +40,15 @@ h3 {
 }
 
 h1 {
-  font-size: 2.4rem;
+  font-size: var(--nook-size-title);
 }
 
 h2 {
-  font-size: 1.35rem;
+  font-size: var(--nook-size-large);
 }
 
 h3 {
-  font-size: 1.1rem;
+  font-size: var(--nook-size-medium);
 }
 
 p {
@@ -60,7 +60,7 @@ strong {
 }
 
 .note {
-  font-size: 0.9em;
+  font-size: var(--nook-size-small);
   color: var(--nook-text-muted);
 }
 
@@ -84,7 +84,7 @@ input[type="text"] {
 textarea,
 input[type="text"] {
   font-family: var(--nook-font-mono);
-  font-size: 0.9em;
+  font-size: var(--nook-size-small);
   resize: vertical;
 }
 

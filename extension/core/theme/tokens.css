@@ -1,6 +1,6 @@
 /*
- * Nook's design tokens: the colours, fonts, spacing and timing the settings
- * page and the in-page panels share. Change the look here, not in the
+ * Nook's design tokens: the colours, fonts, text sizes, spacing and timing
+ * Nook's pages and the in-page panels share. Change the look here, not in the
  * components. The settings page reads them from :root; the in-page panels
  * import this file as text into their closed shadow root, where they apply
  * to .panel (set there, not on :host, so the page's own rules can't win).
@@ -47,6 +47,14 @@
   --nook-font-body: system-ui, sans-serif;
   --nook-font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --nook-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* Text sizes, next to ordinary text at 1em. */
+  --nook-size-tiny: 0.8em; /* Shortcut keys, a bubble's status line. */
+  --nook-size-small: 0.9em; /* Notes and other quieter text. */
+  --nook-size-medium: 1.1em; /* A page's opening line, small headings. */
+  --nook-size-large: 1.35em; /* Section headings and names. */
+  --nook-size-title-narrow: 1.8em; /* A page's title in a narrow window. */
+  --nook-size-title: 2.4em;
 
   /* Space, corners and depth. */
   --nook-space-1: 0.25em;
