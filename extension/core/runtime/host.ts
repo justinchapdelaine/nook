@@ -196,9 +196,12 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   }
 
   function job(request: HostRequest, send: Send, id: number): Ticket<unknown> {
+    // It would wait in the queue behind the whole download, with nothing to say why.
+    if (downloads.size > 0 && (request.type === "generate" || request.type === "embed"))
+      return { result: Promise.reject(new HostError("downloading", "A model is still downloading")), cancel() {} };
     switch (request.type) {
       case "models": {
-        // Only reads the cache, so it skips the GPU queue: the settings page shouldn't wait
+        // Only reads the cache, so it skips the GPU queue: the setup and settings pages shouldn't wait
         // behind a download or a reply to show its status.
         const result = (async (): Promise<HostResults["models"]> => {
           const f16 = await hasF16();

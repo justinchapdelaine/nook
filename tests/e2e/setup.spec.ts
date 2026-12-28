@@ -3,7 +3,16 @@
 
 import type { Page } from "@playwright/test";
 import { expect, nookTest as test } from "./fixtures";
-import { download, failNextLoad, noWebGPU, settings, slowNextCheck, storedSettings } from "./translate-helpers";
+import {
+  bubble,
+  download,
+  failNextLoad,
+  noWebGPU,
+  settings,
+  slowNextCheck,
+  storedSettings,
+  translateOn,
+} from "./translate-helpers";
 
 const open = (page: Page, extensionId: string, hash = "") =>
   page.goto(`chrome-extension://${extensionId}/setup.html${hash}`);
@@ -64,11 +73,16 @@ test("closing the setup keeps the download going, and opening it again follows i
   context,
   page,
   extensionId,
+  serviceWorker,
 }) => {
   await open(page, extensionId);
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
   await expect(status(page)).toHaveText("Downloading…");
+  // A feature tried meanwhile says to wait, rather than waiting itself with nothing to show.
+  const article = await context.newPage();
+  await translateOn(article, serviceWorker, "/french");
+  await expect.poll(async () => (await bubble(article))?.status).toContain("still downloading its AI model");
   await page.close();
   const reopened = await context.newPage();
   await open(reopened, extensionId);
@@ -117,6 +131,11 @@ test("without WebGPU, the setup says so and has nothing to download", async ({ p
   await page.goto(`chrome-extension://${extensionId}/popup.html`);
   await noWebGPU(page);
   await open(page, extensionId);
+  // Pressed before Nook has looked, Next comes back to say so.
+  await page.evaluate(() => {
+    const next = document.querySelector("#next") as HTMLButtonElement;
+    if (next.textContent === "Next") next.click();
+  });
   await expect(page.locator("#intro")).toContainText("need WebGPU");
   await expect(page.locator("#models")).toBeHidden();
   await expect(button(page, "Done")).toBeVisible();
@@ -154,4 +173,13 @@ test("the settings link to the steps that show how to use Nook, without the down
   await button(how, "Next").click();
   await button(how, "Next").click();
   await pressDone(how);
+});
+
+test("an open settings page shows the model chosen on the setup page", async ({ page, extensionId, serviceWorker }) => {
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
+  await settings(serviceWorker, { model: "Qwen3.5-0.8B" });
+  // Headless pages always count as visible, so coming back to the tab is announced by hand.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("radio", { name: /Basic/ })).toBeChecked();
 });

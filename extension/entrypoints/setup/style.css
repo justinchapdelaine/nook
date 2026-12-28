@@ -387,8 +387,8 @@ footer {
     box-sizing: border-box;
 
     &.current {
-      border-color: var(--nook-accent);
-      background: var(--nook-accent);
+      /* Filled by its border, which high-contrast modes keep; they drop backgrounds. */
+      border: 4px solid var(--nook-accent);
     }
   }
 }

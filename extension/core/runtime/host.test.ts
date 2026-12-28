@@ -83,6 +83,20 @@ describe("host", () => {
     expect((await done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
 
+  it("answers at once during a download, rather than after it", async () => {
+    const engine = fakeEngine();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    engine.loadEmbedder = () => promise;
+    const host = createHost(engine, () => {});
+    const download = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
+    const reply = call(host, 1, 2, { id: 2, request: { type: "generate", request: generate("user") } });
+    const embed = call(host, 1, 3, { id: 3, request: { type: "embed", texts: ["a"] } });
+    for (const { done } of [reply, embed])
+      expect((await done).at(-1)).toMatchObject({ kind: "error", code: "downloading" });
+    resolve();
+    expect((await download.done).at(-1)).toMatchObject({ kind: "result" });
+  });
+
   it("passes on a load failure the user can act on", async () => {
     const engine = fakeEngine();
     engine.load = async () => {

@@ -75,6 +75,19 @@ function show(to: number): void {
   steps[to - 1]?.querySelector("h1")?.focus();
 }
 
+/** No model can run here, so there is nothing to choose or download: step 1 says so, with what still works. */
+function showUnsupported(): void {
+  $<HTMLElement>("#choose").hidden = true;
+  $("#intro").textContent = NO_WEBGPU;
+  download = { state: "unsupported" };
+  show(1);
+}
+
+const isNoWebGPU = (error: unknown) => error instanceof HostRequestError && error.code === "no-webgpu";
+
+/** Makes the family the chosen one and downloads it. */
+const start = (family: ModelFamily) => follow(family, updateSettings({ model: family.id }));
+
 /** Starts the family's download, or follows the one already under way. It keeps going if this page closes. */
 async function follow(family: ModelFamily, before?: Promise<void>): Promise<void> {
   download = { state: "running", family };
@@ -91,6 +104,7 @@ async function follow(family: ModelFamily, before?: Promise<void>): Promise<void
     ).result;
     download = { state: "ready" };
   } catch (error) {
+    if (isNoWebGPU(error)) return showUnsupported();
     download = { state: "failed", family, why: explainFailure("The download", error, family) };
   }
   render();
@@ -135,12 +149,9 @@ async function check(chosen: string): Promise<void> {
   try {
     here = await client.request({ type: "models" }).result;
   } catch (error) {
-    if (!(error instanceof HostRequestError && error.code === "no-webgpu")) throw error;
-    if (howOnly) return;
-    $<HTMLElement>("#choose").hidden = true;
-    $("#intro").textContent = NO_WEBGPU;
-    download = { state: "unsupported" };
-    return render();
+    if (!isNoWebGPU(error)) throw error;
+    if (!howOnly) showUnsupported();
+    return;
   }
   // The user pressed Next before this answered.
   if (download.state !== "none") return;
@@ -169,15 +180,14 @@ $("#setup").addEventListener("submit", (event) => {
   event.preventDefault();
   if (atEnd()) return void close().catch(logError("closing the setup page"));
   if (step === 1) {
-    const family = findFamily($<HTMLInputElement>("#models input:checked").value) as ModelFamily;
-    void follow(family, updateSettings({ model: family.id }));
+    void start(findFamily($<HTMLInputElement>("#models input:checked").value) as ModelFamily);
   }
   show(step + 1);
 });
 back.addEventListener("click", () => show(step - 1));
 retry.addEventListener("click", () => {
   if (download.state !== "failed") return;
-  void follow(download.family);
+  void start(download.family);
   // The pressed button hides, which would drop focus to the page.
   next.focus();
   render();

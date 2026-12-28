@@ -83,6 +83,8 @@ export interface HostResults {
 export type HostErrorCode =
   /** The model must be downloaded first, from the setup page. */
   | "not-downloaded"
+  /** A download has the GPU until it ends, which can take many minutes. */
+  | "downloading"
   /** This browser or GPU has no WebGPU. */
   | "no-webgpu"
   /** The GPU device was lost while loading the model, most likely for lack of memory. */

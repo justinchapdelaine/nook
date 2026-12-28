@@ -17,6 +17,8 @@ export function loadAdvice(
 ): string | undefined {
   if (reason === "no-webgpu")
     return "Translation, summaries and grouping by topic need WebGPU, which this browser or graphics card doesn't offer.";
+  if (reason === "downloading")
+    return "Nook is still downloading its AI model. Try again when the download has finished.";
   if (reason === "gpu-memory") {
     const lighter = family === undefined ? undefined : lighterFamily(family);
     return (

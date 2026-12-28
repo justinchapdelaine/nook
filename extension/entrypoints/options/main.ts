@@ -111,16 +111,12 @@ async function showModels(): Promise<void> {
     radio.type = "radio";
     radio.name = "model";
     radio.value = family.id;
-    radio.checked = family.id === settings.model;
     radio.addEventListener("change", async () => {
       try {
         await updateSettings({ model: family.id });
       } catch (error) {
-        // Show the model still chosen, so the buttons and the radios agree.
-        const chosen = await chosenFamily();
-        for (const each of modelChoice.querySelectorAll<HTMLInputElement>("input[type=radio]"))
-          each.checked = each.value === chosen.id;
-        modelStatus.textContent = failed("Saving the model choice", error);
+        // This also shows the model still chosen, so the buttons and the radios agree.
+        await refreshModel(failed("Saving the model choice", error));
         return;
       }
       await refreshModel();
@@ -158,6 +154,8 @@ async function refreshModel(failure?: string): Promise<void> {
   const check = ++checks;
   const overtaken = () => check !== checks;
   const family = await chosenFamily();
+  for (const each of modelChoice.querySelectorAll<HTMLInputElement>("input[type=radio]"))
+    each.checked = each.value === family.id;
   let status: ModelsStatus;
   try {
     status = await client.request({ type: "models" }).result;
@@ -339,9 +337,12 @@ chrome.permissions.onRemoved.addListener(refreshAccess);
 refreshAccess();
 const refreshShortcuts = () => showShortcuts().catch(logError("listing shortcuts"));
 // Shortcuts are changed on the browser's own page, which Change shortcuts opens
-// in another tab, so list them again whenever this page comes back into view.
+// in another tab, so list them again, whenever this page comes back into view.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") refreshShortcuts();
+  if (document.visibilityState !== "visible") return;
+  refreshShortcuts();
+  // The setup page can choose and download a model too.
+  refreshModel().catch(logError("checking the model"));
 });
 refreshShortcuts();
 showTranslation().catch(logError("showing translation settings"));
