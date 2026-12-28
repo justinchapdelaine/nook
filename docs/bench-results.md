@@ -343,6 +343,7 @@ Run 2026-12-23 on a cloud machine's CPU, not in the bench: Tencent's Hy-MT3 1.8B
 | Japanese, of 24 | **20** | 16 | 5 | 7 |
 
 - **Prompt.** It did best with Tencent's own prompt, one text per request, and Nook's tag rule in front of a text with tags. Nook's own prompt and batches also work, a little worse (23 French and 18 Japanese sentences kept their tags).
+- **The two additions to the prompt stay** (checked 2026-12-28 on the CPU with the converted weights, 96 sentences with a bold span and a link: French, German and Spanish into English, and English into French). With the source language named and the tag rule in front, 83 kept their tags; with the language alone 73, and with Tencent's exact prompt 69. chrF was 62.5, 63.4 and 63.2, a gap small enough to be luck. On a French Wikipedia page, wrong rare words ("faides" as "subsidies") came back whatever the prompt, and Tencent's suggested sampling mostly gave the same mistakes.
 - **Some quality goes in the conversion.** Tencent's compressed file mixes sizes: attention in 8 bits, the word table and a third of the feed-forward weights in 6, the rest in 4. WebLLM's standard format keeps all of these in 4 bits, as for Qwen.
 - **Weak at short labels.** On menu and button texts it is no better than 2B, and 4B is best.
 - **It can't replace Qwen**, which Nook still needs for summaries and for naming tab groups, so it would be a second download of about 1 GB.
