@@ -33,13 +33,13 @@ These are fixed. If one turns out not to work, raise it with a concrete reason r
 
 - **WebLLM is the only inference runtime.** No second runtime (such as Transformers.js) for now.
 - **No cloud translation.** No Google Cloud Translation or any other remote API. Page text never leaves the device.
-- **Translation is done by an LLM**, not a dedicated translation model.
-- **The model list lives in config, not code.** Qwen3.5-2B ships as the default, with 4B as the higher-quality option for graphics cards with more memory and 0.8B as the light option; the weaker languages (Japanese, Chinese, Tagalog) are named in the settings and the store listing rather than fixed by another model. Changing model is a config change.
+- **A model that only translates does the translation**: Hy-MT3 1.8B, Nook's own conversion. It comes with every model's download, and isn't a choice in the settings.
+- **The model list lives in config, not code.** For summaries and naming tab groups, Qwen3.5-2B ships as the default, with 4B as the higher-quality option for graphics cards with more memory and 0.8B as the light option. Changing model is a config change.
 - **Never insert model output as HTML.** Translated text goes into text nodes only.
 - **Restore by keeping the original nodes.** Never rebuild elements from saved `innerHTML`; keep the original nodes and swap their text back.
 - **Chrome Web Store ready from the start.** Minimal, justified permissions. No remotely hosted code: JS and Wasm (including WebLLM `model_lib` files) ship inside the package; only model weights are downloaded.
 - **Helium is the first browser to validate on.** Keep other Chromium browsers possible.
-- **An embedding model finds the tab groups; the LLM only names them.** Harrier 270M, Nook's own conversion, comes with every model's download. Nook uses embeddings for nothing else for now.
+- **An embedding model finds the tab groups; the chosen model only names them.** Harrier 270M, Nook's own conversion, comes with every model's download. Nook uses embeddings for nothing else for now.
 - **Tabs only move when the user asks.** No automatic grouping of new tabs.
 
 ## Stack

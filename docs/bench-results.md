@@ -368,6 +368,17 @@ Run 2026-12-28 on the owner's machine: E2, E5 and E9 with the converted build an
 - **A screen takes a little longer than with 2B**, although it writes faster, because its replies are longer (476 tokens against 362 on the first screen). It is still quicker than 4B.
 - **Not tested here:** whole pages in the browser, short labels, and switching between it and Qwen.
 
+### Naming the source language, and short labels (cloud CPU)
+
+Run 2026-12-28 with the converted build unpacked for the CPU, as in the trial, to see what helps menu and button texts. By hand, not a score.
+
+- **Naming the source language helps single words.** With "Translate the following French text into English" rather than "the following text", "Petite", "Sombre" and "Début" came out as "Small", "Dark" and "Start" where they had come back wrong or unchanged. "Clair" and "Enregistrer" stayed wrong.
+- **It changes sentences little**: chrF with the source named against not, on E5's first 10 sentences: French to English 62.9 against 63.5, German to English 58.9 against 60.4, Japanese to English 58.8 against 59.4, English to German 64.1 against 63.4, and to Japanese 40.6 against 42.8.
+- **It keeps formatting as well**: on E9's 24 French sentences 21 kept their tags with the source named and 21 without; on the 24 Japanese ones 18 did, against 16 without in the trial above.
+- **Sending the text around a label makes it worse.** With Tencent's own format for background information, words of the background came back in the label's translation.
+
+**Outcome.** Owner decision (2026-12-28): Hy-MT3 translates in Nook, and Qwen writes the summaries and names the tab groups. The download grows by about 1 GB, and only one of the two is on the GPU at a time. The 4B option is then for better summaries and names.
+
 ## Tab grouping by similarity (E12, bench 0.1.27)
 
 Run 2026-12-22 on the same machine in Chrome 159, with `q4f16` builds. Harrier 0.6B, an embedding model converted by [models/harrier](../models/harrier/README.md), found the groups and the chat models named them. The grouping cutoff was picked on E8's five windows; the six new ones were written to check it. How E12 works is in [bench/README.md](../bench/README.md#tab-grouping-by-similarity-e12).

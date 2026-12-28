@@ -13,14 +13,14 @@ Nook targets [Helium](https://helium.computer/) first and aims to work in other 
 
 ## Status
 
-All planned phases are built, and Nook is being readied for the Chrome Web Store: see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) for the listing and what is left before submitting, and [PRIVACY.md](PRIVACY.md) for the privacy policy. The tab tools work with no model. Translate and Summarize need a language model, downloaded once from the settings page together with a small model that finds related tabs; with both, Group tabs sorts tabs by topic and names the groups, and without them, it groups by site. [Nook Bench](bench/README.md) measured on-device model hosting, speed and quality along the way, and ideas not built yet are in [docs/backlog.md](docs/backlog.md).
+All planned phases are built, and Nook is being readied for the Chrome Web Store: see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) for the listing and what is left before submitting, and [PRIVACY.md](PRIVACY.md) for the privacy policy. The tab tools work with no model. Translate, Summarize and grouping by topic need three models, downloaded together, once, from the settings page: one that only translates, one that writes summaries and names tab groups, and a small one that finds related tabs. With them, Group tabs sorts tabs by topic and names the groups; without them, it groups by site. [Nook Bench](bench/README.md) measured on-device model hosting, speed and quality along the way, and ideas not built yet are in [docs/backlog.md](docs/backlog.md).
 
 ```sh
 npm run build      # fetch the packaged model libraries, then build Nook to extension/.output/chrome-mv3 (load it unpacked)
 npm run zip        # same, plus a zip for the store
 npm test           # unit tests (DOM tests in headless Chromium)
 npm run test:e2e   # build, then load Nook (with a fake model) and the bench in headless Chromium
-npm run test:smoke # slow: download the real 0.8B model and translate with it in headless Chromium
+npm run test:smoke # slow: download the real models (the 0.8B one for summaries) and use them in headless Chromium
 npm run check      # Biome and TypeScript
 ```
 
