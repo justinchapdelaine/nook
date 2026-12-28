@@ -53,7 +53,7 @@ Three things learned while building it, which Nook's own model host builds on:
 
 LFM3 is in WebLLM's model list only after 0.2.89, the release Nook uses, but its model library is published beside the others and 0.2.89 loads it. Gemma 4 needs WebLLM's `model_manifest` and `buffer_size_required_bytes` fields, which the bench passes on (`manifest`, `bufferBytes`); Nook's own model host doesn't yet.
 
-Hy-MT3 is not a candidate: it is the model Nook translates with (`translator` in [models/models.json](../models/models.json)), so E2, E5 and E9 always run it when it is downloaded, and the others never do. It is asked as Nook asks it ([lib/own-prompts.ts](lib/own-prompts.ts)): one text per request, with its maker's prompt and Nook's tag rule. The chat models keep the prompts and batches Nook translated with up to 0.10 ([lib/batch-prompt.ts](lib/batch-prompt.ts), moved here from the extension), so new rounds compare with the old ones. In E9 only the `shipped` tags run for Hy-MT3.
+Hy-MT3 is not a candidate: it is the model Nook translates with (`translator` in [models/models.json](../models/models.json)), so E2, E5 and E9 always run it when it is downloaded, and the others never do. It is asked as Nook asks it ([lib/own-prompts.ts](lib/own-prompts.ts)): one text per request, with its maker's prompt and Nook's tag rule. The chat models keep the prompts and batches Nook translated with up to 0.10 ([lib/batch-prompt.ts](lib/batch-prompt.ts), moved here from the extension), so new rounds compare with the old ones. In E9 only the `shipped` tags run for Hy-MT3, one text at a time, with none of the checks a batch needs.
 
 ## Tab grouping quality (E8)
 

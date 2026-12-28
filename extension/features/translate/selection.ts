@@ -56,7 +56,6 @@ export async function translateSelection(fallbackText = ""): Promise<void> {
             priority: "user",
             from,
             to,
-            checked: true,
             onLoading: bubble.loading,
             onText: (sofar) => {
               if (sofar) bubble.setStatus(working, true);

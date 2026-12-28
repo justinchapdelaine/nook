@@ -17,7 +17,7 @@ export type Sender = (request: GenerateRequest, handlers: ReplyHandlers) => Pend
  * the reply has said all it should, it ends there as if the model had
  * stopped.
  */
-export function guardedRequest(
+function guardedRequest(
   request: Omit<GenerateRequest, "temperature">,
   source: string,
   handlers: Pick<ReplyHandlers, "onReply" | "onLoading"> & { endAt?(reply: string): number },

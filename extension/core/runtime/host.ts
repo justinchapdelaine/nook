@@ -66,8 +66,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
     return family;
   };
   const buildFor = async (id: string): Promise<ModelBuild> => {
-    const { id: name, builds } = modelOf(id);
-    return pickBuild<ModelBuild>({ id: name, builds }, await hasF16());
+    const model: { id: string; builds: ModelBuild[] } = modelOf(id);
+    return pickBuild(model, await hasF16());
   };
   const embedderBuild = async () => pickBuild(EMBEDDER, await hasF16());
 
@@ -144,18 +144,15 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
         priority: "user",
         run: async () => {
           const embedder = await embedderBuild();
-          const languageModels = [
-            { model: TRANSLATOR.id, build: await buildFor(TRANSLATOR.id) },
-            { model: family, build: await buildFor(family) },
-          ];
+          const languageModel = async (model: string) => {
+            const build = await buildFor(model);
+            return { model, build, load: (progress: Progress) => load(build, progress) };
+          };
+          const languageModels = [await languageModel(TRANSLATOR.id), await languageModel(family)];
           // The small one first, and the family last, so it is what stays loaded. Loading is how WebLLM downloads.
           const parts = [
             { model: EMBEDDER.id, build: embedder, load: (progress: Progress) => loadEmbedder(embedder, progress) },
-            ...languageModels.map(({ model, build }) => ({
-              model,
-              build,
-              load: (progress: Progress) => load(build, progress),
-            })),
+            ...languageModels,
           ];
           const cached = await Promise.all(parts.map(({ build }) => engine.isCached(build)));
           const missing = parts.filter((_, i) => !cached[i]);
@@ -163,21 +160,21 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           await checkSpace(sizeOf(missing));
           // With nothing to fetch, loading the language models is what was asked for: an earlier try
           // may have failed once their files were there.
-          const wanted = missing.length > 0 ? missing : parts.slice(1);
+          const wanted = missing.length > 0 ? missing : languageModels;
           const whole = sizeOf(wanted);
           let before = 0;
           /** Each model does its own work, so one that fails doesn't keep the others from arriving; the first failure is reported at the end. */
-          const failures: unknown[] = [];
+          let failure: unknown;
           for (const { model, build, load } of wanted) {
             const start = before;
             before += build.downloadMB;
             await load((text, fraction) => {
               for (const follow of followers) follow(text, (start + fraction * build.downloadMB) / whole);
-            }).catch((error: unknown) =>
-              failures.push(error instanceof HostError ? new HostError(error.code, error.message, model) : error),
-            );
+            }).catch((error: unknown) => {
+              failure ??= error instanceof HostError ? new HostError(error.code, error.message, model) : error;
+            });
           }
-          if (failures.length > 0) throw failures[0];
+          if (failure !== undefined) throw failure;
           return null;
         },
       }).result;

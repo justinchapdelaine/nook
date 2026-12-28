@@ -8,23 +8,16 @@ import { parseTags, type TagNode, type TagTree } from "../../extension/core/task
 import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
 import shared from "../../models/models.json";
 import type { Lang } from "../lib/fixtures";
-import { markSentence, SENTENCES } from "../lib/fixtures";
+import { CODES, markSentence, SENTENCES } from "../lib/fixtures";
 import type { FormattingItem } from "../lib/formatting-quality";
 import { MAIN_VARIANTS, type Send, scoreFormatting } from "../lib/formatting-quality";
 import { renderTagged } from "../lib/markers";
 import { TRANSLATOR_FAMILY } from "../lib/models";
-import { oneTextEach } from "../lib/own-prompts";
 import type { RunContext } from "./context";
 import { preferredVariant, request, usable, withCandidates, withModel } from "./context";
 
-/** Target languages, as the bench's fixtures name them and as Nook does. */
-const TARGETS: [Lang, string][] = [
-  ["fra", "fr"],
-  ["deu", "de"],
-  ["spa", "es"],
-  ["jpn", "ja"],
-  ["zho", "zh"],
-];
+/** Target languages. */
+const TARGETS: Lang[] = ["fra", "deu", "spa", "jpn", "zho"];
 
 /** Lays out a tagged sentence as a paragraph: <a…> as a link, <b…> as bold. Text goes in as text nodes. */
 function paragraph(tree: TagTree | TagNode, into: Element): void {
@@ -69,7 +62,6 @@ export async function runFormatting(ctx: RunContext) {
     "Qwen3.5-2B",
     ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : []),
   ]);
-  const wordings = ctx.options.e9Wordings ? undefined : MAIN_VARIANTS;
   const results: Record<string, unknown> = {};
   for (const family of families) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
@@ -77,8 +69,6 @@ export async function runFormatting(ctx: RunContext) {
     const client = ctx.offscreen;
     const send: Send = async ({ messages, maxTokens, jsonSchema }) =>
       client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {}));
-    // Nook's translation model has its own prompt, so it only gets the shipped rule and tags: the other wordings are for the chat models' prompt.
-    const variants = model.translationOnly ? (["shipped"] as const) : wordings;
     const languages: Record<string, unknown> = {};
     try {
       const run = await withModel(
@@ -86,15 +76,17 @@ export async function runFormatting(ctx: RunContext) {
         client,
         model,
         async () => {
-          for (const [lang, code] of TARGETS) {
+          for (const lang of TARGETS) {
+            const code = CODES[lang];
             const scored = await scoreFormatting(
               fixtures.map((item, i) => ({ ...item, reference: SENTENCES[i]?.text[lang] ?? "" })),
               "en",
               code,
-              model.translationOnly ? oneTextEach(send, "en", code) : send,
+              send,
               (message) => ctx.status(`${model.label}: ${message}`),
               (translation, text) => translated(translation, text, "en", code),
-              variants,
+              ctx.options.e9Wordings ? undefined : MAIN_VARIANTS,
+              model.translationOnly,
             );
             for (const [name, v] of Object.entries(scored.variants)) {
               ctx.log(

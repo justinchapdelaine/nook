@@ -2,6 +2,7 @@
 // extras (bench/models.json), and turns them into WebLLM's AppConfig. Model
 // libraries are served from the extension package.
 import type { AppConfig, ChatOptions } from "@mlc-ai/web-llm";
+import { libUrl } from "../../extension/core/models";
 import shared from "../../models/models.json";
 import extra from "../models.json";
 
@@ -50,8 +51,6 @@ export function findModel(id: string): BenchModel {
   if (!model) throw new Error(`Unknown model ${id}`);
   return model;
 }
-
-export const libUrl = (origin: string, lib: string) => `${origin}/model-libs/${lib}`;
 
 /** `origin` is the extension origin, `self.location.origin` in any extension context. */
 export function appConfig(origin: string): AppConfig {

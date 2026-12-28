@@ -24,6 +24,12 @@ export const FAMILIES: ModelFamily[] = config.families;
  */
 export const TRANSLATOR = config.translator;
 
+/** Every language model, with the context window it is loaded with and whether it needs an empty think block to answer directly. */
+export const LANGUAGE_MODELS = [
+  ...FAMILIES.map((family) => ({ ...family, contextWindow: CONTEXT_WINDOW, emptyThinkBlock: true })),
+  TRANSLATOR,
+];
+
 /**
  * The model that turns a tab's title and address into numbers to compare, so
  * Group tabs can tell which tabs go together. The user doesn't pick it: it

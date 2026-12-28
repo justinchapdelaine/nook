@@ -3,14 +3,15 @@
 // translation model for one text at a time (extension/core/tasks/translate.ts); this stays as what
 // E9 measures the chat models with.
 import type { GenerateRequest } from "../../extension/core/runtime/protocol";
-import { MAX_OUTPUT_TOKENS } from "../../extension/core/tasks/budget";
 import { usable } from "../../extension/core/tasks/checked";
 import { languageName } from "../../extension/core/tasks/language";
 import { hasTags, stripTags, toWire } from "../../extension/core/tasks/tags";
 import type { BlockResult } from "../../extension/core/tasks/translate";
 import { cleanerFor, settleBlock, TAG_RULE } from "../../extension/core/tasks/translate";
 import type { ChatMessage } from "./protocol";
+import { MAX_OUTPUT_TOKENS } from "./window-prompt";
 
+// These token limits stay as they were, whatever Nook's own become.
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
 /** Reply tokens on top, for a short text's reply. */

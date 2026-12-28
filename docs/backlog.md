@@ -30,7 +30,7 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 ## Model host
 
 - **Keep both language models loaded on large graphics cards.** The translation model and the chosen one take turns, so a summary followed by a translation waits about 2 s for the switch. A card with room for both (about 4.5 GB) could keep them; WebGPU doesn't say how much memory there is, so it would have to be a setting or a guess.
-- **Page translation and summaries at the same time** make the two models swap back and forth, since the scheduler looks only at priority. Work for the loaded model could go first when nobody is waiting on the other.
+- **Page translation and summaries at the same time** make the two models swap back and forth, since the scheduler looks only at priority. A long summary sends its parts one by one, so each part can cost two switches, about 4 s, and a background load that the next part interrupts was for nothing. The scheduler could wait a moment for more work for the loaded model before switching, or keep background work of the other model back.
 - **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-preload-all.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). Owner decision (2026-12-17): not for now.
 
 ## Tab grouping

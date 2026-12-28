@@ -1,11 +1,8 @@
 // How much fits one request: the prompt and the longest reply allowed must
-// fit the model's context window together (from models/models.json). There's no tokenizer to hand, so prompts are sized
-// by a cautious estimate.
+// fit the model's context window together (from models/models.json).
+// There's no tokenizer to hand, so prompts are sized by a cautious estimate.
 import { CONTEXT_WINDOW } from "../models";
 import type { ChatMessage } from "../runtime/protocol";
-
-/** Never ask for more than this many tokens in one reply. */
-export const MAX_OUTPUT_TOKENS = 3072;
 
 /** Room left in the window for the chat template and the estimate being low. */
 const CONTEXT_MARGIN = 512;

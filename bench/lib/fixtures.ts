@@ -76,3 +76,18 @@ export function markSentence(text: string, index: number): MarkedBlock {
   }
   return { text, spans };
 }
+
+/** Nook's code for each fixture language. */
+export const CODES: Record<Lang, string> = {
+  eng: "en",
+  fra: "fr",
+  deu: "de",
+  spa: "es",
+  jpn: "ja",
+  zho: "zh",
+  pol: "pl",
+  ukr: "uk",
+  vie: "vi",
+  swh: "sw",
+  tgl: "fil",
+};

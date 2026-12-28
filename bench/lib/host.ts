@@ -4,9 +4,10 @@
 // State lives in module variables on purpose: losing it when the service
 // worker stops is part of what experiment E1 measures.
 import { deleteModelAllInfoInCache, hasModelInCache, MLCEngine } from "@mlc-ai/web-llm";
+import { libUrl } from "../../extension/core/models";
 import { gpuInfo } from "./gpu";
 import { createEmbedder } from "./harrier";
-import { appConfig, findModel, libUrl, MODELS } from "./models";
+import { appConfig, findModel, MODELS } from "./models";
 import type { PipelineStats } from "./pipelines";
 import { epochNow, pipelineStats, resetPipelines, watchPipelines } from "./pipelines";
 import { stripEmptyThinkBlock } from "./prompts";

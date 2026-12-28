@@ -1,6 +1,6 @@
 // Inline formatting through translation (E9): runs page translation
-// requests, the chat models' in batches as Nook once sent them (see
-// batch-prompt.ts), on sentences with a link and bold text marked by
+// requests, as Nook sends them or, for the chat models, in batches as Nook
+// once sent them (see batch-prompt.ts), on sentences with a link and bold text marked by
 // tags, with the prompt's tag rule worded a few ways, and scores what each
 // keeps: tags kept, put back by the repair step, or lost; texts sent again
 // without tags because a tag took words with it; words inside tags left
@@ -23,7 +23,12 @@ import {
   tagWords,
   tidyTags,
 } from "../../extension/core/tasks/tags";
-import { cleanerFor, TAG_RULE, TAG_RULE_ALONE } from "../../extension/core/tasks/translate";
+import {
+  cleanerFor,
+  translateRequest as nookRequest,
+  TAG_RULE,
+  TAG_RULE_ALONE,
+} from "../../extension/core/tasks/translate";
 import type { BatchSender } from "./batch-prompt";
 import { batchRequest, batchTranslations, fitsBatch, translateRequest } from "./batch-prompt";
 import { corpusChrf } from "./chrf";
@@ -35,6 +40,12 @@ export type Send = (request: {
   maxTokens: number;
   jsonSchema?: string;
 }) => Promise<{ text: string; totalMs: number; finishReason?: string | null }>;
+
+/** How a model is asked: `oneByOne` is Nook's translation model, which gets the requests Nook sends, one per text; without it, a chat model gets batches. */
+interface Asks {
+  send: Send;
+  oneByOne: boolean;
+}
 
 export interface FormattingItem {
   /** The text as Nook sends it, tags and all. */
@@ -163,10 +174,10 @@ const withVariant =
   };
 
 /**
- * Translates texts as page translation did with the chat models, through
- * batchTranslations: batches as fitsBatch makes them, a batch whose reply
- * doesn't check out text by text, and a text whose reply may have lost words
- * with a tag again without tags. Returns the replies as the model wrote them
+ * Translates texts through batchTranslations: one by one, or in batches as
+ * fitsBatch makes them, with a batch whose reply doesn't check out sent text
+ * by text. A text whose reply may have lost words with a tag goes again
+ * without tags. Returns the replies as the model wrote them
  * and the translations as Nook would place them ("" for a text Nook would
  * leave untranslated, which scores as lost), and the time per text.
  */
@@ -174,9 +185,10 @@ async function translateAll(
   texts: readonly string[],
   from: string | undefined,
   to: string,
-  send: Send,
+  { send, oneByOne }: Asks,
   accept: Accept,
 ) {
+  const single = oneByOne ? nookRequest : translateRequest;
   let ms = 0;
   const timed = async (request: Parameters<Send>[0], clean = (reply: string) => reply) => {
     const reply = await send(request);
@@ -185,15 +197,15 @@ async function translateAll(
   };
   const sender: BatchSender = {
     batch: (batch) => timed(batchRequest(batch, from, to)),
-    single: (text) => timed(translateRequest(text, from, to), cleanerFor(text)),
+    single: (text) => timed(single(text, from, to), cleanerFor(text)),
   };
   const replies: string[] = [];
   const placed: string[] = [];
   let batchesRedone = 0;
   let retried = 0;
   for (let i = 0; i < texts.length; ) {
-    const batch: string[] = [];
-    while (i < texts.length && fitsBatch(batch, texts[i] as string)) batch.push(texts[i++] as string);
+    const batch = [texts[i++] as string];
+    while (!oneByOne && i < texts.length && fitsBatch(batch, texts[i] as string)) batch.push(texts[i++] as string);
     const result = await batchTranslations(batch, to, sender, accept);
     replies.push(...result.replies.map((t) => t ?? ""));
     placed.push(...result.translations.map((t) => t ?? ""));
@@ -236,12 +248,11 @@ function untranslatedTags(source: string, reply: string, reference: string) {
 
 /**
  * Nook's second step for translations that went in without their tags:
- * each tag's words, translated on their own in batches as the page sends
- * them, are placed with placeTags. Counts the sentences that got any tag
+ * each tag's words, translated on their own as the page sends them, are placed with placeTags. Counts the sentences that got any tag
  * back and the tags (with words) put back of those lost, with samples to
  * check by eye, since nothing says where a tag belongs in a translation.
  */
-async function restoreTags(items: readonly FormattingItem[], placed: readonly string[], to: string, send: Send) {
+async function restoreTags(items: readonly FormattingItem[], placed: readonly string[], to: string, asks: Asks) {
   const lost = items.flatMap((item, i) => {
     const translation = placed[i] ?? "";
     return translation && hasTags(item.source) && !hasTags(translation)
@@ -250,7 +261,7 @@ async function restoreTags(items: readonly FormattingItem[], placed: readonly st
   });
   const snippets = [...new Set(lost.flatMap(({ words }) => words))];
   // Sent as the page sends them: no source language, and no check that the words changed (a name stays a name).
-  const alone = await translateAll(snippets, undefined, to, send, async () => true);
+  const alone = await translateAll(snippets, undefined, to, asks, async () => true);
   const translations = new Map(
     snippets.flatMap((text, i) => (alone.placed[i] ? [[text, alone.placed[i]] as const] : [])),
   );
@@ -277,15 +288,15 @@ async function restoreTags(items: readonly FormattingItem[], placed: readonly st
 }
 
 /** Scores one wording of the tag rule into one language. */
-async function scoreRule(items: readonly FormattingItem[], from: string, to: string, send: Send, accept: Accept) {
+async function scoreRule(items: readonly FormattingItem[], from: string, to: string, asks: Asks, accept: Accept) {
   const tagged = await translateAll(
     items.map((i) => i.source),
     from,
     to,
-    send,
+    asks,
     accept,
   );
-  const restoring = await restoreTags(items, tagged.placed, to, send);
+  const restoring = await restoreTags(items, tagged.placed, to, asks);
   let kept = 0;
   let repairedCount = 0;
   let tagsChecked = 0;
@@ -333,7 +344,11 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
   };
 }
 
-/** Runs E9 for one target language: plain translation once, then each variant of the tags (see VARIANTS). */
+/**
+ * Runs E9 for one target language: plain translation once, then each
+ * variant of the tags (see VARIANTS). The variants are for the chat models'
+ * prompts, so a model asked `oneByOne` (see Asks) only gets the shipped one.
+ */
 export async function scoreFormatting(
   items: readonly FormattingItem[],
   from: string,
@@ -342,20 +357,22 @@ export async function scoreFormatting(
   status: (message: string) => void,
   accept: Accept = async () => true,
   names: readonly VariantName[] = Object.keys(VARIANTS) as VariantName[],
+  oneByOne = false,
 ) {
   status(`to ${to}: plain`);
   const plain = await translateAll(
     items.map((i) => i.plain),
     from,
     to,
-    send,
+    { send, oneByOne },
     accept,
   );
   const references = items.map((i) => i.reference);
   const variants: Partial<Record<VariantName, Awaited<ReturnType<typeof scoreRule>>>> = {};
-  for (const name of names) {
+  for (const name of oneByOne ? (["shipped"] as const) : names) {
     status(`to ${to}: tagged, ${name}`);
-    variants[name] = await scoreRule(items, from, to, withVariant(send, VARIANTS[name]), accept);
+    const asks = { send: oneByOne ? send : withVariant(send, VARIANTS[name]), oneByOne };
+    variants[name] = await scoreRule(items, from, to, asks, accept);
   }
   return {
     count: items.length,

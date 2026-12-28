@@ -67,15 +67,9 @@ export interface TranslateOptions {
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1. */
   onLoading?(fraction: number): void;
-  /**
-   * Checks the reply (see checksOut) and, when it doesn't check out, asks
-   * once more, a little less strictly; the result is `unsure` if that one
-   * doesn't either.
-   */
-  checked?: boolean;
 }
 
-/** `unsure` is set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see TranslateOptions.checked). */
+/** `unsure` is set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see checksOut). */
 export type Translation = CheckedReply;
 
 /**
@@ -96,6 +90,7 @@ export const translateRequest = (text: string, from: string | undefined, to: str
   maxTokens: maxTokensFor(text),
 });
 
+/** Translates one text. A reply that doesn't check out (see checksOut) is asked for once more, a little less strictly. */
 export function translate(text: string, options: TranslateOptions): PendingRequest<Translation> {
   const { from, to } = options;
   return checkedRequest(
@@ -103,7 +98,7 @@ export function translate(text: string, options: TranslateOptions): PendingReque
     text,
     {
       clean: cleanerFor(text),
-      checksOut: options.checked ? (reply) => checksOut(reply, text, from, to) : undefined,
+      checksOut: (reply) => checksOut(reply, text, from, to),
       onText: options.onText,
       onLoading: options.onLoading,
     },
@@ -118,7 +113,7 @@ async function checksOut(reply: string, text: string, from: string | undefined, 
 }
 
 /** As for translate(), for text put in the page once it's whole. */
-export type BlockOptions = Omit<TranslateOptions, "onText" | "checked">;
+type BlockOptions = Omit<TranslateOptions, "onText">;
 
 /** What settleBlock makes of a text. */
 export interface BlockResult {
@@ -168,7 +163,7 @@ export function translateBlock(text: string, options: BlockOptions): PendingRequ
   let current: PendingRequest<unknown> | undefined;
   const send = async (sent: string): Promise<string | undefined> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled");
-    const request = translate(sent, { ...options, checked: true });
+    const request = translate(sent, options);
     current = request;
     const { text: translation, cut, unsure } = await request.result;
     return cut || unsure ? undefined : translation;
