@@ -17,13 +17,13 @@ Everything Nook keeps stays in your browser on this device:
 
 - **Settings:** the language to translate into, the model you chose for summaries, the sites where translation is off, and how long a model stays loaded.
 - **The last tab change** (which tabs were grouped or closed, and where they were), so Undo last change can put them back. It is cleared when the browser closes.
-- **The models' files**, downloaded when you agree on the settings page. You can delete them there.
+- **The models' files**, downloaded when you agree on the setup or settings page. You can delete them in the settings.
 
 Translations are kept only while the translated page is open, and a summary only while it shows. Removing Nook removes everything it kept.
 
 ## Network use
 
-The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after you press Download on the settings page, which shows the size. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the models' program code, ships inside the extension and is never downloaded.
+The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after you press Next on the setup page or Download on the settings page. Both show the size. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the models' program code, ships inside the extension and is never downloaded.
 
 ## Changes
 

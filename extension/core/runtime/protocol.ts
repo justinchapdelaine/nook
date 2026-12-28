@@ -1,4 +1,4 @@
-// Contract between clients (the settings page, the translator in a web page
+// Contract between clients (the setup and settings pages, the translator in a web page
 // and the service worker; see client.ts) and the inference host in the
 // offscreen document's worker. Clients connect a runtime port named
 // HOST_PORT; only the offscreen document listens for it, so when the
@@ -35,7 +35,7 @@ export interface ModelStatus {
   /** The build this GPU would load. */
   build: string;
   downloaded: boolean;
-  /** A download of this family is queued or running, perhaps for a settings page that has since closed. */
+  /** A download of this family is queued or running, perhaps for a page that has since closed. */
   downloading: boolean;
 }
 
@@ -53,7 +53,7 @@ export type HostRequest =
   /**
    * Downloads whichever is missing of a family, the translator and the embedding model, which loads each
    * in turn. With nothing missing, it loads the translator and the family again, to show they work.
-   * Only the settings page sends this, after the user agreed.
+   * Only the setup and settings pages send this, after the user agreed.
    * A download keeps going when its page closes; asking again for the same family follows it.
    */
   | { type: "download"; family: string }
@@ -81,8 +81,10 @@ export interface HostResults {
 
 /** Error codes a client can act on; any other failure has only a message. */
 export type HostErrorCode =
-  /** The model must be downloaded first, from the settings page. */
+  /** The model must be downloaded first, from the setup page. */
   | "not-downloaded"
+  /** For an embedding: a download has the GPU until it ends, which can take many minutes. A reply waits for it instead (see "waiting"). */
+  | "downloading"
   /** This browser or GPU has no WebGPU. */
   | "no-webgpu"
   /** The GPU device was lost while loading the model, most likely for lack of memory. */
@@ -102,6 +104,8 @@ export type HostMessage =
   | { id: number; kind: "error"; error: string; code?: HostErrorCode; model?: string }
   /** Download or load progress, as text and a fraction from 0 to 1. */
   | { id: number; kind: "progress"; text: string; fraction: number }
+  /** A reply waits for a download, which can take many minutes. Progress, to 1 at least, follows once it is over. */
+  | { id: number; kind: "waiting" }
   /** Generated text so far is extended by `text`. */
   | { id: number; kind: "delta"; text: string }
   /** The request was put back in the queue to make way for user work; text so far is discarded. */

@@ -1,14 +1,23 @@
 // Settings page: translation, the model and its download, and tab access.
 
-import { loadAdvice } from "../../core/load-advice";
+import { languageLabel, TARGET_LANGUAGES } from "../../core/languages";
+import { explainFailure, NO_WEBGPU } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes, TRANSLATOR } from "../../core/models";
+import {
+  companionsMB,
+  downloadOf,
+  EMBEDDER,
+  FAMILIES,
+  findFamily,
+  gigabytes,
+  missingMB,
+  TRANSLATOR,
+} from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus, OffscreenMessage } from "../../core/runtime/protocol";
 import { getSettings, parseSites, updateSettings } from "../../core/settings";
-import { languageLabel, TARGET_LANGUAGES } from "../../features/translate/languages";
 
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
@@ -17,8 +26,6 @@ const failed = (what: string, error: unknown) =>
   `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
 
 const client = new HostClient();
-const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
-const sizeOf = (model: Parameters<typeof downloadOf>[0]) => gigabytes(downloadOf(model));
 
 // Translation
 
@@ -94,7 +101,7 @@ const progress = $<HTMLProgressElement>("#download-progress");
 const downloadButton = $<HTMLButtonElement>("#download");
 const deleteButton = $<HTMLButtonElement>("#delete");
 const modelChoice = $<HTMLFieldSetElement>("#models");
-const idleField = $<HTMLDivElement>("#idle");
+const idleField = $<HTMLLabelElement>("#idle");
 const idleMinutes = $<HTMLSelectElement>("#idle-minutes");
 /** Set while a download or delete runs; the model can't change meanwhile. */
 let busy = false;
@@ -103,6 +110,13 @@ let busy = false;
  * so a check overtaken by a newer one, or by a download, is dropped.
  */
 let checks = 0;
+/**
+ * Why the last download or delete failed, and what the family was missing
+ * right after. It stays on show until the user acts on it, or the chosen
+ * model or its files change from another page. A load that failed with every
+ * file here can work from another page unseen; Try again then clears it at once.
+ */
+let lastFailure: { why: string; family: string; missing?: number } | undefined;
 
 async function showModels(): Promise<void> {
   const settings = await getSettings();
@@ -113,30 +127,35 @@ async function showModels(): Promise<void> {
     radio.type = "radio";
     radio.name = "model";
     radio.value = family.id;
-    radio.checked = family.id === settings.model;
     radio.addEventListener("change", async () => {
       try {
         await updateSettings({ model: family.id });
       } catch (error) {
-        // Show the model still chosen, so the buttons and the radios agree.
-        const chosen = await chosenFamily();
-        for (const each of modelChoice.querySelectorAll<HTMLInputElement>("input[type=radio]"))
-          each.checked = each.value === chosen.id;
-        modelStatus.textContent = failed("Saving the model choice", error);
+        // This also shows the model still chosen, so the buttons and the radios agree.
+        await refreshModel(failed("Saving the model choice", error));
         return;
       }
+      lastFailure = undefined;
       await refreshModel();
     });
     const text = document.createElement("span");
     const name = document.createElement("strong");
-    name.textContent = family.label;
+    name.textContent = family.name;
+    const model = document.createElement("span");
+    model.className = "model";
+    model.textContent = family.label;
     const detail = document.createElement("span");
     detail.className = "detail";
     detail.dataset.family = family.id;
-    text.append(name, ` (${sizeOf(family)}). ${family.note}`, detail);
-    label.append(radio, text);
+    text.append(name, " ", model, " ", detail);
+    // The model's own size: the note below gives that of the ones that come with it.
+    label.append(radio, text, gigabytes(downloadOf(family)));
     modelChoice.append(label);
   }
+  const note = document.createElement("p");
+  note.className = "note";
+  note.textContent = `The first download also includes ${gigabytes(companionsMB())} for translation and tab groups.`;
+  modelChoice.append(note);
   idleMinutes.value = String(settings.idleMinutes);
   idleMinutes.addEventListener("change", () => {
     const minutes = Number(idleMinutes.value);
@@ -149,25 +168,31 @@ async function showModels(): Promise<void> {
 
 /**
  * Shows whether the chosen model is downloaded, and offers the download or
- * the delete. `failure`, when given, is shown in place of the status.
+ * the delete. `failure`, or else the last download's, is shown in place of the status.
  */
 async function refreshModel(failure?: string): Promise<void> {
   if (busy) return;
   const check = ++checks;
   const overtaken = () => check !== checks;
   const family = await chosenFamily();
+  for (const each of modelChoice.querySelectorAll<HTMLInputElement>("input[type=radio]"))
+    each.checked = each.value === family.id;
   let status: ModelsStatus;
   try {
     status = await client.request({ type: "models" }).result;
   } catch (error) {
     if (overtaken()) return;
     downloadButton.hidden = deleteButton.hidden = true;
+    // Right after a download fails, why it did says more than why this check did.
+    const justFailed = lastFailure?.missing === undefined && lastFailure?.family === family.id;
     const noWebGPU = error instanceof HostRequestError && error.code === "no-webgpu";
     // Without WebGPU no model can run, so there is nothing to pick, download or free.
     modelChoice.hidden = idleField.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
-      ? `${loadAdvice("no-webgpu")} Group tabs still groups by site, and the other tab tools work as usual.`
-      : (failure ?? explain("Checking the model", error, family));
+      ? NO_WEBGPU
+      : (failure ??
+        (justFailed ? lastFailure?.why : undefined) ??
+        explainFailure("Checking the model", error, family, "above"));
     return;
   }
   // A check started before the user picked another model, or pressed Download, is out of date.
@@ -176,7 +201,7 @@ async function refreshModel(failure?: string): Promise<void> {
   modelChoice.hidden = idleField.hidden = false;
   for (const each of status.families) {
     const detail = document.querySelector(`.detail[data-family="${CSS.escape(each.family)}"]`);
-    if (detail) detail.textContent = each.downloaded ? " Downloaded." : "";
+    if (detail) detail.textContent = each.downloaded ? "Downloaded" : "";
   }
   const chosen = status.families.find((each) => each.family === family.id);
   // A download started before this page opened keeps going; show its progress again.
@@ -185,49 +210,37 @@ async function refreshModel(failure?: string): Promise<void> {
   // Two more models come with the family: one can be missing on its own when the family was downloaded
   // by a version of Nook that didn't have it yet, or when its part of the download failed.
   const companions = [
-    { model: TRANSLATOR, here: status.translatorDownloaded, use: "which translates" },
-    { model: EMBEDDER, here: status.embedderDownloaded, use: "which finds the tabs that go together" },
+    { model: TRANSLATOR, here: status.translatorDownloaded, use: "translate" },
+    { model: EMBEDDER, here: status.embedderDownloaded, use: "group tabs by topic" },
   ];
   const missing = companions.filter(({ here }) => !here);
   // A download that failed part-way can leave them with no family to go with; deleting then
   // removes them, and whatever came of the family.
   const families = status.families.filter((each) => each.downloaded).length;
-  const strays = families > 0 ? [] : companions.filter(({ here }) => here);
-  const withUses = (list: typeof companions) =>
-    list.map(({ model, use }) => `${model.label} (${sizeOf(model)}), ${use}`).join(", and ");
-  const names = (list: typeof companions) => list.map(({ model }) => model.label).join(" and ");
-  const sizes = missing.map(({ model }) => downloadOf(model));
+  const strays = families === 0 && missing.length < companions.length;
+  const missingNow = missingMB(family, status);
+  if (lastFailure) {
+    lastFailure.missing ??= missingNow;
+    if (lastFailure.family !== family.id || lastFailure.missing !== missingNow) lastFailure = undefined;
+  }
+  const why = failure ?? lastFailure?.why;
   let text: string;
   if (downloaded && missing.length > 0) {
-    text = `${family.label} is downloaded. Nook also needs ${withUses(missing)}.`;
-    downloadButton.textContent = `Download ${names(missing)} (${gigabytes(sum(sizes))})`;
+    text = `Nook needs one more download to ${missing.map(({ use }) => use).join(" and ")} (${gigabytes(missingNow)}).`;
   } else if (downloaded) {
-    text = `${family.label} is downloaded and ready.`;
-    downloadButton.textContent = `Load ${family.label} again`;
+    text = "The model is ready to use.";
   } else {
-    text = `${family.label} isn't downloaded yet. Summaries and grouping tabs by topic need it.`;
-    if (missing.length > 0) text += ` The download includes ${withUses(missing)}.`;
-    if (strays.length > 0) {
-      text += ` ${names(strays)} ${strays.length > 1 ? "are" : "is"} already here. Deleting also removes any part of ${family.label} that was downloaded.`;
-    }
-    downloadButton.textContent = `Download ${family.label} (${gigabytes(sum([downloadOf(family), ...sizes]))})`;
+    text = "This model isn't downloaded yet. Downloading is the only time Nook uses the internet.";
   }
-  modelStatus.textContent = failure ?? text;
+  modelStatus.textContent = why ?? text;
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
-  downloadButton.hidden = downloaded && missing.length === 0 && failure === undefined;
-  deleteButton.hidden = !downloaded && strays.length === 0;
+  downloadButton.hidden = downloaded && missing.length === 0 && why === undefined;
+  downloadButton.textContent = downloaded && missing.length === 0 ? "Try again" : "Download";
+  deleteButton.hidden = !downloaded && !strays;
   // The last family takes the others with it, so the button says so.
   const last = families === 1 && missing.length < companions.length;
-  deleteButton.textContent = `Delete ${strays.length > 0 ? names(strays) : last ? "all models" : family.label}`;
-}
-
-/** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */
-function explain(what: string, error: unknown, family: ModelFamily): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const { code = undefined, model = family.id } = error instanceof HostRequestError ? error : {};
-  // Only a model the user picks has a lighter one to advise.
-  return loadAdvice(code, message, model, "above") ?? failed(what, error);
+  deleteButton.textContent = strays ? "Delete downloaded files" : last ? "Delete all models" : "Delete this model";
 }
 
 /** The model chosen in settings, which getSettings keeps to a model in the list. */
@@ -238,18 +251,18 @@ async function run(what: string, work: () => Promise<unknown>, family: ModelFami
   checks++;
   // The model can't change while its download or delete runs, so the advice fits the model shown after.
   downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = true;
-  let failure: string | undefined;
+  lastFailure = undefined;
   try {
     await work();
   } catch (error) {
-    failure = explain(what, error, family);
+    lastFailure = { why: explainFailure(what, error, family, "above"), family: family.id };
   } finally {
     busy = false;
     downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = false;
     progress.hidden = true;
   }
   // The buttons come back either way, so a failed download can be tried again.
-  await refreshModel(failure);
+  await refreshModel();
 }
 
 /** Starts the family's download, or follows the one already under way, showing its progress. */
@@ -268,7 +281,7 @@ async function downloadModel(family: ModelFamily): Promise<void> {
           // read out, changes only every 10%, and no tooltip changes while hovered.
           onProgress: (_text, fraction) => {
             progress.value = fraction;
-            const status = `Downloading: ${Math.floor(fraction * 10) * 10}%. It keeps going if you close this page.`;
+            const status = `Downloading: ${Math.floor(fraction * 10) * 10}%. This will continue if you close the page.`;
             if (modelStatus.textContent !== status) modelStatus.textContent = status;
           },
         },
@@ -308,8 +321,8 @@ let granted = false;
 async function showAccess(): Promise<void> {
   granted = await chrome.permissions.contains(TABS_PERMISSION);
   access.textContent = granted
-    ? "Nook can read your tabs' addresses and titles. It needs this to find duplicates and group by site, and nothing leaves this device."
-    : "Nook asks to read your tabs' addresses and titles the first time you use a tab tool.";
+    ? "Nook can see the titles and addresses of your tabs. It needs these to group tabs and find duplicates."
+    : "Nook will ask to see the titles and addresses of your tabs the first time you group tabs or close duplicates.";
   accessButton.textContent = granted ? "Remove tab access" : "Allow tab access";
   accessButton.hidden = false;
 }
@@ -354,9 +367,12 @@ chrome.permissions.onRemoved.addListener(refreshAccess);
 refreshAccess();
 const refreshShortcuts = () => showShortcuts().catch(logError("listing shortcuts"));
 // Shortcuts are changed on the browser's own page, which Change shortcuts opens
-// in another tab, so list them again whenever this page comes back into view.
+// in another tab, so list them again, whenever this page comes back into view.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") refreshShortcuts();
+  if (document.visibilityState !== "visible") return;
+  refreshShortcuts();
+  // The setup page can choose and download a model too.
+  refreshModel().catch(logError("checking the model"));
 });
 refreshShortcuts();
 showTranslation().catch(logError("showing translation settings"));

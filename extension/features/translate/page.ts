@@ -9,6 +9,8 @@
 // it goes ahead of (and stops) background work. At most two requests are out at
 // once, so the GPU doesn't sit idle between them.
 
+import { languageLabel } from "../../core/languages";
+import { WAITING } from "../../core/load-advice";
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
@@ -19,7 +21,6 @@ import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from ".
 import { detectLanguage, sourceFor } from "./detect-language";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
-import { languageLabel } from "./languages";
 import { joinPieces, piecesOf } from "./segments";
 
 const MAX_IN_FLIGHT = 2;
@@ -117,6 +118,8 @@ class PageSession {
   });
   private indicator: IndicatorView | undefined;
   private stopped = false;
+  /** Set while requests wait for a download, which the indicator then says. */
+  private waiting = false;
   private pumping = false;
   private pumpAgain = false;
   private to = "";
@@ -352,14 +355,7 @@ class PageSession {
       priority: entry.distance === 0 ? "user" : "background",
       from,
       to: this.to,
-      onLoading: (fraction) => {
-        if (fraction >= 1) {
-          this.update();
-          return;
-        }
-        this.indicator?.setProgress(fraction, 1);
-        this.indicator?.setStatus("Loading the model…");
-      },
+      onLoading: this.loading,
     });
     this.requests.add(request);
     request.result.then(
@@ -377,6 +373,17 @@ class PageSession {
       },
     );
   }
+
+  private readonly loading = (fraction: number | undefined): void => {
+    if (this.stopped) return;
+    this.waiting = fraction === undefined;
+    if (fraction === undefined || fraction >= 1) {
+      this.update();
+      return;
+    }
+    this.indicator?.setProgress(fraction, 1);
+    this.indicator?.setStatus("Loading the model…");
+  };
 
   /** Records a piece's translation, or undefined when it failed. */
   private answer(entry: Entry, piece: Piece, from: string | undefined, translation: string | undefined): void {
@@ -402,7 +409,12 @@ class PageSession {
     if (next === undefined) return false;
     const { words, from, key } = next;
     this.wordsSent.add(key);
-    const request = translateBlock(words, { priority: "background", from, to: this.to });
+    const request = translateBlock(words, {
+      priority: "background",
+      from,
+      to: this.to,
+      onLoading: this.loading,
+    });
     this.requests.add(request);
     request.result.then(
       (translation) => {
@@ -538,7 +550,7 @@ class PageSession {
       this.indicator?.setProgress(this.done, this.total);
       // setStatus leaves an unchanged status alone, so it isn't announced again.
       this.indicator?.setAction({ label: "Cancel", run: () => this.end(`Stopped.${this.failedNote()}`) });
-      this.indicator?.setStatus(`Translating${fromLabel}…`);
+      this.indicator?.setStatus(this.waiting ? WAITING : `Translating${fromLabel}…`);
       return;
     }
     // Links put back after the text is in (see sendLinks) show as work still going, as the panel's × stops them.
@@ -546,7 +558,7 @@ class PageSession {
     if (linksLeft > 0) {
       this.indicator?.setProgress(this.linksDone, this.linksDone + linksLeft);
       this.indicator?.setAction({ label: "Show original", run: () => this.showOriginal() });
-      this.indicator?.setStatus("Formatting…");
+      this.indicator?.setStatus(this.waiting ? WAITING : "Formatting…");
       return;
     }
     // Blocks the page added may still be on their way (see collectChanges), which ends with an update.

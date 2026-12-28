@@ -2,6 +2,7 @@
 // do around their task: one bubble at a time, closing it cancels the task,
 // the loading percentage is announced once, and the finished status names
 // what went wrong with the reply, if anything.
+import { WAITING } from "../load-advice";
 import type { CheckedReply } from "../tasks/checked";
 import { type BubbleView, openBubble } from "./bubble";
 
@@ -10,8 +11,8 @@ export interface TaskBubble extends BubbleView {
   readonly closed: boolean;
   /** Closing the bubble cancels `job`; a job started after it closed is cancelled at once. */
   track<T extends { cancel(): void }>(job: T): T;
-  /** For a task's onLoading: shows how far the model has loaded, announced the first time only, then the status from before. */
-  loading(fraction: number): void;
+  /** For a task's onLoading: shows that it waits for a download, or how far the model has loaded, announced the first time only, then the status from before. */
+  loading(fraction: number | undefined): void;
 }
 
 let current: BubbleView | undefined;
@@ -53,6 +54,7 @@ export function openTaskBubble(anchor: DOMRect | undefined, label: string): Task
       view.setStatus(...next);
     },
     loading(fraction) {
+      if (fraction === undefined) return view.setStatus(WAITING, true);
       if (fraction >= 1) return view.setStatus(status[0], status[1], false);
       view.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true, !announced);
       announced = true;

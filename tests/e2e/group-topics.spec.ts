@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 import { CACHE } from "./fake-engine-keys";
 import { expect, nookTest as test } from "./fixtures";
 import { badge, closeLastTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
-import { downloadModel } from "./translate-helpers";
+import { downloadModel, READY } from "./translate-helpers";
 
 /** The window's groups, by title, each with its tabs' URLs. */
 async function groupsOf(page: Page) {
@@ -163,9 +163,9 @@ test("without the embedding model, tabs are grouped by site and the settings off
 
   await page.reload();
   await expect(page.locator("#model-status")).toHaveText(
-    "Qwen3.5 2B is downloaded. Nook also needs Harrier 270M (0.2 GB), which finds the tabs that go together.",
+    "Nook needs one more download to group tabs by topic (0.2 GB).",
   );
-  await page.getByRole("button", { name: "Download Harrier 270M (0.2 GB)" }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY);
   expect(await run(page, "group-tabs")).toEqual({ action: "group-tabs", count: 2, by: "topic" });
 });

@@ -6,8 +6,8 @@ import type { OpenSetupMessage } from "../messages";
 import { TaskError } from "../tasks/host";
 
 /**
- * Shows why a task failed through `setStatus`, and opens the settings page
- * at the download step when the model isn't downloaded. A cancel shows
+ * Shows why a task failed through `setStatus`, and opens the setup page
+ * when the model isn't downloaded. A cancel shows
  * nothing, since the user asked for it. `what` names the task in a failure
  * with no advice, as in "Translation failed: …".
  */
@@ -15,11 +15,11 @@ export async function reportFailure(error: unknown, setStatus: (text: string) =>
   const reason = error instanceof TaskError ? error.reason : undefined;
   if (reason === "cancelled") return;
   if (reason === "not-downloaded") {
-    setStatus("Nook needs to download a model for this first. Opening settings…");
+    setStatus("Nook needs to download a model first. Opening setup…");
     // The service worker may be restarting, or the extension reloaded: the message is then lost, not thrown at the page.
     await chrome.runtime
       .sendMessage({ type: "setup:open" } satisfies OpenSetupMessage)
-      .catch((error: unknown) => console.warn("Nook: couldn't open the settings page", error));
+      .catch((error: unknown) => console.warn("Nook: couldn't open the setup page", error));
   } else {
     const message = error instanceof Error ? error.message : String(error);
     const family = error instanceof TaskError ? error.family : undefined;

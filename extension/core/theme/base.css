@@ -1,6 +1,6 @@
 /*
  * Nook's shared page styles: how text, buttons and form controls look on
- * any full page Nook shows (the settings page, and Nook Bench). Pages add
+ * any full page Nook shows (the setup and settings pages, and Nook Bench). Pages add
  * only their own layout. The values come from the tokens.
  */
 @import "./tokens.css";
@@ -14,8 +14,20 @@
   color: var(--nook-text);
 }
 
+/* So a page's own display for an element doesn't show it while it's hidden. */
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: it must win over any selector. */
+  display: none !important;
+}
+
 body {
   margin: 0;
+  /* Chromium gives an extension's pages a smaller text size than web pages. */
+  font-size: 1rem;
+}
+
+a {
+  color: var(--nook-accent);
 }
 
 h1,
@@ -28,15 +40,15 @@ h3 {
 }
 
 h1 {
-  font-size: 2.4rem;
+  font-size: var(--nook-size-title);
 }
 
 h2 {
-  font-size: 1.35rem;
+  font-size: var(--nook-size-large);
 }
 
 h3 {
-  font-size: 1.1rem;
+  font-size: var(--nook-size-medium);
 }
 
 p {
@@ -48,7 +60,7 @@ strong {
 }
 
 .note {
-  font-size: 0.9em;
+  font-size: var(--nook-size-small);
   color: var(--nook-text-muted);
 }
 
@@ -72,11 +84,11 @@ input[type="text"] {
 textarea,
 input[type="text"] {
   font-family: var(--nook-font-mono);
-  font-size: 0.9em;
+  font-size: var(--nook-size-small);
   resize: vertical;
 }
 
-:is(button, select, textarea, input):focus-visible {
+:is(a, button, select, textarea, input):focus-visible {
   outline: 2px solid var(--nook-focus);
   outline-offset: 2px;
 }
@@ -120,9 +132,27 @@ button.danger {
   cursor: default;
 }
 
-progress:not([hidden]) {
+progress {
   display: block;
   inline-size: 100%;
   max-inline-size: 28rem;
-  accent-color: var(--nook-lamp);
+
+  /* A thin line filling with the lamp's amber. High-contrast modes, which drop backgrounds, keep the browser's bar. */
+  @media (forced-colors: none) {
+    appearance: none;
+    block-size: 4px;
+    border: 0 solid;
+    border-radius: 2px;
+    background: var(--nook-border);
+
+    &::-webkit-progress-bar {
+      background: transparent;
+    }
+
+    &::-webkit-progress-value {
+      border-radius: 2px;
+      background: var(--nook-lamp);
+      transition: inline-size var(--nook-duration) var(--nook-ease);
+    }
+  }
 }

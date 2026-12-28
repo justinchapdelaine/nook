@@ -64,8 +64,8 @@ export interface CheckedOptions {
   retryLoops?: boolean;
   /** Called with the whole tidied reply so far, each time it grows. */
   onText?(text: string): void;
-  /** Called while the model loads, with a fraction from 0 to 1. */
-  onLoading?(fraction: number): void;
+  /** Called while the model loads, with a fraction from 0 to 1, or undefined while the request waits for a download. */
+  onLoading?(fraction: number | undefined): void;
   /**
    * Where the reply so far has said all it should, or -1: the reply ends
    * there, as if the model had stopped, and isn't marked as cut.

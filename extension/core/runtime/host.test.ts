@@ -83,6 +83,68 @@ describe("host", () => {
     expect((await done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
 
+  it("says when replies wait for a download, those already under way included, then gives them", async () => {
+    const engine = fakeEngine();
+    const host = createHost(engine, () => {});
+    await call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } }).done;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const load = engine.load;
+    engine.load = async (build, onProgress) => {
+      if (build.id.startsWith("Qwen3.5-4B")) await promise;
+      return load(build, onProgress);
+    };
+    // One is stopped part-way for the download, one was in the queue, and one comes after it.
+    const running = call(host, 1, 2, { id: 2, request: { type: "generate", request: generate("background") } });
+    const queued = call(host, 1, 3, { id: 3, request: { type: "generate", request: generate("background") } });
+    await new Promise((done) => setTimeout(done, 7));
+    const download = call(host, 2, 4, { id: 4, request: { type: "download", family: "Qwen3.5-4B" } });
+    const later = call(host, 3, 5, { id: 5, request: { type: "generate", request: generate("user") } });
+    const embed = call(host, 3, 6, { id: 6, request: { type: "embed", texts: ["a"] } });
+    // Group tabs can go on without its vectors, so it doesn't wait.
+    expect((await embed.done).at(-1)).toMatchObject({ kind: "error", code: "downloading" });
+    await new Promise((done) => setTimeout(done, 20));
+    resolve();
+    await download.done;
+    for (const { done } of [running, queued, later]) {
+      const messages = await done;
+      const kinds = messages.map((message) => message.kind);
+      expect(kinds.filter((kind) => kind === "waiting")).toHaveLength(1);
+      // Told that the wait is over before the reply.
+      expect(messages[kinds.indexOf("waiting") + 1]).toMatchObject({ kind: "progress", fraction: 1 });
+      expect(messages.at(-1)).toMatchObject({ kind: "result", result: { finishReason: "stop" } });
+    }
+  });
+
+  it("tells replies that waited for a download why it failed", async () => {
+    const engine = fakeEngine();
+    engine.load = async (build) => {
+      if (build.id.startsWith("Qwen")) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        throw new HostError("network", "Failed to fetch");
+      }
+      throw new HostError("no-space", "The disk is full");
+    };
+    const host = createHost(engine, () => {});
+    const download = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
+    const waited = call(host, 2, 2, { id: 2, request: { type: "generate", request: generate("user") } });
+    // Long enough for the translator's part to have failed, with the family's still under way.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const translation = call(host, 2, 4, {
+      id: 4,
+      request: { type: "generate", request: generate("user", TRANSLATOR.id) },
+    });
+    for (const { done } of [download, waited])
+      expect((await done).at(-1)).toMatchObject({ kind: "error", code: "network" });
+    // Each hears about its own model.
+    expect((await translation.done).at(-1)).toMatchObject({ kind: "error", code: "no-space" });
+    // An older failure isn't why a later request finds no model, even one that waits for another download.
+    engine.load = async () => {};
+    const other = call(host, 1, 5, { id: 5, request: { type: "download", family: "Qwen3.5-0.8B" } });
+    const after = call(host, 2, 3, { id: 3, request: { type: "generate", request: generate("user") } });
+    expect((await other.done).at(-1)).toMatchObject({ kind: "result" });
+    expect((await after.done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
+  });
+
   it("passes on a load failure the user can act on", async () => {
     const engine = fakeEngine();
     engine.load = async () => {
@@ -166,7 +228,7 @@ describe("host", () => {
     expect(status.at(-1)).toMatchObject({
       result: {
         families: expect.arrayContaining([
-          { family: "Qwen3.5-2B", build: expect.any(String), downloaded: false, downloading: true },
+          expect.objectContaining({ family: "Qwen3.5-2B", downloaded: false, downloading: true }),
         ]),
       },
     });

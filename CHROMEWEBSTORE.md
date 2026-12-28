@@ -30,7 +30,7 @@ FEATURES
 • Undo last change: puts back the tabs the last grouping moved or the last cleanup closed.
 
 HOW TO USE
-1. Nook opens its settings when installed. Press Download to get the models: one that translates, one that writes summaries, and a small one that groups tabs. That is about 2.3 GB in all, or 3.6 GB with the larger summary model and 1.6 GB with the lighter one. This is a one-time download.
+1. Nook opens a short setup when installed. Choose a model and press Next to download it, while the setup shows how to use Nook. The download holds three models: one that translates, one that writes summaries, and a small one that groups tabs. That is about 2.3 GB in all, or 3.6 GB with the larger summary model and 1.6 GB with the lighter one. This is a one-time download.
 2. Click Nook's toolbar icon for its menu: Translate page, Summarize page and the tab tools. They are also on the right-click menus of a page and a tab.
 3. Change the language to translate and summarize into, the shortcuts and the sites where translation is off in Settings.
 
@@ -67,7 +67,7 @@ The manifest asks for no host permissions. Nook reads a web page only when the u
 | `activeTab` | permissions | When the user picks Translate selection, Translate page, Summarize selection or Summarize page from a right-click menu or Nook's toolbar menu, or presses a shortcut, Nook gets access to that one tab for that moment, to read the selected text and show its translation or summary under it, to translate the page's text in place and put the original back on request, or to read the page's article and show its summary. Nook has no access to pages otherwise. |
 | `scripting` | permissions | Translate and Summarize add Nook's page script, which reads the text and shows the result, to the page the user is on, only after the user picks one of them there. Nothing is added to pages in advance. |
 | `offscreen` | permissions | The on-device models, used for translation, summaries and grouping tabs by topic, run in a hidden extension page, which keeps them loaded between uses. Nook closes that page after a period without use (10 minutes by default) to free the graphics card's memory. |
-| `unlimitedStorage` | permissions | The model that translates is about 1.0 GB, the one that writes summaries about 1.1 GB (2.4 GB for the larger one, 0.45 GB for the lighter one) and the one that finds related tabs about 0.2 GB, downloaded once when the user agrees on the settings page. This keeps the browser from deleting them to make room, which would mean downloading them again. The user can delete them from the settings page. |
+| `unlimitedStorage` | permissions | The model that translates is about 1.0 GB, the one that writes summaries about 1.1 GB (2.4 GB for the larger one, 0.45 GB for the lighter one) and the one that finds related tabs about 0.2 GB, downloaded once when the user agrees on the setup or settings page. This keeps the browser from deleting them to make room, which would mean downloading them again. The user can delete them from the settings page. |
 
 ## Privacy and data use
 
@@ -77,12 +77,12 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 
 **Remote code:** No. All JavaScript and WebAssembly, including the models' program code, ships in the package. Only the models' weights, tokenizers and configuration, which are data, are downloaded.
 
-**Network use.** The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after the user presses Download on the settings page, which states the size. No page text, tab title, address or setting is ever sent.
+**Network use.** The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after the user presses Next on the setup page or Download on the settings page. Both state the size. No page text, tab title, address or setting is ever sent.
 
 ## Graphics and assets
 
 - **Icon:** done. `extension/assets/icon.svg`, rendered by `scripts/make-icons.ts` to 16, 32, 48 and 128 pixels; the 128 pixel icon has its artwork at 96 pixels with clear space around it, as the store asks.
-- **Screenshots (1280 by 800, at least one):** still to take, on a machine with a graphics card, since they must show real translations: a translated article with the corner indicator, a selection bubble, a window after Group tabs, and the settings page's model step.
+- **Screenshots (1280 by 800, at least one):** still to take, on a machine with a graphics card, since they must show real translations: a translated article with the corner indicator, a selection bubble, a window after Group tabs, and the setup page's first step.
 - **Small promo tile (440 by 280):** optional; not made.
 
 ## Version history
@@ -101,15 +101,16 @@ The full policy is [PRIVACY.md](PRIVACY.md). For the dashboard's privacy practic
 | 0.9.0 | 2026-12-21 | A larger model to choose in the settings, Qwen3.5 4B, for better translations, summaries and tab groups on graphics cards with more memory. | Draft, not submitted |
 | 0.10.0 | 2026-12-22 | Group tabs finds related tabs with a small second model, so groups are more accurate and new tabs join the groups they fit. | Draft, not submitted |
 | 0.11.0 | 2026-12-28 | Translate selection and Translate page use a model made for translation, downloaded with the others, for better translations that keep more links and formatting. | Draft, not submitted |
+| 0.12.0 | 2026-12-28 | A short setup when Nook is installed, which downloads the model in the background while it shows how to use Nook, and a simpler settings page. | Draft, not submitted |
 
 ## Review notes
 
 - The keyboard shortcuts (Alt+Shift+L, Alt+Shift+G, Alt+Shift+D, Alt+Shift+U) need no permission.
 - The extension page content security policy allows `'wasm-unsafe-eval'` because the on-device model's code is WebAssembly, compiled at run time. Those files ship inside the package (`model-libs/`); none is fetched from the network.
-- To test translation: open Settings, download the models, then select text on any page and pick Translate selection, or right-click a page and pick Translate page (pick it again to see the original).
+- To test translation: pick a model on the setup page that opens on install and press Next to download it, then select text on any page and pick Translate selection, or right-click a page and pick Translate page (pick it again to see the original).
 - To test summaries: with the models downloaded, open an article, click Nook's toolbar icon and pick Summarize page, or select a few paragraphs and pick Summarize selection from the right-click menu.
 - To test grouping by topic: with the models downloaded, open a few tabs on different subjects and click Nook's toolbar icon and pick Group tabs.
-- A new install opens Nook's settings at the model step once. Nothing else opens a page unless the user asks.
+- A new install opens Nook's setup page once. It opens again only when the user asks for something that needs a model that isn't downloaded.
 
 ## Before submitting
 

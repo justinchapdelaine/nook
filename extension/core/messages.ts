@@ -75,7 +75,7 @@ export type SummarizeTarget = "selection" | "page" | "either";
 /** What the service worker sends the in-page script. */
 export type InPageMessage = TranslateSelectionMessage | TranslatePageMessage | SummarizeMessage;
 
-/** From the in-page script: no model is downloaded, so open the settings page at the download step. No reply. */
+/** From the in-page script: no model is downloaded, so open the setup page. No reply. */
 export interface OpenSetupMessage {
   type: "setup:open";
 }

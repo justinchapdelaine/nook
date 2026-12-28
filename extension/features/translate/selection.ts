@@ -1,6 +1,7 @@
 // Translate selection: reads the selected text, works out its language, and
 // streams its translation into a bubble under it.
 
+import { languageLabel } from "../../core/languages";
 import { reportFailure } from "../../core/panels/failure";
 import { closeTaskBubble, finishedStatus, openTaskBubble } from "../../core/panels/task-bubble";
 import { readSelection } from "../../core/selection";
@@ -8,7 +9,6 @@ import { getSettings } from "../../core/settings";
 import type { Translation } from "../../core/tasks/translate";
 import { MAX_INPUT_CHARS, translate } from "../../core/tasks/translate";
 import { detectLanguage, sourceFor } from "./detect-language";
-import { languageLabel } from "./languages";
 import { joinPieces, paragraphs, piecesOf } from "./segments";
 
 /** Most text the bubble takes, about a page: longer text reads better translated in place with Translate page. */

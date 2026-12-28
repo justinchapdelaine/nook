@@ -49,6 +49,16 @@ describe("settings storage", () => {
     expect(await getSettings()).toMatchObject({ targetLanguage: "fr", excludedSites: ["example.com"] });
   });
 
+  it("starts in the browser's language, or in English when Nook doesn't offer it", async () => {
+    for (const [browser, language] of [
+      ["fr-CA", "fr"],
+      ["sv", "en"],
+    ]) {
+      chrome.i18n.getUILanguage = () => browser as string;
+      expect((await getSettings()).targetLanguage).toBe(language);
+    }
+  });
+
   it("reads settings saved together under the old key, with newer ones taking over", async () => {
     stored.settings = { targetLanguage: "de", idleMinutes: 30 };
     expect(await getSettings()).toMatchObject({ targetLanguage: "de", idleMinutes: 30, model: "Qwen3.5-2B" });

@@ -183,32 +183,37 @@ async function onActiveTab(action: (tab: chrome.tabs.Tab | undefined) => Promise
   await action(tab);
 }
 
+/** Nook's own full pages: the setup, and the settings, which the setup page moves on to when only part of the models is missing. */
+const PAGES = ["/setup.html", "/options.html"];
+
 /**
- * The settings tab openSetup opened last. The extension's own pages are
+ * The setup tab openSetup opened last. The extension's own pages are
  * listed only once they have loaded, so a second request just after the
  * first would miss it. Kept in memory only, and used only while it loads.
  */
 let setupTab: number | undefined;
 
-/** The tab showing the settings page, or the one just opened on it and still loading. */
-async function settingsTab(settingsPage: string): Promise<number | undefined> {
+/** The tab showing one of Nook's pages, the setup before the settings, or the one just opened and still loading. */
+async function nookTab(): Promise<number | undefined> {
   const pages = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] });
-  const open = pages.find((page) => page.documentUrl?.split("#")[0] === settingsPage);
-  if (open) return open.tabId;
+  for (const path of PAGES) {
+    const open = pages.find((page) => page.documentUrl?.split("#")[0] === chrome.runtime.getURL(path));
+    if (open) return open.tabId;
+  }
   if (setupTab === undefined) return undefined;
   const loading = await chrome.tabs.get(setupTab).catch(() => undefined);
   return loading?.status === "loading" ? setupTab : undefined;
 }
 
 /**
- * Shows the settings page at the model step: in the settings tab already
- * open, if there is one, so asking again doesn't pile up tabs. Listing the
- * extension's own pages needs no tabs permission.
+ * Shows the setup page: in the tab already open on one of Nook's pages, if
+ * there is one, so asking again doesn't pile up tabs. An open setup page
+ * loads again, and picks up where the download is. Listing the extension's
+ * own pages needs no tabs permission.
  */
 async function showSetup(): Promise<void> {
-  const settingsPage = chrome.runtime.getURL("/options.html");
-  const url = `${settingsPage}#model`;
-  const tabId = await settingsTab(settingsPage);
+  const url = chrome.runtime.getURL("/setup.html");
+  const tabId = await nookTab();
   if (tabId !== undefined) {
     try {
       const tab = await chrome.tabs.update(tabId, { url, active: true });
@@ -221,14 +226,19 @@ async function showSetup(): Promise<void> {
   setupTab = (await chrome.tabs.create({ url })).id;
 }
 
-/** Requests made while one is under way share it, so they open one tab between them. */
-let showing: Promise<void> | undefined;
-const openSetup = () => {
-  showing ??= showSetup().finally(() => {
-    showing = undefined;
-  });
-  return showing;
-};
+/** Set while openSetup works, so requests made meanwhile open one tab between them. */
+let opening = false;
+async function openSetup(): Promise<void> {
+  if (opening) return;
+  opening = true;
+  try {
+    await showSetup();
+  } catch (error) {
+    console.error("Nook: opening the setup page failed", error);
+  } finally {
+    opening = false;
+  }
+}
 
 export default defineBackground({
   type: "module",
@@ -237,10 +247,9 @@ export default defineBackground({
     clearBadge().catch((error: unknown) => console.error("Nook: badge reset failed", error));
 
     chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-      // A new user lands on the model step once, where the download is explained and agreed to.
+      // A new user lands on the setup page once, where the download is explained and agreed to.
       // Nothing else opens a page unasked.
-      if (reason === chrome.runtime.OnInstalledReason.INSTALL)
-        openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
+      if (reason === chrome.runtime.OnInstalledReason.INSTALL) openSetup();
       await chrome.contextMenus.removeAll();
       // Nothing on the toolbar icon's right-click menu: a left click opens Nook's own menu with
       // every action, and the browser lists Options there itself.
@@ -287,7 +296,7 @@ export default defineBackground({
         return true;
       }
       if (message?.type === "setup:open") {
-        openSetup().catch((error: unknown) => console.error("Nook: opening settings failed", error));
+        openSetup();
         return false;
       }
       // Only the toolbar menu sends these, so the page is the active tab of

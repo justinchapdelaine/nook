@@ -99,14 +99,16 @@ export function parseName(reply: string): string | undefined {
 async function nameGroup(titles: readonly string[], family: string): Promise<string | undefined> {
   const messages = namingPrompt(titles);
   for (const temperature of [0, 0.7]) {
-    const { text } = await generate({
-      family,
-      priority: "user",
-      messages,
-      maxTokens: MAX_NAMING_TOKENS,
-      temperature,
-      jsonSchema: NAMING_SCHEMA,
-    }).result;
+    const request = generate(
+      { family, priority: "user", messages, maxTokens: MAX_NAMING_TOKENS, temperature, jsonSchema: NAMING_SCHEMA },
+      {
+        // A download started meanwhile: go on with the groups named so far rather than wait for it.
+        onLoading: (fraction) => {
+          if (fraction === undefined) request.cancel();
+        },
+      },
+    );
+    const { text } = await request.result;
     // Verbose level, hidden unless asked for: the tabs and the reply, for judging the groups and names.
     console.debug("Nook: naming a tab group", { tabs: messages[1]?.content, reply: text });
     const name = parseName(text);

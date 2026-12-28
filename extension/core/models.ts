@@ -4,7 +4,9 @@
 // runtime loads a model's q4f16 build when the GPU has shader-f16 and its
 // q4f32 build otherwise.
 // Changing model is a change to that file, not to code.
+
 import config from "../../models/models.json";
+import type { ModelsStatus } from "./runtime/protocol";
 
 export type ModelFamily = (typeof config.families)[number];
 /** A build of a language model: a family's, or the translator's. */
@@ -14,7 +16,7 @@ export type EmbedderBuild = (typeof config.embedder.builds)[number];
 /** One context window for every task a family does; changing it means reloading the model. */
 export const CONTEXT_WINDOW: number = config.contextWindow;
 
-/** The families the user picks from, in the settings page's order. Each has an id (which settings store), a label and a note for that page, and its builds. */
+/** The families the user picks from, in the order the pages list them. Each has an id (which settings store), the model's own name (label), what the pages call it (name) and say about it (note), and its builds. */
 export const FAMILIES: ModelFamily[] = config.families;
 
 /**
@@ -43,8 +45,18 @@ export const EMBED_MAX_TOKENS = EMBEDDER.maxTokens - EMBEDDER.wrap.length;
 export const downloadOf = (family: { builds: { downloadMB: number }[] }) =>
   Math.max(...family.builds.map((b) => b.downloadMB));
 
-/** The default model: the first in the list. */
-export const DEFAULT_FAMILY = (FAMILIES[0] as ModelFamily).id;
+/** The download of the models that come with every family, in MB, less what is already `here`. */
+export const companionsMB = (here?: ModelsStatus) =>
+  (here?.translatorDownloaded ? 0 : downloadOf(TRANSLATOR)) + (here?.embedderDownloaded ? 0 : downloadOf(EMBEDDER));
+
+/** What picking a family would download, in MB: its own files and those of the models that come with it, less what is already `here`. */
+export function missingMB(family: ModelFamily, here?: ModelsStatus): number {
+  const downloaded = here?.families.some((each) => each.family === family.id && each.downloaded);
+  return (downloaded ? 0 : downloadOf(family)) + companionsMB(here);
+}
+
+/** The model chosen until the user picks another. */
+export const DEFAULT_FAMILY: string = config.defaultFamily;
 
 export function findFamily(id: string): ModelFamily | undefined {
   return FAMILIES.find((f) => f.id === id);

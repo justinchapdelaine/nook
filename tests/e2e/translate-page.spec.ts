@@ -429,12 +429,12 @@ test("a page with nothing to translate says so", async ({ page, extensionId, ser
   await expect.poll(() => finished(page)).toBe("Nothing on this page needed translating.");
 });
 
-test("translating a page before the model is downloaded opens the download step", async ({
+test("translating a page before the model is downloaded opens the setup page", async ({
   context,
   page,
   serviceWorker,
 }) => {
-  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/setup.html"));
   await translateArticle(page, serviceWorker);
   await opened;
   await expect.poll(() => finished(page)).toContain("needs to download a model");
@@ -490,4 +490,30 @@ test("an SVG file open in a tab says on the badge that it can't be translated", 
     await expect.poll(() => serviceWorker.evaluate(() => chrome.action.getBadgeText({}))).toBe("!");
     expect(await serviceWorker.evaluate(() => chrome.action.getTitle({}))).toContain("can't translate on this page");
   }
+});
+
+test("a page being translated waits for a download started meanwhile, then carries on", async ({
+  context,
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  const article = await context.newPage();
+  await article.goto("http://example.com/article");
+  await article.evaluate(() => {
+    for (const n of [1, 2, 3]) {
+      const added = document.createElement("p");
+      added.id = `slow${n}`;
+      added.textContent = `Le chat slow dort ici ${n}.`;
+      document.body.prepend(added);
+    }
+  });
+  await pickTranslatePage(serviceWorker, article.url());
+  await expect.poll(() => finished(article)).toMatch(/^Translating/);
+  await page.getByRole("radio", { name: /Basic/ }).check();
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect.poll(() => finished(article)).toBe("Waiting for Nook's AI model to finish downloading…");
+  await expect.poll(() => finished(article), { timeout: 20_000 }).toBe("Translated from French.");
+  expect(await text(article, "#slow1")).toBe("LE CHAT SLOW DORT ICI 1.");
 });

@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
+import { CACHE, FAIL_NEXT_LOAD, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
@@ -118,6 +118,9 @@ export async function storedSettings(serviceWorker: Worker): Promise<Partial<Set
   return serviceWorker.evaluate(() => chrome.storage.local.get(null));
 }
 
+/** The settings page's status once the chosen model, and what comes with it, are downloaded. */
+export const READY = "The model is ready to use.";
+
 export async function openSettings(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(page.locator("#model-status")).not.toBeEmpty();
@@ -131,8 +134,8 @@ export async function download(page: Page, extensionId: string) {
 
 /** On an open settings page, downloads the default model (the fake engine's takes a moment). */
 export async function downloadModel(page: Page) {
-  await page.getByRole("button", { name: /^Download Qwen3\.5 2B/ }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY);
 }
 
 /** Opens a test page, selects its paragraph and picks Translate selection, as the page menu would. */
@@ -164,13 +167,21 @@ export const pickTranslateSelection = (serviceWorker: Worker, url: string) =>
 /** Picks Translate page on the tab at `url`. Picked again, it shows the original. */
 export const pickTranslatePage = (serviceWorker: Worker, url: string) => pick(serviceWorker, url, "nookTranslatePage");
 
+/** Leaves the fake engine a note in its cache, from an extension page. */
+async function tellFakeEngine(page: Page, key: string, note = "") {
+  await page.evaluate(async ([cache, key, note]) => (await caches.open(cache)).put(key, new Response(note)), [
+    CACHE,
+    key,
+    note,
+  ] as const);
+}
+
+/** Makes the fake engine find no WebGPU, from an extension page, once the model host opens again. */
+export const noWebGPU = (page: Page) => tellFakeEngine(page, NO_WEBGPU);
+
 /** Makes the fake engine's next load of a model fail with this HostError "code|message" (see fake-engine.ts), from an extension page. */
 export async function failNextLoad(page: Page, failure: string): Promise<void> {
-  await page.evaluate(async ({ cache, key, failure }) => (await caches.open(cache)).put(key, new Response(failure)), {
-    cache: CACHE,
-    key: FAIL_NEXT_LOAD,
-    failure,
-  });
+  await tellFakeEngine(page, FAIL_NEXT_LOAD, failure);
 }
 
 /**
@@ -179,7 +190,7 @@ export async function failNextLoad(page: Page, failure: string): Promise<void> {
  */
 export async function slowNextCheck(page: Page): Promise<() => Promise<void>> {
   const args = { cache: CACHE, key: SLOW_NEXT_CHECK };
-  await page.evaluate(async ({ cache, key }) => (await caches.open(cache)).put(key, new Response("")), args);
+  await tellFakeEngine(page, SLOW_NEXT_CHECK);
   return () =>
     expect
       .poll(() =>

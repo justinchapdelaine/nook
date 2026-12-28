@@ -56,9 +56,9 @@ async function askForTopics(prepared: PreparedTopics, onAsking: () => void): Pro
       { family: model },
     );
   } catch (error) {
-    // With no model downloaded or no WebGPU, grouping by site is the expected result, not a failure.
+    // With no model downloaded yet or no WebGPU, grouping by site is the expected result, not a failure.
     const reason = error instanceof TaskError ? error.reason : undefined;
-    if (reason !== "not-downloaded" && reason !== "no-webgpu")
+    if (reason !== "not-downloaded" && reason !== "downloading" && reason !== "no-webgpu")
       console.warn("Nook: grouping by topic failed, so grouping by site", error);
     return undefined;
   }

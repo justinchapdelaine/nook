@@ -1,0 +1,445 @@
+@import "../../core/theme/base.css";
+
+/* As wide as the pictures, or less in a short window, so the Next button stays in view. */
+form {
+  max-inline-size: clamp(36rem, (100dvh - 21rem) * 880 / 420, 55rem);
+  margin: 0 auto;
+  padding: var(--nook-space-5) var(--nook-space-4);
+}
+
+header {
+  text-align: center;
+
+  h1 {
+    margin: 0;
+    /* Focused only to be read out when its step shows. */
+    outline: none;
+
+    /* So every step's title fits on one line, and nothing below it moves. */
+    @media (width < 36rem) {
+      font-size: var(--nook-size-title-narrow);
+    }
+  }
+
+  /* Room for two lines on every step, so the picture and the buttons stay put. */
+  p {
+    max-inline-size: 58ch;
+    min-block-size: 2lh;
+    margin: var(--nook-space-2) auto var(--nook-space-4);
+    color: var(--nook-text-muted);
+    text-wrap: balance;
+  }
+}
+
+/* The indigo board behind every step, with the icon's arch on it. */
+.stage {
+  /* The pictures are drawn on a board 880 units wide and scale with it. */
+  --u: calc(min(55rem, 100cqi) / 880);
+  container-type: inline-size;
+  position: relative;
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--nook-indigo);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 10% 18% 0;
+    border-radius: 50cqi 50cqi 0 0;
+    background: color-mix(in oklab, var(--nook-indigo), white 8%);
+  }
+}
+
+/* The model choices. */
+#choose {
+  display: grid;
+  align-items: center;
+  /* As tall as the pictures, or more when the cards need it. */
+  aspect-ratio: 880 / 420;
+}
+
+fieldset {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nook-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  /* The cards' edges line up with the pictures' windows. */
+  padding: var(--nook-space-5) calc(70 * var(--u));
+  border: 0;
+
+  /* The step's heading says it to the eye; this names the group for screen readers. */
+  legend {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  label {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-content: start;
+    column-gap: var(--nook-space-2);
+    padding: var(--nook-space-5) var(--nook-space-4);
+    border-radius: 10px;
+    background: var(--nook-surface-sunk);
+    cursor: pointer;
+    transition: background-color var(--nook-duration) var(--nook-ease);
+
+    > * {
+      grid-column: 1 / -1;
+    }
+
+    &:has(:checked) {
+      background: var(--nook-surface);
+      outline: 4px solid var(--nook-amber);
+    }
+  }
+
+  input {
+    grid-area: 1 / 2;
+    align-self: center;
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    margin: 0;
+  }
+
+  strong {
+    grid-area: 1 / 1;
+    font-family: var(--nook-font-display);
+    font-size: var(--nook-size-large);
+    line-height: 1.3;
+    margin-block-end: var(--nook-space-1);
+  }
+
+  .model,
+  .size {
+    font-size: var(--nook-size-small);
+    color: var(--nook-text-muted);
+  }
+
+  .size {
+    margin-block-end: var(--nook-space-3);
+  }
+
+  /* Smaller cards, so this step is no taller than the others in a short window. */
+  @container (inline-size < 52rem) {
+    gap: var(--nook-space-3);
+    padding: var(--nook-space-4);
+    font-size: var(--nook-size-small);
+
+    label {
+      padding: var(--nook-space-4);
+    }
+
+    /* So the longest name fits beside its radio. */
+    strong {
+      font-size: var(--nook-size-medium);
+    }
+  }
+
+  @container (inline-size < 34rem) {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* The pictures. Drawn, not real: nothing in them can be pressed or selected. */
+.picture {
+  position: relative;
+  inline-size: calc(880 * var(--u));
+  block-size: calc(420 * var(--u));
+  margin-inline: auto;
+  font-size: calc(14 * var(--u));
+  line-height: 1.4;
+  user-select: none;
+  cursor: default;
+
+  p,
+  ul {
+    margin: 0;
+  }
+}
+
+.window {
+  position: absolute;
+  inset: calc(38 * var(--u)) calc(70 * var(--u));
+  overflow: clip;
+  border-radius: calc(10 * var(--u));
+  background: var(--nook-surface);
+}
+
+.strip {
+  display: flex;
+  align-items: end;
+  gap: calc(4 * var(--u));
+  block-size: calc(40 * var(--u));
+  padding-inline: calc(12 * var(--u));
+  background: var(--nook-border);
+  font-size: calc(13 * var(--u));
+  white-space: nowrap;
+}
+
+.tab {
+  padding: calc(7 * var(--u)) calc(12 * var(--u));
+  border-radius: calc(8 * var(--u)) calc(8 * var(--u)) 0 0;
+
+  &.current {
+    background: var(--nook-surface);
+  }
+}
+
+/* A tab group's colour: its name's background, and a line under its tabs. */
+.blue {
+  --group: #2f6fb5;
+}
+
+.green {
+  --group: #2c7a4b;
+}
+
+.tab:is(.blue, .green) {
+  box-shadow: inset 0 calc(-3 * var(--u)) var(--group);
+}
+
+.group {
+  margin-block-end: calc(6 * var(--u));
+  padding: calc(2 * var(--u)) calc(9 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: var(--group);
+  color: white;
+  font-weight: 500;
+}
+
+.text {
+  padding: calc(22 * var(--u)) calc(28 * var(--u));
+  line-height: 1.6;
+
+  strong {
+    display: block;
+    margin-block-end: calc(10 * var(--u));
+    font: 600 calc(24 * var(--u)) / 1.2 var(--nook-font-display);
+  }
+
+  p {
+    font-size: calc(15 * var(--u));
+  }
+
+  mark {
+    color: inherit;
+    background: color-mix(in oklab, var(--nook-surface), var(--nook-accent) 25%);
+  }
+}
+
+/* The page's right-click menu, with Nook's own open beside it. */
+.menus {
+  position: absolute;
+  display: flex;
+}
+
+.menu {
+  block-size: fit-content;
+  min-inline-size: calc(128 * var(--u));
+  box-sizing: border-box;
+  padding-block: calc(5 * var(--u));
+  border: 1px solid var(--nook-border-strong);
+  border-radius: calc(6 * var(--u));
+  background: var(--nook-surface);
+  box-shadow: var(--nook-shadow);
+  white-space: nowrap;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    padding: calc(4 * var(--u)) calc(16 * var(--u));
+  }
+
+  .picked {
+    color: var(--nook-on-accent);
+    background: var(--nook-accent);
+  }
+
+  /* Its first item lines up with Nook, the third of the other menu. */
+  &.sub {
+    min-inline-size: calc(172 * var(--u));
+    margin-block-start: calc(55 * var(--u));
+  }
+}
+
+/* On the picked item's right end: the first one, unless a picture says otherwise. */
+.pointer {
+  position: absolute;
+  inset: calc(70 * var(--u)) calc(4 * var(--u)) auto auto;
+  inline-size: calc(20 * var(--u));
+  fill: var(--nook-text);
+  stroke: var(--nook-surface);
+  stroke-width: 1.5;
+}
+
+/* Nook's bubble, as on a page (core/panels). */
+.bubble {
+  position: absolute;
+  box-sizing: border-box;
+  padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)) calc(12 * var(--u));
+  border: 1px solid var(--nook-border-strong);
+  border-inline-start: calc(3 * var(--u)) solid var(--nook-lamp);
+  border-radius: calc(6 * var(--u));
+  background: var(--nook-surface);
+  box-shadow: var(--nook-shadow);
+  font-size: calc(15 * var(--u));
+  line-height: 1.5;
+
+  .status {
+    display: flex;
+    justify-content: space-between;
+    font-size: calc(12 * var(--u));
+    color: var(--nook-text-muted);
+  }
+
+  .close {
+    font-size: calc(16 * var(--u));
+    line-height: 1;
+  }
+
+  ul {
+    margin-block-start: calc(6 * var(--u));
+    padding-inline-start: calc(20 * var(--u));
+  }
+
+  li::marker {
+    color: var(--nook-lamp);
+  }
+}
+
+.selection {
+  .text p {
+    inline-size: calc(385 * var(--u));
+  }
+
+  .bubble {
+    inset: calc(206 * var(--u)) auto auto calc(98 * var(--u));
+    inline-size: calc(385 * var(--u));
+  }
+
+  .menus {
+    inset: calc(152 * var(--u)) auto auto calc(494 * var(--u));
+  }
+}
+
+.page {
+  .text p {
+    inline-size: calc(330 * var(--u));
+  }
+
+  .menus {
+    inset: calc(86 * var(--u)) auto auto calc(430 * var(--u));
+  }
+
+  .pointer {
+    inset-block-start: calc(98 * var(--u));
+  }
+
+  .bubble {
+    inset: auto calc(86 * var(--u)) calc(54 * var(--u)) auto;
+    inline-size: calc(330 * var(--u));
+  }
+}
+
+.tabs {
+  .window {
+    inset-block-end: calc(242 * var(--u));
+  }
+
+  .window.after {
+    inset-block: calc(242 * var(--u)) calc(38 * var(--u));
+  }
+
+  .menus {
+    inset: calc(70 * var(--u)) auto auto calc(280 * var(--u));
+  }
+}
+
+/* When a step shows, its menu appears first and then the result, so what leads to what is clear. */
+@media (prefers-reduced-motion: no-preference) {
+  .menus,
+  .picture .bubble,
+  .after {
+    animation: appear 350ms var(--nook-ease) 350ms backwards;
+  }
+
+  .picture .bubble,
+  .after {
+    animation-delay: 1100ms;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--nook-space-3) var(--nook-space-4);
+  margin-block-start: var(--nook-space-4);
+}
+
+#back {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+
+#dots {
+  grid-area: 1 / 2;
+  display: flex;
+  gap: var(--nook-space-2);
+
+  span {
+    inline-size: 8px;
+    block-size: 8px;
+    border: 1px solid var(--nook-border-strong);
+    border-radius: 50%;
+    box-sizing: border-box;
+
+    &.current {
+      /* Filled by its border, which high-contrast modes keep; they drop backgrounds. */
+      border: 4px solid var(--nook-accent);
+    }
+  }
+}
+
+#next {
+  grid-area: 1 / 3;
+  justify-self: end;
+}
+
+#back,
+#next {
+  min-inline-size: 7rem;
+}
+
+/* The download: its text, with the bar under it. It keeps its room when empty, so nothing moves. */
+#download {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  place-content: start center;
+  align-items: center;
+  gap: var(--nook-space-2) var(--nook-space-3);
+  min-block-size: 2.5rem;
+  font-size: var(--nook-size-small);
+  text-align: center;
+  color: var(--nook-text-muted);
+
+  /* The margins fill the line, so the bar gets one of its own. */
+  progress {
+    inline-size: 16rem;
+    margin-inline: calc(50% - 8rem);
+  }
+}

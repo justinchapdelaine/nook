@@ -2,7 +2,9 @@
 
 /* A short menu in the book-page look: the name, then the actions in ruled groups. */
 body {
-  inline-size: 17rem;
+  inline-size: 19em;
+  /* About the size of the browser's own menus. */
+  font-size: var(--nook-size-tiny);
   padding: var(--nook-space-3) 0 var(--nook-space-2);
 }
 
@@ -14,13 +16,13 @@ header {
   margin-block-end: var(--nook-space-2);
 
   img {
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
   }
 
   h1 {
     margin: 0;
-    font-size: 1.3rem;
+    font-size: var(--nook-size-large);
   }
 }
 
@@ -42,6 +44,7 @@ hr {
   align-items: baseline;
   gap: var(--nook-space-3);
   padding: var(--nook-space-2) var(--nook-space-4);
+  font-weight: normal;
   color: var(--nook-text);
   text-align: start;
   border: 0;
@@ -54,10 +57,11 @@ hr {
 
 kbd {
   font-family: var(--nook-font-mono);
-  font-size: 0.8em;
+  font-size: var(--nook-size-small);
   color: var(--nook-text-muted);
 }
 
 .note {
+  font-size: inherit;
   margin: var(--nook-space-2) var(--nook-space-4) 0;
 }

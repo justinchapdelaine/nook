@@ -49,6 +49,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   /** Downloads by family, each with the clients following its progress. */
   type Progress = (text: string, fraction: number) => void;
   const downloads = new Map<string, { result: Promise<null>; followers: Set<Progress> }>();
+  /** Why each model failed to download, for the requests that wait for the downloads under way. */
+  const failures = new Map<string, unknown>();
 
   const hasF16 = () => {
     f16 ??= engine.hasF16().catch((error: unknown) => {
@@ -112,7 +114,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       .catch((error: unknown) => console.warn("Nook: couldn't unload the embedding model", error));
   }
 
-  /** Fails with "not-downloaded" when a build's files aren't there. Only the settings page's download, which the user agreed to, may fetch them. */
+  /** Fails with "not-downloaded" when a build's files aren't there. Only a download from the setup or settings page, which the user agreed to, may fetch them. */
   async function requireDownloaded(build: ModelBuild | EmbedderBuild, label: string): Promise<void> {
     if (!(await engine.isCached(build))) throw new HostError("not-downloaded", `${label} isn't downloaded yet`);
   }
@@ -139,10 +141,13 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   function download(family: string, send: Send, id: number): Ticket<null> {
     let entry = downloads.get(family);
     if (!entry) {
+      // Nothing waits for the downloads before this one any more.
+      if (downloads.size === 0) failures.clear();
       const followers = new Set<Progress>();
       const result = scheduler.add({
         priority: "user",
         run: async () => {
+          scheduler.tellWaiting();
           const embedder = await embedderBuild();
           const languageModel = async (model: string) => {
             const build = await buildFor(model);
@@ -157,7 +162,10 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           const cached = await Promise.all(parts.map(({ build }) => engine.isCached(build)));
           const missing = parts.filter((_, i) => !cached[i]);
           const sizeOf = (list: typeof parts) => list.reduce((sum, { build }) => sum + build.downloadMB, 0);
-          await checkSpace(sizeOf(missing));
+          await checkSpace(sizeOf(missing)).catch((error: unknown) => {
+            for (const { model } of missing) failures.set(model, error);
+            throw error;
+          });
           // With nothing to fetch, loading the language models is what was asked for: an earlier try
           // may have failed once their files were there.
           const wanted = missing.length > 0 ? missing : languageModels;
@@ -172,6 +180,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
               for (const follow of followers) follow(text, (start + fraction * build.downloadMB) / whole);
             }).catch((error: unknown) => {
               failure = error instanceof HostError ? new HostError(error.code, error.message, model) : error;
+              failures.set(model, failure);
             });
           }
           if (failure !== undefined) throw failure;
@@ -198,7 +207,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   function job(request: HostRequest, send: Send, id: number): Ticket<unknown> {
     switch (request.type) {
       case "models": {
-        // Only reads the cache, so it skips the GPU queue: the settings page shouldn't wait
+        // Only reads the cache, so it skips the GPU queue: the setup and settings pages shouldn't wait
         // behind a download or a reply to show its status.
         const result = (async (): Promise<HostResults["models"]> => {
           const f16 = await hasF16();
@@ -241,13 +250,26 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
         });
       case "generate": {
         const { family, priority, ...rest } = request.request;
+        let waiting = false;
+        /** Stays set once it has waited for a download, also when it is stopped and started again. */
+        let waited = false;
+        const onWait = () => {
+          if (!waiting) send({ id, kind: "waiting" });
+          waiting = waited = true;
+        };
+        if (downloads.size > 0) onWait();
         return scheduler.add({
           priority,
           model: family,
+          onWait,
           run: async (signal, attempt): Promise<HostResults["generate"]> => {
+            if (waiting) send({ id, kind: "progress", text: "The download is over", fraction: 1 });
+            waiting = false;
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
+              // When the download it waited for failed, that is why the model isn't here.
+              if (waited && failures.has(family) && !(await engine.isCached(build))) throw failures.get(family);
               await requireDownloaded(build, modelOf(family).label);
               await load(build, (text, fraction) => send({ id, kind: "progress", text, fraction }));
             }
@@ -266,6 +288,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       }
       case "embed": {
         const { texts } = request;
+        // Group tabs has another way to go on, so it hears at once rather than after the whole download.
+        if (downloads.size > 0) throw new HostError("downloading", "A model is still downloading");
         return scheduler.add({
           priority: "user",
           run: async (signal): Promise<HostResults["embed"]> => {
