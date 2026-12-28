@@ -42,6 +42,8 @@ export class HostRequestError extends Error {
 
 export interface RequestHandlers {
   onProgress?(text: string, fraction: number): void;
+  /** The request waits for a download, which can take many minutes; onProgress follows once it is over. */
+  onWaiting?(): void;
   onDelta?(text: string): void;
   /** The host put the request back in the queue; drop any text received so far. */
   onRestart?(): void;
@@ -132,6 +134,7 @@ export class HostClient {
     pending.heardAt = Date.now();
     pending.heard = true;
     if (message.kind === "progress") pending.handlers.onProgress?.(message.text, message.fraction);
+    else if (message.kind === "waiting") pending.handlers.onWaiting?.();
     else if (message.kind === "delta") pending.handlers.onDelta?.(message.text);
     else if (message.kind === "restart") pending.handlers.onRestart?.();
     else if (message.kind === "result") this.settle(message.id, (p) => p.resolve(message.result));

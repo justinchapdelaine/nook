@@ -491,3 +491,29 @@ test("an SVG file open in a tab says on the badge that it can't be translated", 
     expect(await serviceWorker.evaluate(() => chrome.action.getTitle({}))).toContain("can't translate on this page");
   }
 });
+
+test("a page being translated waits for a download started meanwhile, then carries on", async ({
+  context,
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  const article = await context.newPage();
+  await article.goto("http://example.com/article");
+  await article.evaluate(() => {
+    for (const n of [1, 2, 3]) {
+      const added = document.createElement("p");
+      added.id = `slow${n}`;
+      added.textContent = `Le chat slow dort ici ${n}.`;
+      document.body.prepend(added);
+    }
+  });
+  await pickTranslatePage(serviceWorker, article.url());
+  await expect.poll(() => finished(article)).toMatch(/^Translating/);
+  await page.getByRole("radio", { name: /Basic/ }).check();
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect.poll(() => finished(article)).toBe("Waiting for Nook's AI model to finish downloading…");
+  await expect.poll(() => finished(article), { timeout: 20_000 }).toBe("Translated from French.");
+  expect(await text(article, "#slow1")).toBe("LE CHAT SLOW DORT ICI 1.");
+});

@@ -28,6 +28,8 @@ export interface Job<T> {
    * the job starts again after being preempted.
    */
   run(signal: AbortSignal, attempt: number): Promise<T>;
+  /** Called when a long job starts ahead of this one (see tellWaiting). */
+  onWait?(): void;
 }
 
 export class CancelledError extends Error {
@@ -78,6 +80,11 @@ export class Scheduler {
     }
     this.pump();
     return { result, cancel: () => this.cancel(entry) };
+  }
+
+  /** For a job that will keep the others waiting long, as it starts: tells them so. */
+  tellWaiting(): void {
+    for (const { job } of this.waiting) job.onWait?.();
   }
 
   private insert(entry: Entry): void {

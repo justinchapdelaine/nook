@@ -143,6 +143,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       const result = scheduler.add({
         priority: "user",
         run: async () => {
+          scheduler.tellWaiting();
           const embedder = await embedderBuild();
           const languageModel = async (model: string) => {
             const build = await buildFor(model);
@@ -196,9 +197,6 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
   }
 
   function job(request: HostRequest, send: Send, id: number): Ticket<unknown> {
-    // It would wait in the queue behind the whole download, with nothing to say why.
-    if (downloads.size > 0 && (request.type === "generate" || request.type === "embed"))
-      return { result: Promise.reject(new HostError("downloading", "A model is still downloading")), cancel() {} };
     switch (request.type) {
       case "models": {
         // Only reads the cache, so it skips the GPU queue: the setup and settings pages shouldn't wait
@@ -244,10 +242,19 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
         });
       case "generate": {
         const { family, priority, ...rest } = request.request;
+        let waiting = false;
+        const onWait = () => {
+          if (!waiting) send({ id, kind: "waiting" });
+          waiting = true;
+        };
+        if (downloads.size > 0) onWait();
         return scheduler.add({
           priority,
           model: family,
+          onWait,
           run: async (signal, attempt): Promise<HostResults["generate"]> => {
+            if (waiting) send({ id, kind: "progress", text: "The download is over", fraction: 1 });
+            waiting = false;
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);
             if (loaded?.id !== build.id) {
@@ -269,6 +276,8 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       }
       case "embed": {
         const { texts } = request;
+        // Group tabs has another way to go on, so it hears at once rather than after the whole download.
+        if (downloads.size > 0) throw new HostError("downloading", "A model is still downloading");
         return scheduler.add({
           priority: "user",
           run: async (signal): Promise<HostResults["embed"]> => {

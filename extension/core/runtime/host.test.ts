@@ -83,18 +83,36 @@ describe("host", () => {
     expect((await done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
 
-  it("answers at once during a download, rather than after it", async () => {
+  it("says when replies wait for a download, those already under way included, then gives them", async () => {
     const engine = fakeEngine();
-    const { promise, resolve } = Promise.withResolvers<void>();
-    engine.loadEmbedder = () => promise;
     const host = createHost(engine, () => {});
-    const download = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
-    const reply = call(host, 1, 2, { id: 2, request: { type: "generate", request: generate("user") } });
-    const embed = call(host, 1, 3, { id: 3, request: { type: "embed", texts: ["a"] } });
-    for (const { done } of [reply, embed])
-      expect((await done).at(-1)).toMatchObject({ kind: "error", code: "downloading" });
+    await call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } }).done;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const load = engine.load;
+    engine.load = async (build, onProgress) => {
+      if (build.id.startsWith("Qwen3.5-4B")) await promise;
+      return load(build, onProgress);
+    };
+    // One is stopped part-way for the download, one was in the queue, and one comes after it.
+    const running = call(host, 1, 2, { id: 2, request: { type: "generate", request: generate("background") } });
+    const queued = call(host, 1, 3, { id: 3, request: { type: "generate", request: generate("background") } });
+    await new Promise((done) => setTimeout(done, 7));
+    const download = call(host, 2, 4, { id: 4, request: { type: "download", family: "Qwen3.5-4B" } });
+    const later = call(host, 3, 5, { id: 5, request: { type: "generate", request: generate("user") } });
+    const embed = call(host, 3, 6, { id: 6, request: { type: "embed", texts: ["a"] } });
+    // Group tabs can go on without its vectors, so it doesn't wait.
+    expect((await embed.done).at(-1)).toMatchObject({ kind: "error", code: "downloading" });
+    await new Promise((done) => setTimeout(done, 20));
     resolve();
-    expect((await download.done).at(-1)).toMatchObject({ kind: "result" });
+    await download.done;
+    for (const { done } of [running, queued, later]) {
+      const messages = await done;
+      const kinds = messages.map((message) => message.kind);
+      expect(kinds.filter((kind) => kind === "waiting")).toHaveLength(1);
+      // Told that the wait is over before the reply.
+      expect(messages[kinds.indexOf("waiting") + 1]).toMatchObject({ kind: "progress", fraction: 1 });
+      expect(messages.at(-1)).toMatchObject({ kind: "result", result: { finishReason: "stop" } });
+    }
   });
 
   it("passes on a load failure the user can act on", async () => {

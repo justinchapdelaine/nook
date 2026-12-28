@@ -190,8 +190,8 @@ export interface SummarizeOptions {
   title?: string;
   /** Called with the whole summary so far, each time it grows. */
   onText?(text: string): void;
-  /** Called while the model loads, with a fraction from 0 to 1. */
-  onLoading?(fraction: number): void;
+  /** Called while the model loads, with a fraction from 0 to 1, or undefined while the request waits for a download. */
+  onLoading?(fraction: number | undefined): void;
   /** For a text in parts: called as part `index` (from 1) of `count` is read. */
   onPart?(index: number, count: number): void;
   /** When the notes on the parts are too long for one request: called as group `index` (from 1) of `count` of them is combined. */

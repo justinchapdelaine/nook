@@ -83,7 +83,7 @@ export interface HostResults {
 export type HostErrorCode =
   /** The model must be downloaded first, from the setup page. */
   | "not-downloaded"
-  /** A download has the GPU until it ends, which can take many minutes. */
+  /** For an embedding: a download has the GPU until it ends, which can take many minutes. A reply waits for it instead (see "waiting"). */
   | "downloading"
   /** This browser or GPU has no WebGPU. */
   | "no-webgpu"
@@ -104,6 +104,8 @@ export type HostMessage =
   | { id: number; kind: "error"; error: string; code?: HostErrorCode; model?: string }
   /** Download or load progress, as text and a fraction from 0 to 1. */
   | { id: number; kind: "progress"; text: string; fraction: number }
+  /** A reply waits for a download, which can take many minutes. Progress, to 1 at least, follows once it is over. */
+  | { id: number; kind: "waiting" }
   /** Generated text so far is extended by `text`. */
   | { id: number; kind: "delta"; text: string }
   /** The request was put back in the queue to make way for user work; text so far is discarded. */

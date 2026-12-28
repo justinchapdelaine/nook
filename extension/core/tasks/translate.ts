@@ -65,8 +65,8 @@ export interface TranslateOptions {
   to: string;
   /** Called with the whole translation so far, each time it grows. */
   onText?(text: string): void;
-  /** Called while the model loads, with a fraction from 0 to 1. */
-  onLoading?(fraction: number): void;
+  /** Called while the model loads, with a fraction from 0 to 1, or undefined while the request waits for a download. */
+  onLoading?(fraction: number | undefined): void;
 }
 
 /** `unsure` is set when the reply, asked for twice, was still empty, in the wrong script or untranslated (see checksOut). */

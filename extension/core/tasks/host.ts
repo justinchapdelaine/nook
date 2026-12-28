@@ -63,8 +63,8 @@ export interface Reply {
 export interface ReplyHandlers {
   /** Called with the whole reply so far each time it changes, "" when the host starts it over. */
   onReply?(reply: string): void;
-  /** Called while the model loads, with a fraction from 0 to 1. */
-  onLoading?(fraction: number): void;
+  /** Called while the model loads, with a fraction from 0 to 1, or undefined while the request waits for a download. */
+  onLoading?(fraction: number | undefined): void;
   /**
    * Checks the reply so far; where it returns 0 or more, the reply is cut
    * there and the request stopped, and the result is the reply up to that
@@ -84,6 +84,7 @@ export function generate(request: GenerateRequest, handlers: ReplyHandlers = {})
     { type: "generate", request },
     {
       onProgress: (_text, fraction) => handlers.onLoading?.(fraction),
+      onWaiting: () => handlers.onLoading?.(undefined),
       onRestart: () => {
         reply = "";
         handlers.onReply?.("");

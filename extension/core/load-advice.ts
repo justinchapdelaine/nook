@@ -17,8 +17,6 @@ export function loadAdvice(
 ): string | undefined {
   if (reason === "no-webgpu")
     return "Translation, summaries and grouping by topic need WebGPU, which this browser or graphics card doesn't offer.";
-  if (reason === "downloading")
-    return "Nook is still downloading its AI model. Try again when the download has finished.";
   if (reason === "gpu-memory") {
     const lighter = family === undefined ? undefined : lighterFamily(family);
     return (
@@ -33,13 +31,16 @@ export function loadAdvice(
   return undefined;
 }
 
+/** What a translation or summary says while it waits for a download. */
+export const WAITING = "Waiting for Nook's AI model to finish downloading…";
+
 /** The full pages' advice without WebGPU, with what still works. */
 export const NO_WEBGPU = `${loadAdvice("no-webgpu")} You can still group tabs by site and close duplicate tabs.`;
 
 /** What went wrong with `what`, in words: advice when the user can act on it, else that it failed and why. `where` is as in loadAdvice. */
-export function explainFailure(what: string, error: unknown, family: ModelFamily, where?: string): string {
+export function explainFailure(what: string, error: unknown, family?: ModelFamily, where?: string): string {
   const message = error instanceof Error ? error.message : String(error);
   // Only a model the user picks has a lighter one to advise, so name the one that failed.
-  const { code = undefined, model = family.id } = error instanceof HostRequestError ? error : {};
+  const { code = undefined, model = family?.id } = error instanceof HostRequestError ? error : {};
   return loadAdvice(code, message, model, where) ?? `${what} failed: ${message}`;
 }
