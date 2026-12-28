@@ -49,13 +49,14 @@ const firstStep = () => (howOnly || download.state === "running" || download.sta
 const atEnd = () => step === steps.length || download.state === "unsupported";
 
 function statusText(): string {
-  if (download.state === "failed") return download.why;
+  const more =
+    step === 1 && companions > 0 ? ` also includes ${gigabytes(companions)} for translation and tab groups.` : "";
+  if (download.state === "failed") return more ? `${download.why} The download${more}` : download.why;
   if (download.state === "ready") return "Nook is ready to use";
   if (download.state === "running")
     return step === steps.length ? "Still downloading. This will continue if you close the page." : "Downloading…";
   if (step !== 1 || download.state !== "none") return "";
-  const more = companions > 0 ? ` It also includes ${gigabytes(companions)} for translation and tab groups.` : "";
-  return `The download starts when you click Next.${more}`;
+  return `The download starts when you click Next.${more && ` It${more}`}`;
 }
 
 function render(): void {

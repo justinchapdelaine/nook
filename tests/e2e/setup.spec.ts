@@ -118,6 +118,19 @@ test("a failed download says why, and can be tried again or changed to another m
   await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
 });
 
+test("when only the translator's download fails, the first step still says how much is to come", async ({
+  page,
+  extensionId,
+}) => {
+  await open(page, extensionId);
+  await failNextLoad(page, "network|Failed to fetch|Hy");
+  await button(page, "Next").click();
+  await expect(status(page)).toContainText("couldn't be downloaded");
+  await button(page, "Back").click();
+  await expect(page.locator("#models .size").nth(1)).toHaveText("Downloaded");
+  await expect(status(page)).toContainText("The download also includes 1.0 GB");
+});
+
 test("trying a failed download again keeps the model chosen in the settings meanwhile", async ({
   page,
   extensionId,
