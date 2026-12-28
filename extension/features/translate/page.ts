@@ -396,18 +396,19 @@ class PageSession {
   private sendLinks(): boolean {
     if (this.requests.size > 0) return false;
     this.placeLinks();
-    const words = this.linkWork
-      .flatMap((work) => work.words)
-      .find((w) => !this.wordsSent.has(w) && !cache.has(this.wordKey(w)));
-    if (words === undefined) return false;
-    this.wordsSent.add(words);
-    const request = translateBlock(words, { priority: "background", to: this.to });
+    const next = this.linkWork
+      .flatMap(({ words, from }) => words.map((w) => ({ words: w, from, key: this.wordKey(w, from) })))
+      .find(({ key }) => !this.wordsSent.has(key) && !cache.has(key));
+    if (next === undefined) return false;
+    const { words, from, key } = next;
+    this.wordsSent.add(key);
+    const request = translateBlock(words, { priority: "background", from, to: this.to });
     this.requests.add(request);
     request.result.then(
       (translation) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        if (translation !== undefined) remember(cache, this.wordKey(words), translation);
+        if (translation !== undefined) remember(cache, key, translation);
         void this.pump();
       },
       (error: unknown) => {
@@ -427,8 +428,8 @@ class PageSession {
   }
 
   /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
-  private wordKey(words: string): string {
-    return cacheKey("tag words", this.to, words);
+  private wordKey(words: string, from: string | undefined): string {
+    return cacheKey(`tag words ${from ?? ""}`, this.to, words);
   }
 
   /** Queues a piece for sendLinks when its translation lost the tags its text has, and they have words to look for. */
@@ -446,16 +447,17 @@ class PageSession {
   private placeLinks(): void {
     // The page's queued changes come first: one may have let go of a block here.
     this.flush();
-    const ready = (w: string) => this.wordsSent.has(w) || cache.has(this.wordKey(w));
+    const ready = ({ words, from }: LinkWork) =>
+      words.map((w) => this.wordKey(w, from)).every((key) => this.wordsSent.has(key) || cache.has(key));
     const alive = this.linkWork.filter(({ entry }) => entry.state === "pending" || entry.state === "translated");
-    const work = alive.filter(({ words }) => words.every(ready));
-    this.linkWork = alive.filter(({ words }) => !words.every(ready));
+    const work = alive.filter(ready);
+    this.linkWork = alive.filter((work) => !ready(work));
     this.linksDone += work.length;
     const changed = new Set<Entry>();
     for (const { entry, piece, from, words } of work) {
       const alone = new Map(
         words.flatMap((w) => {
-          const translation = cache.get(this.wordKey(w));
+          const translation = cache.get(this.wordKey(w, from));
           return translation === undefined ? [] : [[w, translation] as const];
         }),
       );

@@ -10,7 +10,7 @@ export interface TaskBubble extends BubbleView {
   readonly closed: boolean;
   /** Closing the bubble cancels `job`; a job started after it closed is cancelled at once. */
   track<T extends { cancel(): void }>(job: T): T;
-  /** For a task's onLoading: shows how far the model has loaded, announced the first time only. */
+  /** For a task's onLoading: shows how far the model has loaded, announced the first time only, then the status from before. */
   loading(fraction: number): void;
 }
 
@@ -31,6 +31,7 @@ export function openTaskBubble(anchor: DOMRect | undefined, label: string): Task
   let job: { cancel(): void } | undefined;
   let closed = false;
   let announced = false;
+  let status: Parameters<BubbleView["setStatus"]> = [""];
   const view = openBubble(anchor, label, () => {
     closed = true;
     job?.cancel();
@@ -47,7 +48,12 @@ export function openTaskBubble(anchor: DOMRect | undefined, label: string): Task
       if (closed) next.cancel();
       return next;
     },
+    setStatus(...next) {
+      status = next;
+      view.setStatus(...next);
+    },
     loading(fraction) {
+      if (fraction >= 1) return view.setStatus(status[0], status[1], false);
       view.setStatus(`Loading the model… ${Math.round(fraction * 100)}%`, true, !announced);
       announced = true;
     },

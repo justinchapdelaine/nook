@@ -252,7 +252,13 @@ function untranslatedTags(source: string, reply: string, reference: string) {
  * back and the tags (with words) put back of those lost, with samples to
  * check by eye, since nothing says where a tag belongs in a translation.
  */
-async function restoreTags(items: readonly FormattingItem[], placed: readonly string[], to: string, asks: Asks) {
+async function restoreTags(
+  items: readonly FormattingItem[],
+  placed: readonly string[],
+  from: string,
+  to: string,
+  asks: Asks,
+) {
   const lost = items.flatMap((item, i) => {
     const translation = placed[i] ?? "";
     return translation && hasTags(item.source) && !hasTags(translation)
@@ -260,8 +266,8 @@ async function restoreTags(items: readonly FormattingItem[], placed: readonly st
       : [];
   });
   const snippets = [...new Set(lost.flatMap(({ words }) => words))];
-  // Sent as the page sends them: no source language, and no check that the words changed (a name stays a name).
-  const alone = await translateAll(snippets, undefined, to, asks, async () => true);
+  // No check that the words changed: a name stays a name.
+  const alone = await translateAll(snippets, from, to, asks, async () => true);
   const translations = new Map(
     snippets.flatMap((text, i) => (alone.placed[i] ? [[text, alone.placed[i]] as const] : [])),
   );
@@ -296,7 +302,7 @@ async function scoreRule(items: readonly FormattingItem[], from: string, to: str
     asks,
     accept,
   );
-  const restoring = await restoreTags(items, tagged.placed, to, asks);
+  const restoring = await restoreTags(items, tagged.placed, from, to, asks);
   let kept = 0;
   let repairedCount = 0;
   let tagsChecked = 0;
