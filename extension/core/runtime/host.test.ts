@@ -117,14 +117,21 @@ describe("host", () => {
 
   it("tells replies that waited for a download why it failed", async () => {
     const engine = fakeEngine();
-    engine.load = async () => {
-      throw new HostError("network", "Failed to fetch");
+    engine.load = async (build) => {
+      if (build.id.startsWith("Qwen")) throw new HostError("network", "Failed to fetch");
+      throw new HostError("no-space", "The disk is full");
     };
     const host = createHost(engine, () => {});
     const download = call(host, 1, 1, { id: 1, request: { type: "download", family: "Qwen3.5-2B" } });
     const waited = call(host, 2, 2, { id: 2, request: { type: "generate", request: generate("user") } });
+    const translation = call(host, 2, 4, {
+      id: 4,
+      request: { type: "generate", request: generate("user", TRANSLATOR.id) },
+    });
     for (const { done } of [download, waited])
       expect((await done).at(-1)).toMatchObject({ kind: "error", code: "network" });
+    // Each hears about its own model.
+    expect((await translation.done).at(-1)).toMatchObject({ kind: "error", code: "no-space" });
     const after = call(host, 2, 3, { id: 3, request: { type: "generate", request: generate("user") } });
     expect((await after.done).at(-1)).toMatchObject({ kind: "error", code: "not-downloaded" });
   });
@@ -212,7 +219,7 @@ describe("host", () => {
     expect(status.at(-1)).toMatchObject({
       result: {
         families: expect.arrayContaining([
-          expect.objectContaining({ family: "Qwen3.5-2B", downloaded: false, downloading: true, loaded: false }),
+          expect.objectContaining({ family: "Qwen3.5-2B", downloaded: false, downloading: true }),
         ]),
       },
     });
