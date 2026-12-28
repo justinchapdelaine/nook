@@ -426,6 +426,16 @@ describe("host", () => {
       expect(engine.loads).toEqual([LOADED[1]]);
     });
 
+    it("leaves the report to the family when both fail, since a lighter family may work", async () => {
+      const engine = fakeEngine();
+      engine.load = async () => {
+        throw new HostError("gpu-memory", "The WebGPU device was lost");
+      };
+      const host = createHost(engine, () => {});
+      const reply = await send(host, 1, { type: "download", family: "Qwen3.5-2B" });
+      expect(reply.at(-1)).toMatchObject({ kind: "error", code: "gpu-memory", model: "Qwen3.5-2B" });
+    });
+
     it("is deleted with the last family, unloaded first", async () => {
       const engine = fakeEngine();
       const unload = vi.spyOn(engine, "unload");

@@ -163,7 +163,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
           const wanted = missing.length > 0 ? missing : languageModels;
           const whole = sizeOf(wanted);
           let before = 0;
-          /** Each model does its own work, so one that fails doesn't keep the others from arriving; the first failure is reported at the end. */
+          /** Each model does its own work, so one that fails doesn't keep the others from arriving. The last failure is reported at the end: the family's, if it failed, since a lighter one may work. */
           let failure: unknown;
           for (const { model, build, load } of wanted) {
             const start = before;
@@ -171,7 +171,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             await load((text, fraction) => {
               for (const follow of followers) follow(text, (start + fraction * build.downloadMB) / whole);
             }).catch((error: unknown) => {
-              failure ??= error instanceof HostError ? new HostError(error.code, error.message, model) : error;
+              failure = error instanceof HostError ? new HostError(error.code, error.message, model) : error;
             });
           }
           if (failure !== undefined) throw failure;
@@ -243,6 +243,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
         const { family, priority, ...rest } = request.request;
         return scheduler.add({
           priority,
+          model: family,
           run: async (signal, attempt): Promise<HostResults["generate"]> => {
             if (attempt > 0) send({ id, kind: "restart" });
             const build = await buildFor(family);

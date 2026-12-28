@@ -4,11 +4,24 @@
 // served. When user work arrives while background work runs, the
 // running job is stopped and put back at the front of its queue, to start
 // again from the beginning once the user work is done.
+//
+// Two language models share the GPU, and changing between them takes about
+// 2 s. A summary sends its parts one at a time, so with a page translating
+// at the same time every part would cost two changes. So the model at work
+// keeps its turn for a while, and a job for the other one waits a moment for
+// the next part to arrive.
 import type { Priority } from "./protocol";
+
+/** How long one model goes on while work of the same priority waits for another. */
+export const TURN_MS = 15_000;
+/** How long the GPU waits for more work for the model at work before another is loaded: time for a client to read a reply and send its next request. */
+export const LINGER_MS = 300;
 
 export interface Job<T> {
   /** Background jobs must be safe to stop part-way and run again from the start. */
   priority: Priority;
+  /** The language model the job runs on, when it runs on one. */
+  model?: string;
   /**
    * Does the work. `signal` aborts when the job is cancelled or preempted; the
    * job should stop soon after. `attempt` counts from 0 and goes up each time
@@ -46,6 +59,11 @@ export class Scheduler {
   private running: Entry | undefined;
   private nextSeq = 0;
   private busy = false;
+  /** The model of the last job that ran on one, when its turn is over, and when its last job ended. */
+  private model: string | undefined;
+  private turnEnds = 0;
+  private lastEnded = 0;
+  private lingering: ReturnType<typeof setTimeout> | undefined;
 
   /** Called when the scheduler goes from idle to busy and back. */
   constructor(private readonly onBusyChange: (busy: boolean) => void = () => {}) {}
@@ -82,16 +100,42 @@ export class Scheduler {
     this.updateBusy();
   }
 
+  /** The waiting job to run now: the first one, unless it needs another model while the one at work has its turn. */
+  private next(): Entry | undefined {
+    const [first] = this.waiting;
+    if (!first?.job.model || !this.model || first.job.model === this.model) return first;
+    const now = performance.now();
+    const turn = now < this.turnEnds;
+    const { priority } = first.job;
+    const same = this.waiting.find(({ job }) => job.priority === priority && job.model === this.model);
+    if (turn && same) return same;
+    // Background work always waits that moment: user work that arrives during its load would stop it, and the load be for nothing.
+    const linger = this.lastEnded + LINGER_MS - now;
+    if (linger <= 0 || !(turn || priority === "background")) return first;
+    this.lingering ??= setTimeout(() => {
+      this.lingering = undefined;
+      this.pump();
+    }, linger);
+    return undefined;
+  }
+
   private pump(): void {
     this.updateBusy();
     if (this.running) return;
-    const entry = this.waiting.shift();
+    const entry = this.next();
     if (!entry) return;
+    this.waiting.splice(this.waiting.indexOf(entry), 1);
     this.running = entry;
+    const { model } = entry.job;
+    if (model && model !== this.model) {
+      this.model = model;
+      this.turnEnds = performance.now() + TURN_MS;
+    }
     const controller = new AbortController();
     entry.controller = controller;
     const settle = (outcome: () => void) => {
       this.running = undefined;
+      if (model) this.lastEnded = performance.now();
       if (entry.cancelled) {
         entry.reject(new CancelledError());
       } else if (controller.signal.aborted) {
