@@ -69,6 +69,7 @@ export async function runFormatting(ctx: RunContext) {
     ["Qwen3.5-2B", ...(ctx.options.e9Small ? ["Qwen3.5-0.8B"] : [])],
     true,
   );
+  const wordings = ctx.options.e9Wordings ? undefined : MAIN_VARIANTS;
   const results: Record<string, unknown> = {};
   for (const family of families) {
     const model = usable(ctx, preferredVariant(ctx, family), family);
@@ -77,11 +78,7 @@ export async function runFormatting(ctx: RunContext) {
     const send: Send = async ({ messages, maxTokens, jsonSchema }) =>
       client.request(request(messages, maxTokens, jsonSchema ? { jsonSchema } : {}));
     // A model with its own prompt only gets the shipped rule and tags: the other wordings are for Nook's prompt.
-    const variants = model.translationOnly
-      ? (["shipped"] as const)
-      : ctx.options.e9Wordings
-        ? undefined
-        : MAIN_VARIANTS;
+    const variants = model.translationOnly ? (["shipped"] as const) : wordings;
     const languages: Record<string, unknown> = {};
     try {
       const run = await withModel(

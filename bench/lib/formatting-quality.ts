@@ -137,11 +137,7 @@ function decodeReply(reply: string, user: string, format: TagFormat, batch: bool
  */
 const mapTexts = (user: string, batch: boolean, change: (text: string) => string) =>
   batch
-    ? JSON.stringify(
-        Object.fromEntries(
-          Object.entries(JSON.parse(user) as Record<string, string>).map(([key, text]) => [key, change(text)]),
-        ),
-      )
+    ? JSON.stringify(JSON.parse(user), (_, value) => (typeof value === "string" ? change(value) : value))
     : change(user);
 
 /**
@@ -154,8 +150,8 @@ const withVariant =
   (send: Send, { rule, format }: Variant): Send =>
   async (request) => {
     const system = request.messages.find((m) => m.role === "system");
-    // Nook sends its tags as HTML (see toWire); the variant starts from Nook's own.
     const batch = request.jsonSchema !== undefined;
+    // Nook sends its tags as HTML (see toWire); the variant starts from Nook's own.
     const user = mapTexts(request.messages.at(-1)?.content ?? "", batch, fromWire);
     if (!hasTags(user)) return send(request);
     if (!system?.content.includes(TAG_RULE)) throw new Error("E9: the prompt no longer holds the shipped tag rule");

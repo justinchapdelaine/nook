@@ -116,13 +116,22 @@ async function refreshModels(): Promise<void> {
     row.insertCell().textContent = model.label;
     row.insertCell().textContent = `${(model.vramMB / 1024).toFixed(1)} GB`;
     const runnable = shaderF16() || !model.needsF16;
+    const source = model.packed
+      ? {
+          missing: "In this package, not unpacked",
+          action: "Unpack",
+          title: "Copies the model out of this package; downloads nothing",
+        }
+      : {
+          missing: "Not downloaded",
+          action: "Download",
+          title: `Downloads the weights from ${new URL(model.weights).host}`,
+        };
     row.insertCell().textContent = !runnable
       ? "Needs shader-f16, not on this GPU"
       : cached.has(model.id)
         ? "Downloaded"
-        : model.packed
-          ? "In this package, not unpacked"
-          : "Not downloaded";
+        : source.missing;
     const actions = row.insertCell();
     const button = document.createElement("button");
     button.type = "button";
@@ -131,10 +140,8 @@ async function refreshModels(): Promise<void> {
       button.textContent = "Delete";
       button.addEventListener("click", () => deleteModel(model.id));
     } else {
-      button.textContent = model.packed ? "Unpack" : "Download";
-      button.title = model.packed
-        ? "Copies the model out of this package; downloads nothing"
-        : `Downloads the weights from ${new URL(model.weights).host}`;
+      button.textContent = source.action;
+      button.title = source.title;
       button.addEventListener("click", () => download(model.id));
     }
     actions.append(button);

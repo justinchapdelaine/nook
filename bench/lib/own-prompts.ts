@@ -39,7 +39,7 @@ export const oneTextEach =
     if (!jsonSchema) return one(user);
     const translations: Record<string, string> = {};
     let totalMs = 0;
-    let finishReason: string | null | undefined = "stop";
+    let finishReason = "stop";
     for (const [key, text] of Object.entries(JSON.parse(user) as Record<string, string>)) {
       const reply = await one(text);
       translations[key] = reply.text.trim();

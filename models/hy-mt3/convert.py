@@ -56,12 +56,10 @@ def qwen3_config(config: dict) -> dict:
 def parameter_map(config, quantization) -> ExternMapping:
     """MLC's own Qwen3 name mapping, with Hy-MT3's names for the two norms inside attention."""
     mapping = qwen3_loader.huggingface(config, quantization)
-    renamed = {".q_norm.": ".query_layernorm.", ".k_norm.": ".key_layernorm."}
     for names in mapping.param_map.values():
-        for i, name in enumerate(names):
-            for ours, theirs in renamed.items():
-                name = name.replace(ours, theirs)
-            names[i] = name
+        names[:] = [
+            name.replace(".q_norm.", ".query_layernorm.").replace(".k_norm.", ".key_layernorm.") for name in names
+        ]
     return mapping
 
 
