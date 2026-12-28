@@ -11,7 +11,7 @@ test.beforeEach(async ({ context, extensionId }) => {
 
 test("the settings page lists the shortcuts and shows tab access", async ({ context }) => {
   const page = context.pages()[0] as Page;
-  await expect(page.locator("#access")).toContainText("can read your tabs");
+  await expect(page.locator("#access")).toContainText("can see the titles and addresses of your tabs");
   await expect(page.locator("#shortcuts dd")).toHaveText([
     "Translate the selected text",
     "Translate the page, or show the original",

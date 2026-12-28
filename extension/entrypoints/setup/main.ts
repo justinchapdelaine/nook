@@ -1,0 +1,192 @@
+// Setup page: opened once when Nook is installed, and again when a feature
+// needs a model that isn't downloaded. Step 1 picks the model and starts its
+// download, which goes on in the background while the other steps show how to
+// use Nook. With #how in its address (the settings page's link), it shows
+// only those steps.
+
+import { explainFailure, loadAdvice } from "../../core/load-advice";
+import { downloadWith, FAMILIES, findFamily, gigabytes, type ModelFamily } from "../../core/models";
+import { HostClient, HostRequestError } from "../../core/runtime/client";
+import type { ModelsStatus } from "../../core/runtime/protocol";
+import { getSettings, updateSettings } from "../../core/settings";
+
+const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
+const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
+
+const steps = [...document.querySelectorAll<HTMLElement>("[data-step]")];
+const back = $<HTMLButtonElement>("#back");
+const next = $<HTMLButtonElement>("#next");
+const dots = $<HTMLElement>("#dots");
+const status = $<HTMLElement>("#status");
+const progress = $<HTMLProgressElement>("#progress");
+const retry = $<HTMLButtonElement>("#retry");
+
+/** Only the steps that show how to use Nook, with nothing to download. */
+const howOnly = location.hash === "#how";
+
+type Download =
+  | { state: "none" | "ready" | "unsupported" }
+  | { state: "running"; family: ModelFamily }
+  | { state: "failed"; family: ModelFamily; why: string };
+
+let download: Download = { state: "none" };
+let step = howOnly ? 2 : 1;
+
+const client = new HostClient();
+
+/** The first step Back can reach: the model can't change once its download runs or is done. */
+const firstStep = () => (howOnly || download.state === "running" || download.state === "ready" ? 2 : 1);
+/** Nothing more to show: the last step, or a device that can't run a model. */
+const atEnd = () => step === steps.length || download.state === "unsupported";
+
+function statusText(): string {
+  if (download.state === "failed") return download.why;
+  if (download.state === "ready") return "Nook is ready to use";
+  if (download.state === "running")
+    return step === steps.length ? "Still downloading. This will continue if you close the page." : "Downloading…";
+  return step === 1 && download.state === "none" ? "The download starts when you click Next." : "";
+}
+
+function render(): void {
+  for (const each of steps) each.hidden = Number(each.dataset.step) !== step;
+  back.hidden = step <= firstStep();
+  next.textContent = atEnd() ? "Done" : "Next";
+  // The status is a live region, so leave it alone when the text is the same.
+  const text = statusText();
+  if (status.textContent !== text) status.textContent = text;
+  progress.hidden = download.state !== "running";
+  retry.hidden = download.state !== "failed" || step === 1;
+  dots.hidden = download.state === "unsupported";
+  const shown = howOnly ? steps.slice(1) : steps;
+  dots.replaceChildren(
+    ...shown.map((each) => {
+      const dot = document.createElement("span");
+      dot.classList.toggle("current", !each.hidden);
+      return dot;
+    }),
+  );
+  dots.ariaLabel = `Step ${shown.findIndex((each) => !each.hidden) + 1} of ${shown.length}`;
+}
+
+/** Shows a step, and moves focus to its heading so a screen reader reads it. */
+function show(to: number): void {
+  step = to;
+  render();
+  steps[to - 1]?.querySelector("h1")?.focus();
+}
+
+/** Starts the family's download, or follows the one already under way. It keeps going if this page closes. */
+async function follow(family: ModelFamily, before?: Promise<void>): Promise<void> {
+  download = { state: "running", family };
+  progress.value = 0;
+  try {
+    await before;
+    await client.request(
+      { type: "download", family: family.id },
+      {
+        onProgress: (_text, fraction) => {
+          progress.value = fraction;
+        },
+      },
+    ).result;
+    download = { state: "ready" };
+  } catch (error) {
+    download = { state: "failed", family, why: explainFailure("The download", error, family) };
+  }
+  render();
+}
+
+function showFamilies(chosen: string): void {
+  $("#models").append(
+    ...FAMILIES.map((family) => {
+      const card = document.createElement("label");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "model";
+      radio.value = family.id;
+      radio.checked = family.id === chosen;
+      const name = document.createElement("strong");
+      name.textContent = family.name;
+      const model = document.createElement("span");
+      model.className = "model";
+      model.textContent = family.label;
+      const size = document.createElement("span");
+      size.className = "size";
+      const note = document.createElement("span");
+      note.textContent = family.note;
+      card.append(radio, name, model, size, note);
+      return card;
+    }),
+  );
+}
+
+/** The size on each card: everything Next would download, less what a failed download left here. */
+function showSizes(here?: ModelsStatus): void {
+  for (const [i, size] of document.querySelectorAll("#models .size").entries())
+    size.textContent = `${gigabytes(downloadWith(FAMILIES[i] as ModelFamily, here))} download`;
+}
+
+/** Looks at what is downloaded already, for a page opened after the first time. */
+async function check(chosen: string): Promise<void> {
+  let here: ModelsStatus;
+  try {
+    here = await client.request({ type: "models" }).result;
+  } catch (error) {
+    if (!(error instanceof HostRequestError && error.code === "no-webgpu")) throw error;
+    if (howOnly) return;
+    $<HTMLElement>("#choose").hidden = true;
+    $("#intro").textContent =
+      `${loadAdvice("no-webgpu")} You can still group tabs by site and close duplicate tabs: right-click a tab and choose Nook.`;
+    download = { state: "unsupported" };
+    return render();
+  }
+  // The user pressed Next before this answered.
+  if (download.state !== "none") return;
+  const running = here.families.find((each) => each.downloading);
+  const family = running && findFamily(running.family);
+  if (family) {
+    void follow(family);
+    return show(2);
+  }
+  if (howOnly) return;
+  if (!here.families.some((each) => each.downloaded)) return showSizes(here);
+  const complete =
+    here.translatorDownloaded &&
+    here.embedderDownloaded &&
+    here.families.some((each) => each.family === chosen && each.downloaded);
+  // With only part of the models missing, the settings page says which and offers just that.
+  if (!complete) return location.replace("/options.html#model");
+  download = { state: "ready" };
+  show(2);
+}
+
+/** Closes this tab, after opening a new one if it is the window's last, so the window stays. */
+async function close(): Promise<void> {
+  const [tab, tabs] = await Promise.all([chrome.tabs.getCurrent(), chrome.tabs.query({ currentWindow: true })]);
+  if (tabs.length === 1) await chrome.tabs.create({});
+  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+}
+
+$("#setup").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (atEnd()) return void close().catch(logError("closing the setup page"));
+  if (step === 1) {
+    const family = findFamily($<HTMLInputElement>("#models input:checked").value) as ModelFamily;
+    void follow(family, updateSettings({ model: family.id }));
+  }
+  show(step + 1);
+});
+back.addEventListener("click", () => show(step - 1));
+retry.addEventListener("click", () => {
+  if (download.state !== "failed") return;
+  void follow(download.family);
+  // The pressed button hides, which would drop focus to the page.
+  next.focus();
+  render();
+});
+
+const { model } = await getSettings();
+showFamilies(model);
+showSizes();
+render();
+check(model).catch(logError("checking the models"));

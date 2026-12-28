@@ -112,7 +112,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
       .catch((error: unknown) => console.warn("Nook: couldn't unload the embedding model", error));
   }
 
-  /** Fails with "not-downloaded" when a build's files aren't there. Only the settings page's download, which the user agreed to, may fetch them. */
+  /** Fails with "not-downloaded" when a build's files aren't there. Only a download from the setup or settings page, which the user agreed to, may fetch them. */
   async function requireDownloaded(build: ModelBuild | EmbedderBuild, label: string): Promise<void> {
     if (!(await engine.isCached(build))) throw new HostError("not-downloaded", `${label} isn't downloaded yet`);
   }

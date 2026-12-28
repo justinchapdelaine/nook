@@ -1,6 +1,6 @@
 /*
  * Nook's shared page styles: how text, buttons and form controls look on
- * any full page Nook shows (the settings page, and Nook Bench). Pages add
+ * any full page Nook shows (the setup and settings pages, and Nook Bench). Pages add
  * only their own layout. The values come from the tokens.
  */
 @import "./tokens.css";
@@ -16,6 +16,12 @@
 
 body {
   margin: 0;
+  /* Chromium gives an extension's pages a smaller text size than web pages. */
+  font-size: 1rem;
+}
+
+a {
+  color: var(--nook-accent);
 }
 
 h1,
@@ -76,7 +82,7 @@ input[type="text"] {
   resize: vertical;
 }
 
-:is(button, select, textarea, input):focus-visible {
+:is(a, button, select, textarea, input):focus-visible {
   outline: 2px solid var(--nook-focus);
   outline-offset: 2px;
 }

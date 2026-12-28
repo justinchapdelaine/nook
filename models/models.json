@@ -1,5 +1,5 @@
 {
-  "$comment": "The models Nook ships, shared by the extension and the bench. model_lib files ship in each package (fetched by scripts/fetch-model-libs.ts and checked against sha256); only weights are downloaded, from the weights URL. Each family is what the user picks; its builds are the GPU variants (q4f16 needs shader-f16, q4f32 doesn't). Build records follow WebLLM 0.2.89's catalogue, including its overrides. downloadMB is the size of the weights on Hugging Face. contextWindow is the one window the extension loads every family with, for every task; changing it means reloading the model.",
+  "$comment": "The models Nook ships, shared by the extension and the bench. model_lib files ship in each package (fetched by scripts/fetch-model-libs.ts and checked against sha256); only weights are downloaded, from the weights URL. Each family is what the user picks, listed in the order the pages show them: name and note are what the pages say about it, label is the model's own name. defaultFamily is chosen until the user picks another. A family's builds are the GPU variants (q4f16 needs shader-f16, q4f32 doesn't). Build records follow WebLLM 0.2.89's catalogue, including its overrides. downloadMB is the size of the weights on Hugging Face. contextWindow is the one window the extension loads every family with, for every task; changing it means reloading the model.",
   "libSource": "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/web-llm-models/v0_2_87/base/",
   "contextWindow": 8192,
   "embedder": {
@@ -62,11 +62,55 @@
       }
     ]
   },
+  "defaultFamily": "Qwen3.5-2B",
   "families": [
+    {
+      "id": "Qwen3.5-0.8B",
+      "label": "Qwen3.5 0.8B",
+      "name": "Basic",
+      "note": "The smallest download, but summaries are less accurate.",
+      "builds": [
+        {
+          "id": "Qwen3.5-0.8B-q4f16_1-MLC",
+          "label": "Qwen3.5 0.8B (q4f16)",
+          "weights": "https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f16_1-MLC",
+          "lib": "Qwen3.5-0.8B-q4f16_1_cs1k-webgpu.wasm",
+          "sha256": "39623bb05581e04616debfd762b8ea0d0f2d641b3afa8ac1df902aac0dfdb04e",
+          "needsF16": true,
+          "vramMB": 1629,
+          "overrides": {
+            "context_window_size": 4096,
+            "max_history_size": 1,
+            "conv_config": {
+              "stop_token_ids": [248046, 248044]
+            }
+          },
+          "downloadMB": 447
+        },
+        {
+          "id": "Qwen3.5-0.8B-q4f32_1-MLC",
+          "label": "Qwen3.5 0.8B (q4f32)",
+          "weights": "https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f32_1-MLC",
+          "lib": "Qwen3.5-0.8B-q4f32_1_cs1k-webgpu.wasm",
+          "sha256": "f30fcfe254da619b356e201be00d4275123ea20afcd57d7a01f1e90a5b04f023",
+          "needsF16": false,
+          "vramMB": 1894,
+          "overrides": {
+            "context_window_size": 4096,
+            "max_history_size": 1,
+            "conv_config": {
+              "stop_token_ids": [248046, 248044]
+            }
+          },
+          "downloadMB": 447
+        }
+      ]
+    },
     {
       "id": "Qwen3.5-2B",
       "label": "Qwen3.5 2B",
-      "note": "Recommended.",
+      "name": "Recommended",
+      "note": "Good summaries, with a medium-sized download.",
       "builds": [
         {
           "id": "Qwen3.5-2B-q4f16_1-MLC",
@@ -107,7 +151,8 @@
     {
       "id": "Qwen3.5-4B",
       "label": "Qwen3.5 4B",
-      "note": "Better summaries and names for tab groups, for graphics cards with more memory. It is slower.",
+      "name": "Best quality",
+      "note": "The best summaries, but slower. Needs a graphics card with plenty of memory.",
       "builds": [
         {
           "id": "Qwen3.5-4B-q4f16_1-MLC",
@@ -142,47 +187,6 @@
             }
           },
           "downloadMB": 2390
-        }
-      ]
-    },
-    {
-      "id": "Qwen3.5-0.8B",
-      "label": "Qwen3.5 0.8B",
-      "note": "A smaller download. Its summaries are noticeably worse.",
-      "builds": [
-        {
-          "id": "Qwen3.5-0.8B-q4f16_1-MLC",
-          "label": "Qwen3.5 0.8B (q4f16)",
-          "weights": "https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f16_1-MLC",
-          "lib": "Qwen3.5-0.8B-q4f16_1_cs1k-webgpu.wasm",
-          "sha256": "39623bb05581e04616debfd762b8ea0d0f2d641b3afa8ac1df902aac0dfdb04e",
-          "needsF16": true,
-          "vramMB": 1629,
-          "overrides": {
-            "context_window_size": 4096,
-            "max_history_size": 1,
-            "conv_config": {
-              "stop_token_ids": [248046, 248044]
-            }
-          },
-          "downloadMB": 447
-        },
-        {
-          "id": "Qwen3.5-0.8B-q4f32_1-MLC",
-          "label": "Qwen3.5 0.8B (q4f32)",
-          "weights": "https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f32_1-MLC",
-          "lib": "Qwen3.5-0.8B-q4f32_1_cs1k-webgpu.wasm",
-          "sha256": "f30fcfe254da619b356e201be00d4275123ea20afcd57d7a01f1e90a5b04f023",
-          "needsF16": false,
-          "vramMB": 1894,
-          "overrides": {
-            "context_window_size": 4096,
-            "max_history_size": 1,
-            "conv_config": {
-              "stop_token_ids": [248046, 248044]
-            }
-          },
-          "downloadMB": 447
         }
       ]
     }

@@ -1,0 +1,152 @@
+// The setup page a new user sees: choosing a model, its download in the
+// background, and the steps that show how to use Nook.
+
+import type { Page } from "@playwright/test";
+import { CACHE, NO_WEBGPU } from "./fake-engine-keys";
+import { expect, nookTest as test } from "./fixtures";
+import { download, failNextLoad, settings, slowNextCheck, storedSettings } from "./translate-helpers";
+
+const open = (page: Page, extensionId: string, hash = "") =>
+  page.goto(`chrome-extension://${extensionId}/setup.html${hash}`);
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const status = (page: Page) => page.locator("#status");
+
+test("the setup downloads the chosen model while it shows how to use Nook, then closes", async ({
+  context,
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  // The 0.8B model takes a few seconds to "download", long enough to go through the steps.
+  await open(page, extensionId);
+  await expect(heading(page)).toHaveText("Choose an AI model");
+  await expect(page.locator("#models label")).toContainText(["1.6 GB download", "2.3 GB download", "3.6 GB download"]);
+  await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
+  await expect(status(page)).toHaveText("The download starts when you click Next.");
+  await expect(button(page, "Back")).toBeHidden();
+  await page.getByRole("radio", { name: /Basic/ }).check();
+  await button(page, "Next").click();
+
+  // The heading takes the focus, so a screen reader reads the new step.
+  await expect(heading(page)).toHaveText("Translate selected text");
+  await expect(heading(page)).toBeFocused();
+  await expect(status(page)).toHaveText("Downloading…");
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  // The model can't change once its download runs.
+  await expect(button(page, "Back")).toBeHidden();
+  expect((await storedSettings(serviceWorker)).model).toBe("Qwen3.5-0.8B");
+
+  await button(page, "Next").click();
+  await expect(heading(page)).toHaveText("Summarize or translate a page");
+  await button(page, "Back").click();
+  await expect(heading(page)).toHaveText("Translate selected text");
+  await button(page, "Next").click();
+  await button(page, "Next").click();
+  await expect(heading(page)).toHaveText("Group your tabs");
+  await expect(status(page)).toHaveText("Still downloading. This will continue if you close the page.");
+  await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
+  await expect(page.getByRole("progressbar")).toBeHidden();
+
+  await context.newPage();
+  const closed = page.waitForEvent("close");
+  await button(page, "Done").click();
+  await closed;
+});
+
+test("closing the setup keeps the download going, and opening it again follows it", async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  await open(page, extensionId);
+  await page.getByRole("radio", { name: /Basic/ }).check();
+  await button(page, "Next").click();
+  await expect(status(page)).toHaveText("Downloading…");
+  await page.close();
+  const reopened = await context.newPage();
+  await open(reopened, extensionId);
+  await expect(heading(reopened)).toHaveText("Translate selected text");
+  await expect(status(reopened)).toHaveText("Downloading…");
+  await expect(status(reopened)).toHaveText("Nook is ready to use", { timeout: 10_000 });
+  // With everything downloaded, there is nothing to choose.
+  await reopened.reload();
+  await expect(heading(reopened)).toHaveText("Translate selected text");
+  await expect(status(reopened)).toHaveText("Nook is ready to use");
+});
+
+test("a failed download says why, and can be tried again or changed to another model", async ({
+  page,
+  extensionId,
+}) => {
+  await open(page, extensionId);
+  await failNextLoad(page, "network|Failed to fetch");
+  await button(page, "Next").click();
+  await expect(status(page)).toContainText("The model's files couldn't be downloaded.");
+  await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
+  await button(page, "Try again").click();
+  await expect(status(page)).toContainText("switch to the Basic model");
+  await button(page, "Back").click();
+  await page.getByRole("radio", { name: /Basic/ }).check();
+  await button(page, "Next").click();
+  await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
+});
+
+test("pressing Next before Nook knows what is downloaded still starts the download", async ({ page, extensionId }) => {
+  await open(page, extensionId);
+  const checking = await slowNextCheck(page);
+  await page.reload();
+  await checking();
+  await button(page, "Next").click();
+  await expect(status(page)).toHaveText("Nook is ready to use");
+  // The slow check has answered by now, and changed nothing.
+  await page.waitForTimeout(1500);
+  await expect(heading(page)).toHaveText("Translate selected text");
+  await expect(status(page)).toHaveText("Nook is ready to use");
+});
+
+test("without WebGPU, the setup says so and has nothing to download", async ({ page, extensionId, serviceWorker }) => {
+  // The model host remembers what the GPU offers, so close the one the install's setup page opened.
+  await serviceWorker.evaluate(() => chrome.offscreen.closeDocument().catch(() => {}));
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.evaluate(async ([cache, key]) => (await caches.open(cache)).put(key, new Response("")), [
+    CACHE,
+    NO_WEBGPU,
+  ] as const);
+  await open(page, extensionId);
+  await expect(page.locator("#intro")).toContainText("need WebGPU");
+  await expect(page.locator("#models")).toBeHidden();
+  await expect(button(page, "Done")).toBeVisible();
+});
+
+test("with another model downloaded than the chosen one, the setup leaves it to the settings", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await settings(serviceWorker, { model: "Qwen3.5-4B" });
+  await open(page, extensionId);
+  await expect(page).toHaveURL(/\/options\.html#model$/);
+  await expect(page.locator("#model-status")).toContainText("The download is 2.4 GB");
+});
+
+test("the settings link to the steps that show how to use Nook, without the download", async ({
+  context,
+  page,
+  extensionId,
+}) => {
+  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "How to use Nook" }).click();
+  const how = await opened;
+  await expect(heading(how)).toHaveText("Translate selected text");
+  await expect(how.getByRole("img", { name: "Step 1 of 3" })).toBeVisible();
+  await expect(status(how)).toBeEmpty();
+  await expect(button(how, "Back")).toBeHidden();
+  await button(how, "Next").click();
+  await button(how, "Next").click();
+  const closed = how.waitForEvent("close");
+  await button(how, "Done").click();
+  await closed;
+});

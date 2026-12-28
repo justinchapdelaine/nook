@@ -14,7 +14,7 @@ export type EmbedderBuild = (typeof config.embedder.builds)[number];
 /** One context window for every task a family does; changing it means reloading the model. */
 export const CONTEXT_WINDOW: number = config.contextWindow;
 
-/** The families the user picks from, in the settings page's order. Each has an id (which settings store), a label and a note for that page, and its builds. */
+/** The families the user picks from, in the order the pages list them. Each has an id (which settings store), the model's own name (label), what the pages call it (name) and say about it (note), and its builds. */
 export const FAMILIES: ModelFamily[] = config.families;
 
 /**
@@ -43,8 +43,14 @@ export const EMBED_MAX_TOKENS = EMBEDDER.maxTokens - EMBEDDER.wrap.length;
 export const downloadOf = (family: { builds: { downloadMB: number }[] }) =>
   Math.max(...family.builds.map((b) => b.downloadMB));
 
-/** The default model: the first in the list. */
-export const DEFAULT_FAMILY = (FAMILIES[0] as ModelFamily).id;
+/** Size of what picking a family downloads, in MB: its own files, and those of the models that come with it when they aren't here yet. */
+export const downloadWith = (family: ModelFamily, here = { translatorDownloaded: false, embedderDownloaded: false }) =>
+  downloadOf(family) +
+  (here.translatorDownloaded ? 0 : downloadOf(TRANSLATOR)) +
+  (here.embedderDownloaded ? 0 : downloadOf(EMBEDDER));
+
+/** The model chosen until the user picks another. */
+export const DEFAULT_FAMILY: string = config.defaultFamily;
 
 export function findFamily(id: string): ModelFamily | undefined {
   return FAMILIES.find((f) => f.id === id);

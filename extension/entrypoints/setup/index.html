@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Set up Nook</title>
+    <link rel="icon" href="../../assets/icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <!-- Submitting, with the button or Enter, goes to the next step (main.ts). The pictures are drawn
+         here rather than saved as images, so they stay sharp, follow the dark theme and change with Nook. -->
+    <form id="setup">
+      <main>
+        <section data-step="1">
+          <header>
+            <h1 tabindex="-1">Choose an AI model</h1>
+            <p id="intro">
+              Nook needs an AI model to work. It runs on your computer, so the pages you read stay private.
+            </p>
+          </header>
+          <div class="stage" id="choose">
+            <fieldset id="models">
+              <legend>AI model</legend>
+            </fieldset>
+          </div>
+        </section>
+
+        <section data-step="2" hidden>
+          <header>
+            <h1 tabindex="-1">Translate selected text</h1>
+            <p>
+              Select the text, right-click it, and choose Translate selection. The translation appears below the text.
+            </p>
+          </header>
+          <div class="stage">
+            <div
+              class="picture selection"
+              role="img"
+              aria-label="Selected French text, the right-click menu, and the English translation below the text."
+            >
+              <div class="window">
+                <div class="strip"><span class="tab current">Le café du coin</span></div>
+                <div class="text">
+                  <strong>Le café du coin</strong>
+                  <p><mark>Le café ouvre tous les jours à sept heures. Le dimanche, il ferme à midi.</mark></p>
+                </div>
+              </div>
+              <div class="bubble">
+                <div class="status"><span>Translated from French</span><span class="close">×</span></div>
+                <p>The café opens every day at seven. On Sundays, it closes at noon.</p>
+              </div>
+              <div class="menus">
+                <div class="menu">
+                  <div>Back</div>
+                  <div>Reload</div>
+                  <div class="picked"><span>Nook</span><span>›</span></div>
+                </div>
+                <div class="menu sub">
+                  <div class="picked">Translate selection</div>
+                  <div>Summarize selection</div>
+                </div>
+                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true">
+                  <path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section data-step="3" hidden>
+          <header>
+            <h1 tabindex="-1">Summarize or translate a page</h1>
+            <p>Right-click a blank area of the page, then choose Summarize page or Translate page.</p>
+          </header>
+          <div class="stage">
+            <div
+              class="picture page"
+              role="img"
+              aria-label="An article, the right-click menu, and a short summary in the corner of the page."
+            >
+              <div class="window">
+                <div class="strip"><span class="tab current">Beekeeping in the city</span></div>
+                <div class="text">
+                  <strong>Beekeeping in the city</strong>
+                  <p>
+                    More people in cities are keeping bees on their roofs. Parks and gardens have flowers from March to
+                    October, so the bees have plenty of food. Most people start with one hive, which takes about an hour
+                    a week to look after. Many cities have a local club that lends equipment and helps beginners.
+                  </p>
+                </div>
+              </div>
+              <div class="menus">
+                <div class="menu">
+                  <div>Back</div>
+                  <div>Reload</div>
+                  <div class="picked"><span>Nook</span><span>›</span></div>
+                </div>
+                <div class="menu sub">
+                  <div>Translate page</div>
+                  <div class="picked">Summarize page</div>
+                </div>
+                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true">
+                  <path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" />
+                </svg>
+              </div>
+              <div class="bubble">
+                <div class="status"><span>Summary of the page</span><span class="close">×</span></div>
+                <p>More people are keeping bees on city roofs.</p>
+                <ul>
+                  <li>One hive takes about an hour a week.</li>
+                  <li>Local clubs help beginners get started.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section data-step="4" hidden>
+          <header>
+            <h1 tabindex="-1">Group your tabs</h1>
+            <p>Right-click a tab and choose Group tabs. Nook puts tabs about the same topic together.</p>
+          </header>
+          <div class="stage">
+            <div
+              class="picture tabs"
+              role="img"
+              aria-label="Five mixed tabs, the right-click menu on a tab, and the same tabs sorted into two named groups."
+            >
+              <div class="window">
+                <div class="strip">
+                  <span class="tab current">Flights to Lisbon</span>
+                  <span class="tab">Lemon pasta</span>
+                  <span class="tab">Lisbon trams</span>
+                  <span class="tab">Focaccia</span>
+                  <span class="tab">Where to stay</span>
+                </div>
+              </div>
+              <div class="menus">
+                <div class="menu">
+                  <div>New tab</div>
+                  <div>Reload</div>
+                  <div class="picked"><span>Nook</span><span>›</span></div>
+                </div>
+                <div class="menu sub">
+                  <div class="picked">Group tabs</div>
+                  <div>Close duplicates</div>
+                  <div>Undo last change</div>
+                </div>
+                <svg class="pointer" viewBox="0 0 20 24" aria-hidden="true">
+                  <path d="M2 1v18l5-4.5 3.2 7.5 3.4-1.5-3.2-7.2H17z" />
+                </svg>
+              </div>
+              <div class="window after">
+                <div class="strip">
+                  <span class="group blue">Lisbon trip</span>
+                  <span class="tab blue current">Flights to Lisbon</span>
+                  <span class="tab blue">Lisbon trams</span>
+                  <span class="tab blue">Where to stay</span>
+                  <span class="group green">Recipes</span>
+                  <span class="tab green">Lemon pasta</span>
+                  <span class="tab green">Focaccia</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <button type="button" id="back" hidden>Back</button>
+        <div id="dots" role="img"></div>
+        <button type="submit" id="next" class="primary">Next</button>
+        <div id="download">
+          <span id="status" role="status">The download starts when you click Next.</span>
+          <progress id="progress" max="1" value="0" aria-label="Download progress" hidden></progress>
+          <button type="button" id="retry" hidden>Try again</button>
+        </div>
+      </footer>
+    </form>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

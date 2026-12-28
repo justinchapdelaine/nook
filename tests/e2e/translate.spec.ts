@@ -11,11 +11,14 @@ import {
   PANEL_COLORS,
   panelColors,
   pickTranslateSelection,
+  READY,
   settings,
   slowNextCheck,
   storedSettings,
   translateOn,
 } from "./translate-helpers";
+
+const NOT_DOWNLOADED = /^This model isn't downloaded yet\. The download is 2\.3 GB\./;
 
 test.beforeEach(async ({ serviceWorker }) => {
   await settings(serviceWorker, { targetLanguage: "en" });
@@ -26,48 +29,44 @@ test("the settings page downloads and deletes the model, and says the download i
   extensionId,
 }) => {
   await openSettings(page, extensionId);
-  await expect(page.locator("#model")).toContainText("That download is the only time Nook uses the network");
-  await expect(page.locator("#model-status")).toHaveText(
-    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
-  );
+  await expect(page.locator("#model")).toContainText("Downloading is the only time Nook uses the internet");
+  await expect(page.locator("#model-status")).toHaveText(NOT_DOWNLOADED);
   await expect(page.getByRole("radio", { name: /Qwen3\.5 2B/ })).toBeChecked();
-  await expect(page.getByText(/Qwen3\.5 0\.8B.*summaries are noticeably worse/)).toBeVisible();
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  // Each row gives the model's own size; the status gives all of the download.
+  await expect(page.locator("#models .choice")).toContainText(["0.4 GB", "1.1 GB", "2.4 GB"]);
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY);
   // The pressed button hid while it worked, so keyboard focus moves to the one shown now.
   await expect(page.getByRole("button", { name: "Delete all models" })).toBeFocused();
   await page.reload();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await expect(page.locator("#model-status")).toHaveText(READY);
   await page.getByRole("button", { name: "Delete all models" }).click();
-  await expect(page.locator("#model-status")).toHaveText(
-    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
-  );
+  await expect(page.locator("#model-status")).toHaveText(NOT_DOWNLOADED);
 });
 
-test("translating before the model is downloaded opens the download step", async ({ context, page, serviceWorker }) => {
-  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+test("translating before the model is downloaded opens the setup page", async ({ context, page, serviceWorker }) => {
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/setup.html"));
   await translateOn(page, serviceWorker, "/french");
   await opened;
   await expect.poll(async () => (await bubble(page))?.status).toContain("needs to download a model");
 });
 
-test("asking again before the model is downloaded goes back to the open settings tab rather than opening another", async ({
+test("asking again before the model is downloaded goes back to Nook's open tab rather than opening another", async ({
   context,
   page,
   extensionId,
   serviceWorker,
 }) => {
-  const settingsTabs = () =>
-    context.pages().filter((p) => p.url().startsWith(`chrome-extension://${extensionId}/options.html`));
-  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  const nookTabs = () => context.pages().filter((p) => /^chrome-extension:.*\/(setup|options)\.html/.test(p.url()));
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/setup.html"));
   await translateOn(page, serviceWorker, "/french");
   const setup = await opened;
-  // The user scrolls elsewhere on the settings page, or reloads it without the model step's address.
+  // The user goes to the settings in that tab instead.
   await openSettings(setup, extensionId);
   await page.bringToFront();
   await translateOn(page, serviceWorker, "/french");
-  await expect.poll(() => setup.url()).toMatch(/\/options\.html#model$/);
-  expect(settingsTabs()).toHaveLength(1);
+  await expect.poll(() => setup.url()).toMatch(/\/setup\.html$/);
+  expect(nookTabs()).toHaveLength(1);
   // Two requests at once, before the page they open has loaded, still share one tab.
   await setup.close();
   const sender = await context.newPage();
@@ -78,11 +77,9 @@ test("asking again before the model is downloaded goes back to the open settings
       chrome.runtime.sendMessage({ type: "setup:open" }),
     ]),
   );
-  await expect
-    .poll(() => settingsTabs().map((p) => p.url()))
-    .toEqual([`chrome-extension://${extensionId}/options.html#model`]);
+  await expect.poll(() => nookTabs().map((p) => p.url())).toEqual([`chrome-extension://${extensionId}/setup.html`]);
   await page.waitForTimeout(500);
-  expect(settingsTabs()).toHaveLength(1);
+  expect(nookTabs()).toHaveLength(1);
 });
 
 test("a selection's translation streams into a bubble under it", async ({ page, extensionId, serviceWorker }) => {
@@ -182,9 +179,7 @@ test("with no model loaded, the model host closes well before the idle time", as
 }) => {
   // Checking the models opens the host, and with none downloaded it loads nothing.
   await openSettings(page, extensionId);
-  await expect(page.locator("#model-status")).toHaveText(
-    /^Qwen3\.5 2B isn't downloaded yet\. .* The download includes Hy-MT3 1\.8B \(1\.0 GB\), which translates, and Harrier 270M \(0\.2 GB\)/,
-  );
+  await expect(page.locator("#model-status")).toHaveText(NOT_DOWNLOADED);
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   await page.goto("about:blank");
   // The idle time stays at its 10-minute default.
@@ -219,7 +214,7 @@ test("the sites where translation is off save as they are typed, and are tidied 
 }) => {
   const stored = async () => (await storedSettings(serviceWorker)).excludedSites;
   await openSettings(page, extensionId);
-  const box = page.getByRole("textbox", { name: /One site per line/ });
+  const box = page.getByRole("textbox", { name: /one per line/ });
   await box.fill("https://News.example.org/story\nexample.com\nexample.com");
   // Saved, and said so, without leaving the box or pressing anything.
   await expect.poll(stored).toEqual(["news.example.org", "example.com"]);
@@ -262,13 +257,11 @@ test("a check of the model that a download overtook doesn't change what the page
   });
   await page.getByRole("button", { name: /^Download/ }).click();
   // The slow check answers mid-download (the 0.8B one takes 3 s here) and is dropped.
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 0.8B is downloaded and ready.", {
+  await expect(page.locator("#model-status")).toHaveText(READY, {
     timeout: 10_000,
   });
   const shown = await page.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
-  expect(shown.filter((status) => !status.startsWith("Downloading"))).toEqual([
-    "Qwen3.5 0.8B is downloaded and ready.",
-  ]);
+  expect(shown.filter((status) => !status.startsWith("Downloading"))).toEqual([READY]);
 });
 
 test("sites where translation is off show it on the badge instead", async ({ page, serviceWorker }) => {
@@ -286,7 +279,7 @@ test("a download keeps going when the settings page closes, and shows again when
 }) => {
   await settings(serviceWorker, { model: "Qwen3.5-0.8B" });
   await openSettings(page, extensionId);
-  await page.getByRole("button", { name: /^Download Qwen3\.5 0\.8B/ }).click();
+  await page.getByRole("button", { name: "Download" }).click();
   await expect(page.locator("#model-status")).toHaveText(/^Downloading/);
   await page.close();
 
@@ -294,7 +287,7 @@ test("a download keeps going when the settings page closes, and shows again when
   await reopened.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(reopened.locator("#model-status")).toHaveText(/^Downloading/);
   await expect(reopened.locator("#download-progress")).toBeVisible();
-  await expect(reopened.locator("#model-status")).toHaveText("Qwen3.5 0.8B is downloaded and ready.", {
+  await expect(reopened.locator("#model-status")).toHaveText(READY, {
     timeout: 10_000,
   });
 });
@@ -311,7 +304,7 @@ test("an open settings page doesn't keep the model loaded, and a new idle time a
   // The settings page stays open in another tab while the idle time is shortened.
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html`);
-  await expect(options.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await expect(options.locator("#model-status")).toHaveText(READY);
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   // Set it the way the select does, with a time short enough for a test.
   await options.evaluate(async () => {
@@ -346,26 +339,26 @@ test("a download that runs out of GPU memory says so and suggests the lighter mo
   await openSettings(page, extensionId);
   // The fake engine's next load fails as WebLLM's does when the GPU runs out of memory: after the files are cached.
   await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
+  await page.getByRole("button", { name: "Download" }).click();
   await expect(page.locator("#model-status")).toHaveText(
-    "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to Qwen3.5 0.8B above.",
+    "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again, or switch to the Basic model above.",
   );
   // The files are cached, so the next try only loads, and works.
-  await page.getByRole("button", { name: "Load Qwen3.5 2B again" }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY);
 });
 
 test("a download that loses the network says so", async ({ page, extensionId }) => {
   await openSettings(page, extensionId);
   await failNextLoad(page, "network|Failed to fetch");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
+  await page.getByRole("button", { name: "Download" }).click();
   await expect(page.locator("#model-status")).toContainText(
     "The model's files couldn't be downloaded. Check the network connection",
   );
   // The two that come with it came down first, so they can be deleted on their own.
-  await page.getByRole("button", { name: "Delete Hy-MT3 1.8B and Harrier 270M" }).click();
+  await page.getByRole("button", { name: "Delete downloaded files" }).click();
   await expect(page.getByRole("button", { name: "Delete" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download" })).toBeVisible();
 });
 
 test("when only the translator fails to load, the advice isn't to pick another model", async ({
@@ -374,13 +367,13 @@ test("when only the translator fails to load, the advice isn't to pick another m
 }) => {
   await openSettings(page, extensionId);
   await failNextLoad(page, "gpu-memory|The WebGPU device was lost|Hy");
-  await page.getByRole("button", { name: "Download Qwen3.5 2B (2.3 GB)" }).click();
+  await page.getByRole("button", { name: "Download" }).click();
   await expect(page.locator("#model-status")).toHaveText(
     "The graphics card stopped while loading the model, most likely because it ran out of memory. Close other tabs or apps that use it and try again.",
   );
   // Every file is there, so trying again only loads both models.
-  await page.getByRole("button", { name: "Load Qwen3.5 2B again" }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY);
 });
 
 test("a model downloaded before Nook had a translator needs only that fetched", async ({
@@ -394,14 +387,13 @@ test("a model downloaded before Nook had a translator needs only that fetched", 
     const cache = await caches.open(name);
     for (const key of await cache.keys()) if (key.url.includes("Hy-MT3")) await cache.delete(key);
   }, CACHE);
-  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/setup.html"));
   await translateOn(page, serviceWorker, "/french");
+  // The setup page moves on to the settings, which offer just the missing part.
   const setup = await opened;
-  await expect(setup.locator("#model-status")).toHaveText(
-    "Qwen3.5 2B is downloaded. Nook also needs Hy-MT3 1.8B (1.0 GB), which translates.",
-  );
-  await setup.getByRole("button", { name: "Download Hy-MT3 1.8B (1.0 GB)" }).click();
-  await expect(setup.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await expect(setup.locator("#model-status")).toHaveText("Nook needs one more download to translate (1.0 GB).");
+  await setup.getByRole("button", { name: "Download" }).click();
+  await expect(setup.locator("#model-status")).toHaveText(READY);
   await translateOn(page, serviceWorker, "/french");
   await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
 });

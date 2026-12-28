@@ -429,12 +429,12 @@ test("a page with nothing to translate says so", async ({ page, extensionId, ser
   await expect.poll(() => finished(page)).toBe("Nothing on this page needed translating.");
 });
 
-test("translating a page before the model is downloaded opens the download step", async ({
+test("translating a page before the model is downloaded opens the setup page", async ({
   context,
   page,
   serviceWorker,
 }) => {
-  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/setup.html"));
   await translateArticle(page, serviceWorker);
   await opened;
   await expect.poll(() => finished(page)).toContain("needs to download a model");

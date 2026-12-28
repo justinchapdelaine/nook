@@ -7,15 +7,15 @@
 import type { Page, Worker } from "@playwright/test";
 import { expect, smokeTest as test } from "../e2e/fixtures";
 import { openTabs, run, windowTabs } from "../e2e/tab-helpers";
-import { bubble, indicator, pickTranslatePage, settings, translateOn } from "../e2e/translate-helpers";
+import { bubble, indicator, pickTranslatePage, READY, settings, translateOn } from "../e2e/translate-helpers";
 
 const WEIGHTS = "https://huggingface.co/mlc-ai/Qwen3.5-0.8B-q4f32_1-MLC/resolve/main/mlc-chat-config.json";
 
 async function downloadLightModel(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(page.getByRole("radio", { name: /Qwen3\.5 0\.8B/ })).toBeChecked();
-  await page.getByRole("button", { name: /^Download Qwen3\.5 0\.8B/ }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 0.8B is downloaded and ready.", {
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY, {
     timeout: 20 * 60_000,
   });
 }

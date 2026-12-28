@@ -16,7 +16,7 @@
 // by putting a HostError's code and message, as "code|message", in the fake cache
 // under FAIL_NEXT_LOAD; "code|message|Hy" makes the translator's fail instead. A "gpu-memory" failure comes after the files are cached, as
 // WebLLM's does. With SLOW_NEXT_CHECK in the fake cache, the next check of
-// whether a model is downloaded takes 1.5 s.
+// whether a model is downloaded takes 1.5 s. With NO_WEBGPU there, no model can run.
 //
 // Tags marking inline formatting (<a id=1>…</a> as sent) stay as they are, as a good
 // reply keeps them, unless the text contains "droptags", whose reply leaves them out,
@@ -38,7 +38,7 @@ import type { Engine } from "../../extension/core/runtime/engine";
 import { HostError } from "../../extension/core/runtime/engine";
 import type { HostErrorCode } from "../../extension/core/runtime/protocol";
 import { fromWire, TAG, toWire } from "../../extension/core/tasks/tags";
-import { CACHE, cacheKey, FAIL_NEXT_LOAD, SLOW_NEXT_CHECK } from "./fake-engine-keys";
+import { CACHE, cacheKey, FAIL_NEXT_LOAD, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -69,7 +69,10 @@ const firstWord = (title: string) => (title.match(/[\p{L}\p{N}]+/u)?.[0] ?? "Oth
 
 export function createEngine(): Engine {
   return {
-    hasF16: async () => false,
+    async hasF16() {
+      if (await caches.match(NO_WEBGPU, { cacheName: CACHE })) throw new HostError("no-webgpu", "No GPU");
+      return false;
+    },
     async isCached(build) {
       const cache = await caches.open(CACHE);
       if (await cache.delete(SLOW_NEXT_CHECK)) await sleep(1500);

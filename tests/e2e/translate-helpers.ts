@@ -118,6 +118,9 @@ export async function storedSettings(serviceWorker: Worker): Promise<Partial<Set
   return serviceWorker.evaluate(() => chrome.storage.local.get(null));
 }
 
+/** The settings page's status once the chosen model, and what comes with it, are downloaded. */
+export const READY = "The model is ready to use.";
+
 export async function openSettings(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(page.locator("#model-status")).not.toBeEmpty();
@@ -131,8 +134,8 @@ export async function download(page: Page, extensionId: string) {
 
 /** On an open settings page, downloads the default model (the fake engine's takes a moment). */
 export async function downloadModel(page: Page) {
-  await page.getByRole("button", { name: /^Download Qwen3\.5 2B/ }).click();
-  await expect(page.locator("#model-status")).toHaveText("Qwen3.5 2B is downloaded and ready.");
+  await page.getByRole("button", { name: "Download" }).click();
+  await expect(page.locator("#model-status")).toHaveText(READY);
 }
 
 /** Opens a test page, selects its paragraph and picks Translate selection, as the page menu would. */

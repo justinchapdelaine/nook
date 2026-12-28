@@ -11,10 +11,6 @@ h2 {
   margin: 0;
 }
 
-h3 {
-  margin-block: var(--nook-space-4) var(--nook-space-2);
-}
-
 /* The page header: the icon, the name and what Nook promises. */
 .masthead {
   display: grid;
@@ -97,10 +93,9 @@ section {
   margin-block-start: calc(-1 * var(--nook-space-2));
 }
 
-/* The model choices: plain rows, a radio and a line each. */
+/* The model choices: plain rows with a radio, the names and the size. */
 fieldset {
   display: grid;
-  gap: var(--nook-space-2);
   margin: var(--nook-space-4) 0 var(--nook-space-3);
   padding: 0;
   border: 0;
@@ -118,16 +113,30 @@ legend {
 }
 
 .choice {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   gap: var(--nook-space-3);
   align-items: baseline;
-  max-inline-size: 62ch;
+  padding-block: var(--nook-space-2);
+  border-block-start: 1px solid var(--nook-border);
   cursor: pointer;
 
   fieldset:disabled & {
     color: GrayText;
     cursor: default;
   }
+}
+
+.model {
+  color: var(--nook-text-muted);
+
+  fieldset:disabled & {
+    color: inherit;
+  }
+}
+
+#idle {
+  margin-block-start: var(--nook-space-4);
 }
 
 /* Shown once a model is downloaded. */

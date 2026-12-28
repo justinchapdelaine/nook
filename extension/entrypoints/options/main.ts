@@ -1,14 +1,14 @@
 // Settings page: translation, the model and its download, and tab access.
 
-import { loadAdvice } from "../../core/load-advice";
+import { languageLabel, TARGET_LANGUAGES } from "../../core/languages";
+import { explainFailure, loadAdvice } from "../../core/load-advice";
 import { TAB_ACTIONS } from "../../core/messages";
 import type { ModelFamily } from "../../core/models";
-import { downloadOf, EMBEDDER, FAMILIES, findFamily, gigabytes, TRANSLATOR } from "../../core/models";
+import { downloadOf, downloadWith, EMBEDDER, FAMILIES, findFamily, gigabytes, TRANSLATOR } from "../../core/models";
 import { TABS_PERMISSION } from "../../core/permissions";
 import { HostClient, HostRequestError } from "../../core/runtime/client";
 import type { ModelsStatus, OffscreenMessage } from "../../core/runtime/protocol";
 import { getSettings, parseSites, updateSettings } from "../../core/settings";
-import { languageLabel, TARGET_LANGUAGES } from "../../features/translate/languages";
 
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
@@ -17,8 +17,6 @@ const failed = (what: string, error: unknown) =>
   `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
 
 const client = new HostClient();
-const sum = (sizes: number[]) => sizes.reduce((total, size) => total + size, 0);
-const sizeOf = (model: Parameters<typeof downloadOf>[0]) => gigabytes(downloadOf(model));
 
 // Translation
 
@@ -94,7 +92,7 @@ const progress = $<HTMLProgressElement>("#download-progress");
 const downloadButton = $<HTMLButtonElement>("#download");
 const deleteButton = $<HTMLButtonElement>("#delete");
 const modelChoice = $<HTMLFieldSetElement>("#models");
-const idleField = $<HTMLDivElement>("#idle");
+const idleField = $<HTMLLabelElement>("#idle");
 const idleMinutes = $<HTMLSelectElement>("#idle-minutes");
 /** Set while a download or delete runs; the model can't change meanwhile. */
 let busy = false;
@@ -129,12 +127,16 @@ async function showModels(): Promise<void> {
     });
     const text = document.createElement("span");
     const name = document.createElement("strong");
-    name.textContent = family.label;
+    name.textContent = family.name;
+    const model = document.createElement("span");
+    model.className = "model";
+    model.textContent = family.label;
     const detail = document.createElement("span");
     detail.className = "detail";
     detail.dataset.family = family.id;
-    text.append(name, ` (${sizeOf(family)}). ${family.note}`, detail);
-    label.append(radio, text);
+    text.append(name, " ", model, " ", detail);
+    // The model's own size: the ones that come with it are in the status when they are missing.
+    label.append(radio, text, gigabytes(downloadOf(family)));
     modelChoice.append(label);
   }
   idleMinutes.value = String(settings.idleMinutes);
@@ -166,8 +168,8 @@ async function refreshModel(failure?: string): Promise<void> {
     // Without WebGPU no model can run, so there is nothing to pick, download or free.
     modelChoice.hidden = idleField.hidden = noWebGPU;
     modelStatus.textContent = noWebGPU
-      ? `${loadAdvice("no-webgpu")} Group tabs still groups by site, and the other tab tools work as usual.`
-      : (failure ?? explain("Checking the model", error, family));
+      ? `${loadAdvice("no-webgpu")} You can still group tabs by site and close duplicate tabs.`
+      : (failure ?? explainFailure("Checking the model", error, family, "above"));
     return;
   }
   // A check started before the user picked another model, or pressed Download, is out of date.
@@ -176,7 +178,7 @@ async function refreshModel(failure?: string): Promise<void> {
   modelChoice.hidden = idleField.hidden = false;
   for (const each of status.families) {
     const detail = document.querySelector(`.detail[data-family="${CSS.escape(each.family)}"]`);
-    if (detail) detail.textContent = each.downloaded ? " Downloaded." : "";
+    if (detail) detail.textContent = each.downloaded ? "Downloaded" : "";
   }
   const chosen = status.families.find((each) => each.family === family.id);
   // A download started before this page opened keeps going; show its progress again.
@@ -185,49 +187,32 @@ async function refreshModel(failure?: string): Promise<void> {
   // Two more models come with the family: one can be missing on its own when the family was downloaded
   // by a version of Nook that didn't have it yet, or when its part of the download failed.
   const companions = [
-    { model: TRANSLATOR, here: status.translatorDownloaded, use: "which translates" },
-    { model: EMBEDDER, here: status.embedderDownloaded, use: "which finds the tabs that go together" },
+    { model: TRANSLATOR, here: status.translatorDownloaded, use: "translate" },
+    { model: EMBEDDER, here: status.embedderDownloaded, use: "group tabs by topic" },
   ];
   const missing = companions.filter(({ here }) => !here);
   // A download that failed part-way can leave them with no family to go with; deleting then
   // removes them, and whatever came of the family.
   const families = status.families.filter((each) => each.downloaded).length;
-  const strays = families > 0 ? [] : companions.filter(({ here }) => here);
-  const withUses = (list: typeof companions) =>
-    list.map(({ model, use }) => `${model.label} (${sizeOf(model)}), ${use}`).join(", and ");
-  const names = (list: typeof companions) => list.map(({ model }) => model.label).join(" and ");
-  const sizes = missing.map(({ model }) => downloadOf(model));
+  const strays = families === 0 && missing.length < companions.length;
+  const size = gigabytes(downloadWith(family, status) - (downloaded ? downloadOf(family) : 0));
   let text: string;
   if (downloaded && missing.length > 0) {
-    text = `${family.label} is downloaded. Nook also needs ${withUses(missing)}.`;
-    downloadButton.textContent = `Download ${names(missing)} (${gigabytes(sum(sizes))})`;
+    text = `Nook needs one more download to ${missing.map(({ use }) => use).join(" and ")} (${size}).`;
   } else if (downloaded) {
-    text = `${family.label} is downloaded and ready.`;
-    downloadButton.textContent = `Load ${family.label} again`;
+    text = "The model is ready to use.";
   } else {
-    text = `${family.label} isn't downloaded yet. Summaries and grouping tabs by topic need it.`;
-    if (missing.length > 0) text += ` The download includes ${withUses(missing)}.`;
-    if (strays.length > 0) {
-      text += ` ${names(strays)} ${strays.length > 1 ? "are" : "is"} already here. Deleting also removes any part of ${family.label} that was downloaded.`;
-    }
-    downloadButton.textContent = `Download ${family.label} (${gigabytes(sum([downloadOf(family), ...sizes]))})`;
+    text = `This model isn't downloaded yet. The download is ${size}. Downloading is the only time Nook uses the internet.`;
   }
   modelStatus.textContent = failure ?? text;
   // A load can fail after every file is cached (out of GPU memory, for one), so a failure
   // always offers to try again; the download then only loads.
   downloadButton.hidden = downloaded && missing.length === 0 && failure === undefined;
-  deleteButton.hidden = !downloaded && strays.length === 0;
+  downloadButton.textContent = downloaded && missing.length === 0 ? "Try again" : "Download";
+  deleteButton.hidden = !downloaded && !strays;
   // The last family takes the others with it, so the button says so.
   const last = families === 1 && missing.length < companions.length;
-  deleteButton.textContent = `Delete ${strays.length > 0 ? names(strays) : last ? "all models" : family.label}`;
-}
-
-/** What went wrong, in words: advice when the user can act on it, else `what` failed and why. */
-function explain(what: string, error: unknown, family: ModelFamily): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const { code = undefined, model = family.id } = error instanceof HostRequestError ? error : {};
-  // Only a model the user picks has a lighter one to advise.
-  return loadAdvice(code, message, model, "above") ?? failed(what, error);
+  deleteButton.textContent = strays ? "Delete downloaded files" : last ? "Delete all models" : "Delete this model";
 }
 
 /** The model chosen in settings, which getSettings keeps to a model in the list. */
@@ -242,7 +227,7 @@ async function run(what: string, work: () => Promise<unknown>, family: ModelFami
   try {
     await work();
   } catch (error) {
-    failure = explain(what, error, family);
+    failure = explainFailure(what, error, family, "above");
   } finally {
     busy = false;
     downloadButton.disabled = deleteButton.disabled = modelChoice.disabled = false;
@@ -268,7 +253,7 @@ async function downloadModel(family: ModelFamily): Promise<void> {
           // read out, changes only every 10%, and no tooltip changes while hovered.
           onProgress: (_text, fraction) => {
             progress.value = fraction;
-            const status = `Downloading: ${Math.floor(fraction * 10) * 10}%. It keeps going if you close this page.`;
+            const status = `Downloading: ${Math.floor(fraction * 10) * 10}%. This will continue if you close the page.`;
             if (modelStatus.textContent !== status) modelStatus.textContent = status;
           },
         },
@@ -308,8 +293,8 @@ let granted = false;
 async function showAccess(): Promise<void> {
   granted = await chrome.permissions.contains(TABS_PERMISSION);
   access.textContent = granted
-    ? "Nook can read your tabs' addresses and titles. It needs this to find duplicates and group by site, and nothing leaves this device."
-    : "Nook asks to read your tabs' addresses and titles the first time you use a tab tool.";
+    ? "Nook can see the titles and addresses of your tabs. It needs these to group tabs and find duplicates."
+    : "Nook will ask to see the titles and addresses of your tabs the first time you group tabs or close duplicates.";
   accessButton.textContent = granted ? "Remove tab access" : "Allow tab access";
   accessButton.hidden = false;
 }

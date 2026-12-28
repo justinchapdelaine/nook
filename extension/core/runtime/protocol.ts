@@ -1,4 +1,4 @@
-// Contract between clients (the settings page, the translator in a web page
+// Contract between clients (the setup and settings pages, the translator in a web page
 // and the service worker; see client.ts) and the inference host in the
 // offscreen document's worker. Clients connect a runtime port named
 // HOST_PORT; only the offscreen document listens for it, so when the
@@ -35,7 +35,7 @@ export interface ModelStatus {
   /** The build this GPU would load. */
   build: string;
   downloaded: boolean;
-  /** A download of this family is queued or running, perhaps for a settings page that has since closed. */
+  /** A download of this family is queued or running, perhaps for a page that has since closed. */
   downloading: boolean;
 }
 
@@ -53,7 +53,7 @@ export type HostRequest =
   /**
    * Downloads whichever is missing of a family, the translator and the embedding model, which loads each
    * in turn. With nothing missing, it loads the translator and the family again, to show they work.
-   * Only the settings page sends this, after the user agreed.
+   * Only the setup and settings pages send this, after the user agreed.
    * A download keeps going when its page closes; asking again for the same family follows it.
    */
   | { type: "download"; family: string }
@@ -81,7 +81,7 @@ export interface HostResults {
 
 /** Error codes a client can act on; any other failure has only a message. */
 export type HostErrorCode =
-  /** The model must be downloaded first, from the settings page. */
+  /** The model must be downloaded first, from the setup page. */
   | "not-downloaded"
   /** This browser or GPU has no WebGPU. */
   | "no-webgpu"

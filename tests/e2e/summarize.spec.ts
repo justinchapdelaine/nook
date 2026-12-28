@@ -85,8 +85,8 @@ test("the shortcut summarizes the page when nothing, or only a word, is selected
     .toEqual({ status: "Summary of the page", text: "Summary: THE CAT HAS BEEN ASLEEP" });
 });
 
-test("summarizing before the model is downloaded opens the download step", async ({ context, page, serviceWorker }) => {
-  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/options.html#model"));
+test("summarizing before the model is downloaded opens the setup page", async ({ context, page, serviceWorker }) => {
+  const opened = context.waitForEvent("page", (p) => p.url().endsWith("/setup.html"));
   await page.goto("http://example.com/english");
   await summarizeOn(serviceWorker, page, "page");
   await opened;

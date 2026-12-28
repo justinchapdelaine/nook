@@ -1,5 +1,5 @@
 // Client side of the host protocol, for any context that can open a runtime
-// port: the settings page, the translator in a web page and the service
+// port: the setup and settings pages, the translator in a web page and the service
 // worker (for tab grouping). It opens the offscreen document through the
 // service worker, or with the function it is given, connects when a request
 // starts, and disconnects when none is left, so the host can tell it is idle.

@@ -12,40 +12,26 @@
     <main>
       <header class="masthead">
         <img src="../../assets/icon.svg" alt="" />
-        <h1>Nook</h1>
-        <p class="lead">Everything Nook does runs on this device.</p>
+        <h1>Nook settings</h1>
+        <p class="lead">
+          Nook runs on your computer, so your pages stay private.
+          <a href="/setup.html#how" target="_blank">How to use Nook</a>
+        </p>
       </header>
 
-      <section aria-labelledby="translation-heading">
-        <h2 id="translation-heading">Translation and summaries</h2>
+      <section aria-labelledby="language-heading">
+        <h2 id="language-heading">Language</h2>
         <div class="body">
-          <p>
-            Select text on a page, then pick <strong>Translate selection</strong> from the right-click menu or press the
-            shortcut below; the translation appears under the text. To translate a whole page in place, pick
-            <strong>Translate page</strong> from Nook's toolbar menu or the page's right-click menu, and pick it again to
-            see the original.
-          </p>
-          <p>
-            <strong>Summarize selection</strong> on the right-click menu, and <strong>Summarize page</strong> on the
-            toolbar menu or the page's right-click menu, show a short summary in the same way. The summary is written in
-            the language below.
-          </p>
           <label class="field">
-            Translate into
+            Language for translations and summaries
             <select id="target-language"></select>
           </label>
-          <p class="note">
-            Quality varies by language. It was measured for French, German, Spanish, Vietnamese, Ukrainian, Polish,
-            Japanese, Chinese and Tagalog. The other languages haven't been measured yet. Single words, such as those
-            on a button, are translated less reliably than sentences.
-          </p>
-
-          <h3>Sites where translation is off</h3>
           <label class="field">
-            One site per line, such as example.com (which covers its subdomains)
+            Don't translate these sites (one per line)
             <textarea
               id="excluded-sites"
               rows="3"
+              placeholder="example.com"
               spellcheck="false"
               autocorrect="off"
               autocapitalize="none"
@@ -56,16 +42,10 @@
       </section>
 
       <section id="model" aria-labelledby="model-heading">
-        <h2 id="model-heading">Models</h2>
+        <h2 id="model-heading">Model</h2>
         <div class="body">
-          <p>
-            Nook translates, summarizes, and groups tabs by topic, with models that run on this device's graphics
-            processor. One translates, one finds the tabs that go together, and you pick the one that does the rest. They
-            are downloaded once, from Hugging Face. <strong>That download is the only time Nook uses
-            the network</strong>; the text you translate or summarize and your tabs' titles never leave this device.
-          </p>
           <fieldset id="models">
-            <legend>For summaries and naming tab groups</legend>
+            <legend>Model for summaries and tab groups</legend>
           </fieldset>
           <p id="model-status" role="status"></p>
           <progress id="download-progress" max="1" value="0" aria-label="Download progress" hidden></progress>
@@ -73,36 +53,28 @@
             <button type="button" id="download" class="primary" hidden></button>
             <button type="button" id="delete" class="danger" hidden></button>
           </div>
-
-          <div id="idle">
-            <label class="field">
-              Free the graphics memory after
-              <select id="idle-minutes">
-                <option value="5">5 minutes unused</option>
-                <option value="10">10 minutes unused</option>
-                <option value="30">30 minutes unused</option>
-                <option value="60">1 hour unused</option>
-              </select>
-            </label>
-            <p class="note">The model loads again in a second or two the next time you translate.</p>
-          </div>
+          <label class="field" id="idle">
+            Unload the model when it hasn't been used for
+            <select id="idle-minutes">
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+            </select>
+          </label>
         </div>
       </section>
 
       <section aria-labelledby="tabs-heading">
-        <h2 id="tabs-heading">Tab tools</h2>
+        <h2 id="tabs-heading">Tabs</h2>
         <div class="body">
-          <p>
-            Group tabs by topic, close duplicate tabs and undo the last change, from Nook's toolbar menu, a tab's
-            right-click menu, or the shortcuts below. Until the models are downloaded, or on a device without WebGPU, Group tabs groups by site.
-          </p>
           <p id="access" aria-live="polite"></p>
           <button type="button" id="access-button" hidden></button>
         </div>
       </section>
 
       <section aria-labelledby="shortcuts-heading">
-        <h2 id="shortcuts-heading">Shortcuts</h2>
+        <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
         <div class="body">
           <dl id="shortcuts"></dl>
           <button type="button" id="change-shortcuts">Change shortcuts</button>
