@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { APART } from "../../core/tasks/tags";
+import { APART, stripTags } from "../../core/tasks/tags";
 import type { Block } from "./blocks";
 import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation as setLines } from "./blocks";
 
@@ -473,7 +473,7 @@ describe("lines", () => {
       const [block] = page(html);
       for (const reply of replies) {
         setTranslation(block as Block, reply);
-        expect(shown()).toBe(reply.replace(/<.*?>/g, ""));
+        expect(shown()).toBe(stripTags(reply));
       }
       restoreOriginal(block as Block);
       expect(document.body.innerHTML).toBe(html);
