@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { LINE_BREAK } from "../../core/tasks/tags";
+import { APART } from "../../core/tasks/tags";
 import type { Block } from "./blocks";
 import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
 
@@ -147,31 +147,48 @@ describe("formatting", () => {
       <style>.icon::before { content: "" }</style>
       <p><span>10</span> personnes</p>
       <p><span>Jean</span><span style="margin-left: 9px">Dupont</span><span style="padding-left: 9px">2 h</span></p>
-      <p><span class="icon">Lire</span> ici</p>`);
+      <p><span class="icon">Lire</span> ici</p>
+      <p>un <span data-tooltip="Note">mot</span> <span onclick="">ici</span></p>
+      <p style="opacity: 0.5">l<span>'</span>été <span style="opacity: 0.5">pâle</span></p>`);
     expect(blocks.map(sourceOf)).toEqual([
       "<b1>10</b1> personnes",
       "Jean<b1>Dupont</b1><b2>2 h</b2>",
       "<b1>Lire</b1> ici",
+      "un <b1>mot</b1> <b2>ici</b2>",
+      "l'été <b1>pâle</b1>",
     ]);
   });
 
   test("a plain span keeps its tag when a line break, a space or code comes between it and the next words", () => {
     const html = `<p><span>Première ligne</span><br><span>Deuxième ligne</span></p>`;
-    const blocks = page(`${html}<p><span>Tapez </span><code>ls</code> pour lister</p>`);
+    const blocks = page(`${html}<p><span>Tapez </span><code>ls</code> pour lister</p>
+      <p><span>Ligne un<br></span><span>ligne deux</span></p><p><span>Tapez <code>ls</code></span> pour lister</p>`);
     expect(blocks.map(sourceOf)).toEqual([
-      `Première ligne${LINE_BREAK}<b1>Deuxième ligne</b1>`,
+      "Première ligne <b1>Deuxième ligne</b1>",
+      "<b1>Tapez </b1> pour lister",
+      "<b1>Ligne un </b1>ligne deux",
       "<b1>Tapez </b1> pour lister",
     ]);
     setTranslation(blocks[0] as Block, "First line <b1>Second line</b1>");
     expect(document.querySelector("p")?.innerHTML).toBe("<span>First line</span><br><span>Second line</span>");
   });
 
-  test("a line break in formatted text is told apart from a space", () => {
-    const [block] = page(
-      `<p><a href="#">chat</a><br> <a href="#">noir</a> <a href="#">petit</a><span><br></span>ici</p>`,
-    );
-    expect(sourceOf(block as Block)).toBe(`<a1>chat</a1>${LINE_BREAK}<a2>noir</a2> <a3>petit</a3>${LINE_BREAK}ici`);
-    expect(block?.text).toBe("chat noir petit ici");
+  test("links that aren't next to each other in the page are told apart from links with a space between", () => {
+    const link = (text: string) => `<a href="#">${text}</a>`;
+    const blocks = page(`
+      <p>un ${link("chat")} ${link("noir")}<br>${link("petit")}</p>
+      <p>un ${link("chat<br>")} ${link("noir")}</p>
+      <p>un ${link("chat")} <code>ls</code> ${link("noir")}</p>
+      <p>un ${link("chat")}<sup>${link("[note 1]")}</sup> ${link("noir")}</p>
+      <p>un <span>${link("chat")}</span><!-- --> <span>${link("n<span>'</span>est")}</span></p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      `un <a1>chat</a1> <a2>noir</a2>${APART}<a3>petit</a3>`,
+      `un <a1>chat </a1>${APART}<a2>noir</a2>`,
+      `un <a1>chat</a1>${APART}<a2>noir</a2>`,
+      `un <a1>chat</a1><a2>[note 1]</a2>${APART}<a3>noir</a3>`,
+      // Comments and wrappers that change nothing don't count.
+      "un <a1>chat</a1> <a2>n'est</a2>",
+    ]);
   });
 
   test("text with no size, such as brackets that only show when copied, isn't sent and stays as it is", () => {
@@ -248,7 +265,7 @@ describe("setTranslation and restoreOriginal", () => {
   test("a link around all of a block's text, split by a line break, keeps the translation inside it", () => {
     const html = `<p><a href="/x">Avant<br>après</a></p>`;
     const [block] = page(html);
-    expect(sourceOf(block as Block)).toBe(`Avant${LINE_BREAK}après`);
+    expect(sourceOf(block as Block)).toBe("Avant après");
     setTranslation(block as Block, "Before after");
     expect(document.body.innerHTML).toBe(`<p><a href="/x">Before after<br></a></p>`);
     restoreOriginal(block as Block);

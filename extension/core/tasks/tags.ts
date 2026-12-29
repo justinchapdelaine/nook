@@ -22,12 +22,14 @@ export const wrap = ({ kind, id }: { kind: TagKind; id: number }, text: string) 
   `${tag(kind, id)}${text}${tag(kind, id, true)}`;
 
 /**
- * A line break in a tagged text, as opposed to a space: links on either side
- * of one are never one phrase (see onePhrase). It is whitespace, sent as a
- * plain space (see settleBlock), and not "\n", where Intl.Segmenter would
- * end a sentence.
+ * A space in a tagged text between links that don't sit next to each other in
+ * the page, such as those on separate lines, which are never one phrase (see
+ * onePhrase). It is whitespace, sent as a plain space (see settleBlock), and
+ * not "\n", where Intl.Segmenter would end a sentence.
  */
-export const LINE_BREAK = "\v";
+export const APART = "\v";
+
+export const hasLetters = (text: string) => /\p{L}/u.test(text);
 
 /** The whitespace a text starts and ends with, kept so the translation sits next to its neighbours as the original did. */
 export const edges = (text: string) => [text.match(/^\s*/)?.[0] ?? "", text.match(/\s*$/)?.[0] ?? ""] as const;
@@ -397,8 +399,8 @@ export function placeTags(source: string, translation: string, alone: ReadonlyMa
 
 /**
  * Whether two neighbouring links read as one phrase, so the second may
- * belong before the first in another language ("physicien" "allemand"): both
- * have letters, and the second starts with a small letter, where a name, a
+ * belong before the first in another language ("physicien" "allemand"): a
+ * space and nothing else comes between them, both have letters, and the second starts with a small letter, where a name, a
  * title or another item of a list would have a capital. Scripts without
  * capitals can't tell the two apart, so their links are never joined.
  */
@@ -408,11 +410,10 @@ const onePhrase = (a: TagNode, between: string, b: TagNode) => {
     a.kind === "a" &&
     b.kind === "a" &&
     subtags(a).length + subtags(b).length === 0 &&
-    /\p{L}/u.test(first) &&
+    hasLetters(first) &&
     /^\p{Ll}/u.test(second) &&
-    !between.trim() &&
-    !`${plainOf(a)}${between}${plainOf(b)}`.includes(LINE_BREAK) &&
-    !sameWord(first.at(-1), between || second[0])
+    /^\s+$/.test(between) &&
+    !between.includes(APART)
   );
 };
 
@@ -428,11 +429,10 @@ const outsideLinks = (node: TagTree | TagNode): string =>
  * as lists of two or more. A text of links alone has none: it is a menu. Nor
  * do links right after a colon, which are a list with its label.
  */
-const phrasesOf = (tree: TagTree) => (/\p{L}/u.test(outsideLinks(tree)) ? phrasesIn(tree) : []);
+const phrasesOf = (tree: TagTree) => (hasLetters(outsideLinks(tree)) ? phrasesIn(tree) : []);
 
 function phrasesIn(node: TagTree | TagNode): TagNode[][] {
-  const phrases: TagNode[][] = [];
-  let last: TagNode | undefined;
+  const runs: TagNode[][] = [];
   let between = "";
   let listed = false;
   for (const child of node.children) {
@@ -440,16 +440,17 @@ function phrasesIn(node: TagTree | TagNode): TagNode[][] {
       between += child;
       continue;
     }
-    if (/[:：]\s*$/u.test(between)) listed = true;
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    // The label may be in a tag of its own, such as bold.
+    const label = between.trim() || !last ? between : plainOf(last);
+    if (/[:：]\s*$/u.test(label)) listed = true;
     else if (between.trim()) listed = false;
-    if (!listed && last && onePhrase(last, between, child)) {
-      if (phrases.at(-1)?.at(-1) === last) phrases.at(-1)?.push(child);
-      else phrases.push([last, child]);
-    }
-    last = child;
+    if (!listed && run && last && onePhrase(last, between, child)) run.push(child);
+    else runs.push([child]);
     between = "";
   }
-  return [...phrases.filter((p) => p.length <= MAX_PHRASE), ...subtags(node).flatMap(phrasesIn)];
+  return [...runs.filter((r) => r.length > 1 && r.length <= MAX_PHRASE), ...subtags(node).flatMap(phrasesIn)];
 }
 
 /**
@@ -517,7 +518,7 @@ export const splitLinks = (
   mapPhrases(source, translation, (phrase, part) => {
     // Only a phrase still whole, in the one tag that was sent or in the last link: placeTags may have placed some links.
     const whole = part.children.at(-1) as TagNode;
-    if (part.children.some((c) => c !== whole && plainOf({ children: [c] }).trim())) return undefined;
+    if (plainOf({ children: part.children.slice(0, -1) }).trim()) return undefined;
     const text = plainOf(whole).trim();
     if (!text) return undefined;
     // A space inside the link, at the end of the phrase, goes after it.
@@ -536,11 +537,11 @@ export const splitLinks = (
     });
     const last = phrase.at(-1) as TagNode;
     if (starts.length === phrase.length - 1 && standsFor(last, text.slice(cursor))) starts.push(cursor);
-    if (starts.length < phrase.length)
-      return `${before}${phrase.map((node) => wrap(node, node === last ? text : "")).join("")}${after}`;
+    // Not every link has words: with each starting at 0, the last gets the whole phrase and the others none.
+    const at = starts.length < phrase.length ? phrase.map(() => 0) : starts;
     const placed = phrase
       .map((node, i) => {
-        const words = text.slice(starts[i], starts[i + 1]);
+        const words = text.slice(at[i], at[i + 1]);
         // Whitespace at their edges goes between the links.
         const [lead, trail] = edges(words);
         return `${lead}${wrap(node, words.trim())}${trail}`;

@@ -135,7 +135,7 @@ export async function settleBlock(
   text: string,
   send: (text: string) => Promise<string | undefined>,
 ): Promise<BlockResult> {
-  // Links that read as one phrase go as one, so their words can change places (see joinLinks). Line breaks go as spaces.
+  // Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space.
   const sent = flatten(joinLinks(text));
   const reply = await send(sent);
   if (reply === undefined) return { retried: false };

@@ -5,7 +5,7 @@
 // elements, listeners and state are never rebuilt. Model output only ever
 // goes into text nodes.
 import type { TagKind, TagNode, TagTree } from "../../core/tasks/tags";
-import { checkTags, edges, LINE_BREAK, looksLikeTags, plainOf, stripTags, wrap } from "../../core/tasks/tags";
+import { APART, checkTags, edges, hasLetters, looksLikeTags, plainOf, stripTags, wrap } from "../../core/tasks/tags";
 
 /** Elements whose text is never translated, along with everything inside them. */
 const SKIP = new Set([
@@ -51,7 +51,11 @@ export interface Block {
   formatted?: boolean;
 }
 
-/** The text to send for a block: with its formatting marked by tags, when it has any. */
+/**
+ * The text to translate for a block: with its formatting marked by tags,
+ * when it has any. A space in it may be APART, which translateBlock sends as
+ * a plain one; the text must be flattened before it is shown.
+ */
 export const sourceOf = (block: Block) => block.format?.tagged ?? block.text;
 
 /**
@@ -76,10 +80,10 @@ interface Slot {
   kind: TagKind;
   /** Whether all of its elements look like the text around them (see looksPlain). */
   plain: boolean;
-  /** In order: gaps of text nodes between its tags (a string for a space or line break), and the slots inside it. */
+  /** In order: gaps of text nodes between its tags (" " for a space or line break), and the slots inside it. */
   children: (Gap | Slot)[];
 }
-type Gap = (Text | " " | typeof LINE_BREAK)[];
+type Gap = (Text | " ")[];
 
 function skipped(element: Element): boolean {
   if (SKIP.has(element.tagName) || element.getAttribute("translate")?.toLowerCase() === "no") return true;
@@ -112,8 +116,6 @@ const separator = (element: Element, pseudo: "::before" | "::after") => {
 const ownText = (element: Element) =>
   element.tagName === "LI" || separator(element, "::before") || separator(element, "::after");
 
-const hasLetters = (text: string) => /\p{L}/u.test(text);
-
 /** What makes a span's text look different from the text around it, or does something of its own when pointed at. */
 const LOOK = [
   "color",
@@ -125,7 +127,6 @@ const LOOK = [
   "text-transform",
   "letter-spacing",
   "text-shadow",
-  "opacity",
   "visibility",
   "cursor",
 ] as const;
@@ -133,6 +134,7 @@ const LOOK = [
 const OWN_LOOK = {
   "background-color": "rgba(0, 0, 0, 0)",
   "background-image": "none",
+  opacity: "1",
   "text-decoration-line": "none",
   "vertical-align": "baseline",
   "border-inline-width": "0px",
@@ -149,17 +151,22 @@ const OWN_LOOK = {
  * parent's LOOK values), as sites' templates and editors leave in many
  * places (around a bracket, an apostrophe or a few words). Its text needs no
  * tag: each one is another for the model to lose, and splits what it reads
- * ("l'<b1>…"). A span keeps its tag when it has a tooltip, a role or focus of its own, something
+ * ("l'<b1>…"). A span keeps its tag when it has a tooltip, role, focus or action of its own, something
  * drawn next to its text (an icon), or only a number, such as a count of
  * likes that the page's script reads back and adds to.
  */
 function looksPlain(element: Element, style: CSSStyleDeclaration, around: readonly string[]): boolean {
-  if (element.getAttributeNames().some((name) => /^(title|role|tabindex|aria-.+)$/.test(name))) return false;
-  const text = element.textContent;
-  if (/\p{N}/u.test(text) && !hasLetters(text)) return false;
+  if (
+    element
+      .getAttributeNames()
+      .some((name) => /^(title|role|tabindex|aria-.+|on.+|data-.*(tooltip|toggle).*)$/.test(name))
+  )
+    return false;
+  const numberAlone = (text: string) => /\p{N}/u.test(text) && !hasLetters(text);
   return (
     LOOK.every((name, i) => style.getPropertyValue(name) === around[i]) &&
     Object.entries(OWN_LOOK).every(([name, none]) => style.getPropertyValue(name) === none) &&
+    !numberAlone(element.textContent) &&
     ["::before", "::after"].every((pseudo) => /^(none|normal)$/.test(getComputedStyle(element, pseudo).content))
   );
 }
@@ -322,19 +329,39 @@ const isSlot = (child: Gap | Slot): child is Slot => !Array.isArray(child);
 const isText = (node: Gap[number]) => node instanceof Text;
 const hasText = (slot: Slot): boolean => slot.children.some((c) => (isSlot(c) ? hasText(c) : c.some(isText)));
 
-/** The same children, with gaps next to each other made one. */
-function joinGaps(children: readonly (Gap | Slot)[]): (Gap | Slot)[] {
-  const joined: (Gap | Slot)[] = [];
-  for (const child of children) {
-    const last = joined.at(-1);
-    if (!isSlot(child) && last && !isSlot(last)) last.push(...child);
-    else joined.push(isSlot(child) ? child : [...child]);
-  }
-  return joined;
+/** Adds a child to a slot's children: a gap after another gap joins it. */
+function append(children: (Gap | Slot)[], child: Gap | Slot): void {
+  const last = children.at(-1);
+  if (!isSlot(child) && last && !isSlot(last)) last.push(...child);
+  else children.push(isSlot(child) ? child : [...child]);
+}
+
+/** Whether an element, or the one element it wraps, holds a text node and nothing else: no line break, code or picture. */
+function onlyText(element: Element): boolean {
+  let node: Node | null = element;
+  while (node?.childNodes.length === 1) node = node.firstChild;
+  return node instanceof Text;
+}
+
+/** Elements that set the links on either side apart, or a link inside from the text around it, besides skipped ones. */
+const SPLITS = new Set(["BR", "IMG", "SUP", "SUB"]);
+
+/**
+ * Whether two slots are links set apart in the page, so they can't be one
+ * phrase (see joinLinks): on separate lines, on either side of code or a
+ * picture, or one of them in a superscript, as a footnote is. Comments and
+ * elements that only wrap or space the links don't count.
+ */
+function areApart(a: Gap | Slot | undefined, b: Gap | Slot | undefined): boolean {
+  if (!a || !b || !isSlot(a) || !isSlot(b) || a.kind !== "a" || b.kind !== "a") return false;
+  const splits = (element: Element) => SPLITS.has(element.tagName) || skipped(element);
+  for (let node: Node | null = a.outer; node; node = node === b.outer ? null : node.nextSibling)
+    if (node instanceof Element && [node, ...node.querySelectorAll("*")].some(splits)) return true;
+  return false;
 }
 
 /**
- * The same children, with each plain slot (see looksPlain) that holds one
+ * The same children, with each plain slot (see looksPlain) that holds only a
  * text node made part of the gaps next to it. The translation of a gap goes
  * in one of its nodes, so a slot joins only text it touches in the page: a
  * space, a line break, code or a picture in between would end up on the
@@ -343,14 +370,14 @@ function joinGaps(children: readonly (Gap | Slot)[]): (Gap | Slot)[] {
 function joinPlain(parent: Element, children: readonly (Gap | Slot)[]): (Gap | Slot)[] {
   const touch = (a: Text | undefined, b: Text | undefined) =>
     !a || !b || childHolding(parent, a)?.nextSibling === childHolding(parent, b);
-  const textsOf = (child: Gap | Slot | undefined) => (child && !isSlot(child) ? child.filter(isText) : []);
-  let joined: (Gap | Slot)[] = [];
+  const gapOf = (child: Gap | Slot | undefined) => (child && !isSlot(child) ? child : undefined);
+  const joined: (Gap | Slot)[] = [];
   children.forEach((child, i) => {
-    const gap = isSlot(child) && child.plain && child.children.length === 1 ? child.children[0] : undefined;
-    const [text, ...more] = textsOf(gap);
+    const gap = isSlot(child) && child.plain && onlyText(child.outer) ? gapOf(child.children[0]) : undefined;
+    const text = gap?.find(isText);
     const joins =
-      more.length === 0 && touch(textsOf(joined.at(-1)).at(-1), text) && touch(text, textsOf(children[i + 1])[0]);
-    joined = joinGaps([...joined, gap && joins ? gap : child]);
+      touch(gapOf(joined.at(-1))?.findLast(isText), text) && touch(text, gapOf(children[i + 1])?.find(isText));
+    append(joined, gap && joins ? gap : child);
   });
   return joined;
 }
@@ -364,7 +391,8 @@ function joinPlain(parent: Element, children: readonly (Gap | Slot)[]): (Gap | S
  */
 function tidy(slot: Slot): void {
   for (const child of slot.children) if (isSlot(child)) tidy(child);
-  const children = joinGaps(slot.children.flatMap((c) => (!isSlot(c) || hasText(c) ? [c] : c.children)));
+  const children: (Gap | Slot)[] = [];
+  for (const c of slot.children.flatMap((c) => (!isSlot(c) || hasText(c) ? [c] : c.children))) append(children, c);
   const content = children.filter((c) => isSlot(c) || c.some(isText));
   const [only] = content;
   if (content.length === 1 && only && isSlot(only)) {
@@ -410,11 +438,7 @@ function formattingOf(element: Element, tokens: readonly Node[], plain: Readonly
         slot = child;
       }
     }
-    const last = slot.children.at(-1);
-    const gap = last && !isSlot(last) ? last : [];
-    if (gap !== last) slot.children.push(gap);
-    if (token instanceof Text) gap.push(token.data.trim() ? token : " ");
-    else gap.push(LINE_BREAK);
+    append(slot.children, [token instanceof Text && token.data.trim() ? token : " "]);
   }
   tidy(root);
   // No tags, and no wrapper around all of the text (a link with a line break in it) to keep the translation in.
@@ -422,13 +446,14 @@ function formattingOf(element: Element, tokens: readonly Node[], plain: Readonly
   let next = 1;
   const serialize = (slot: Slot): string =>
     slot.children
-      .map((c) => {
+      .map((c, i) => {
+        if (!isSlot(c) && !c.some(isText) && areApart(slot.children[i - 1], slot.children[i + 1])) return APART;
         if (!isSlot(c)) return c.map((n) => (typeof n === "string" ? n : n.data)).join("");
         const id = next++;
         return wrap({ kind: c.kind, id }, serialize(c));
       })
       .join("");
-  const tagged = serialize(root).replace(/\s+/g, (space) => (space.includes(LINE_BREAK) ? LINE_BREAK : " "));
+  const tagged = serialize(root).replace(/\s+/g, (space) => (space.includes(APART) ? APART : " "));
   return { tagged: tagged.trim(), root };
 }
 
@@ -537,9 +562,10 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
     // Text for several nodes goes in one directly in the slot, not in a plain span among them (see looksPlain): one that
     // keeps its few words on one line would then hold them all. With none, a node is added before them.
     let first = nodes.length > 1 ? nodes.find((n) => n.parentNode === slot.inner) : nodes[0];
-    if (!first && nodes[0]) first = addNode(childHolding(slot.inner, nodes[0]));
-    // In document order, as the text goes in one of them and the others are emptied.
-    const held = first && !nodes.includes(first) ? [first, ...nodes] : nodes;
+    if (!first && nodes[0]) {
+      first = addNode(childHolding(slot.inner, nodes[0]));
+      nodes.unshift(first);
+    }
     // Whitespace the page has at a gap's edge (a node of spaces, such as a no-break space kept before a colon) stays in
     // the page, so the translation's own space next to it would make two. A new node goes after the gap's whitespace,
     // or before it in the last gap, which has no tag after it to go before.
@@ -554,7 +580,7 @@ function fill(block: Block, slot: Slot, translated: TagTree | TagNode): [Text, s
     if (empty[i - 1] && typeof gap[0] === "string" && space?.textContent && !space.textContent.trim() && text.trim()) {
       writes.push([addNode(space), text.trim()], ...nodes.map((n): [Text, string] => [n, ""]));
     } else if (first) {
-      writes.push(...held.map((n): [Text, string] => [n, n === first ? text : ""]));
+      writes.push(...nodes.map((n): [Text, string] => [n, n === first ? text : ""]));
     } else if (text.trim() || (text && gap.length === 0)) {
       // A space the page already has between two tags stays the page's; new text gets a node of its own.
       writes.push([addNode(slots[i]?.outer ?? space ?? null), text]);

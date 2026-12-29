@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import {
+  APART,
   checkTags,
   droppedWords,
   fromWire,
   hasTags,
   joinLinks,
   keepTags,
-  LINE_BREAK,
   looksLikeTags,
   openTags,
   parseTags,
@@ -220,13 +220,13 @@ test("joinLinks sends neighbouring links that read as one phrase as one link", (
     "<a1>chat</a1> <a2><b3>très</b3> noir</a2>",
     "<a1>mot</a1><a2>collé</a2>",
     "ici <a1>un</a1> <a2>deux</a2> <a3>trois</a3> <a4>quatre</a4>",
-    // On separate lines, in a script without capitals, or a menu: links with no words around them.
-    `ici <a1>chat</a1>${LINE_BREAK}<a2>noir</a2>`,
+    // Apart in the page, in a script without capitals, or a menu: links with no words around them.
+    `ici <a1>chat</a1>${APART}<a2>noir</a2>`,
     "これ <a1>製品</a1> <a2>価格</a2>",
     "<a1>chat</a1> <a2>noir</a2>",
-    `ici <a1>chat${LINE_BREAK}</a1> <a2>noir</a2>`,
     // A labelled list.
     "Tags : <a1>santé</a1> <a2>climat</a2>",
+    "<b1>Tags :</b1> <a2>santé</a2> <a3>climat</a3> ici",
   ])
     expect(joinLinks(text)).toBe(text);
 });
