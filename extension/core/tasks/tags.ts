@@ -8,12 +8,29 @@
 // Nothing here is ever parsed as HTML: the tags are read with a pattern, and
 // the text between them only ever goes into text nodes.
 
+import { flatten } from "./budget";
+
 /** One tag: <a1>, </a1>, <b2>… Only these two letters, numbered from 1. */
 export const TAG = /<(\/?)([ab])([1-9]\d*)>/g;
 
 export type TagKind = "a" | "b";
 
 export const tag = (kind: TagKind, id: number, close = false) => `<${close ? "/" : ""}${kind}${id}>`;
+
+/** `text` between a tag's two ends. */
+export const wrap = ({ kind, id }: { kind: TagKind; id: number }, text: string) =>
+  `${tag(kind, id)}${text}${tag(kind, id, true)}`;
+
+/**
+ * A line break in a tagged text, as opposed to a space: links on either side
+ * of one are never one phrase (see onePhrase). It is whitespace, sent as a
+ * plain space (see settleBlock), and not "\n", where Intl.Segmenter would
+ * end a sentence.
+ */
+export const LINE_BREAK = "\v";
+
+/** The whitespace a text starts and ends with, kept so the translation sits next to its neighbours as the original did. */
+export const edges = (text: string) => [text.match(/^\s*/)?.[0] ?? "", text.match(/\s*$/)?.[0] ?? ""] as const;
 
 export const hasTags = (text: string) => text.search(TAG) >= 0;
 
@@ -224,7 +241,7 @@ export function repairTags(source: string, translation: string): string | undefi
     const at = onlyPlace(repaired, words);
     if (at === undefined) return undefined;
     const end = at + words.length;
-    repaired = `${repaired.slice(0, at)}${tag(node.kind, node.id)}${words}${tag(node.kind, node.id, true)}${repaired.slice(end)}`;
+    repaired = `${repaired.slice(0, at)}${wrap(node, words)}${repaired.slice(end)}`;
   }
   return checkTags(source, repaired).ok ? repaired : undefined;
 }
@@ -317,8 +334,28 @@ function uniquePlace(text: string, needle: string): number | undefined {
 const ENDING = /[\s.。!?！？…]+$/u;
 
 /** A tag with everything inside it left empty. */
-const emptied = (node: TagNode): string =>
-  `${tag(node.kind, node.id)}${subtags(node).map(emptied).join("")}${tag(node.kind, node.id, true)}`;
+const emptied = (node: TagNode): string => wrap(node, subtags(node).map(emptied).join(""));
+
+/**
+ * Where a tag's words went in `text`: their translation on its own
+ * (`alone`), or the words as they are, such as a name, where either occurs
+ * exactly once as whole words. Undefined when neither does from `from` on.
+ */
+function findWords(
+  text: string,
+  words: string,
+  alone: ReadonlyMap<string, string>,
+  from: number,
+): [start: number, end: number] | undefined {
+  // A model adds a full stop to a lone phrase now and then; one the words had themselves stays.
+  const own = alone.get(words)?.trim();
+  for (const candidate of new Set([ENDING.test(words) ? own : own?.replace(ENDING, ""), flatten(words)])) {
+    if (!candidate) continue;
+    const at = uniquePlace(text, candidate);
+    if (at !== undefined && at >= from) return [at, at + candidate.length];
+  }
+  return undefined;
+}
 
 /**
  * Puts a text's tags back into a translation that lost them all, as
@@ -342,29 +379,198 @@ export function placeTags(source: string, translation: string, alone: ReadonlyMa
     let cursor = 0;
     for (const node of nodes) {
       const words = plainOf(node).trim();
-      // A model adds a full stop to a lone phrase now and then; one the words had themselves stays.
-      const own = alone.get(words)?.trim();
-      const candidates = new Set([ENDING.test(words) ? own : own?.replace(ENDING, ""), words]);
-      let found: [number, number] | undefined;
-      for (const candidate of candidates) {
-        if (!candidate) continue;
-        const at = uniquePlace(text, candidate);
-        if (at !== undefined && at >= cursor) {
-          found = [at, at + candidate.length];
-          break;
-        }
-      }
+      const found = findWords(text, words, alone, cursor);
       if (!found) {
         out += emptied(node);
         continue;
       }
       placed++;
       const [start, end] = found;
-      out += `${text.slice(cursor, start)}${tag(node.kind, node.id)}${place(subtags(node), text.slice(start, end))}${tag(node.kind, node.id, true)}`;
+      out += `${text.slice(cursor, start)}${wrap(node, place(subtags(node), text.slice(start, end)))}`;
       cursor = end;
     }
     return out + text.slice(cursor);
   };
   const result = place(subtags(tree), translation);
   return placed > 0 && checkTags(source, result, { allowEmpty: true }).ok ? result : undefined;
+}
+
+/**
+ * Whether two neighbouring links read as one phrase, so the second may
+ * belong before the first in another language ("physicien" "allemand"): both
+ * have letters, and the second starts with a small letter, where a name, a
+ * title or another item of a list would have a capital. Scripts without
+ * capitals can't tell the two apart, so their links are never joined.
+ */
+const onePhrase = (a: TagNode, between: string, b: TagNode) => {
+  const [first, second] = [plainOf(a).trim(), plainOf(b).trim()];
+  return (
+    a.kind === "a" &&
+    b.kind === "a" &&
+    subtags(a).length + subtags(b).length === 0 &&
+    /\p{L}/u.test(first) &&
+    /^\p{Ll}/u.test(second) &&
+    !between.trim() &&
+    !`${plainOf(a)}${between}${plainOf(b)}`.includes(LINE_BREAK) &&
+    !sameWord(first.at(-1), between || second[0])
+  );
+};
+
+/** Longest run of links taken for a phrase: more in a row are a list, such as a page's topics. */
+const MAX_PHRASE = 3;
+
+/** A parsed text's words outside its links. */
+const outsideLinks = (node: TagTree | TagNode): string =>
+  node.children.map((c) => (typeof c === "string" ? c : c.kind === "a" ? "" : outsideLinks(c))).join("");
+
+/**
+ * The links in a text that read as one phrase with the next (see onePhrase),
+ * as lists of two or more. A text of links alone has none: it is a menu. Nor
+ * do links right after a colon, which are a list with its label.
+ */
+const phrasesOf = (tree: TagTree) => (/\p{L}/u.test(outsideLinks(tree)) ? phrasesIn(tree) : []);
+
+function phrasesIn(node: TagTree | TagNode): TagNode[][] {
+  const phrases: TagNode[][] = [];
+  let last: TagNode | undefined;
+  let between = "";
+  let listed = false;
+  for (const child of node.children) {
+    if (typeof child === "string") {
+      between += child;
+      continue;
+    }
+    if (/[:：]\s*$/u.test(between)) listed = true;
+    else if (between.trim()) listed = false;
+    if (!listed && last && onePhrase(last, between, child)) {
+      if (phrases.at(-1)?.at(-1) === last) phrases.at(-1)?.push(child);
+      else phrases.push([last, child]);
+    }
+    last = child;
+    between = "";
+  }
+  return [...phrases.filter((p) => p.length <= MAX_PHRASE), ...subtags(node).flatMap(phrasesIn)];
+}
+
+/**
+ * Rewrites the part of `text` that each phrase of `source` takes up: its
+ * links, and what is between them. A part `rewrite` returns nothing for stays.
+ */
+function mapPhrases(
+  source: string,
+  text: string,
+  rewrite: (phrase: TagNode[], part: TagTree) => string | undefined,
+): string {
+  const [from, tree] = [parseTags(source), parseTags(text)];
+  if ("problem" in from || "problem" in tree) return text;
+  const phraseOf = new Map(phrasesOf(from).flatMap((phrase) => phrase.map((n) => [n.id, phrase] as const)));
+  if (phraseOf.size === 0) return text;
+  const phraseAt = (child: string | TagNode) => (typeof child === "string" ? undefined : phraseOf.get(child.id));
+  const write = (children: readonly (string | TagNode)[]): string =>
+    children.map((c) => (typeof c === "string" ? c : wrap(c, map(c.children)))).join("");
+  const map = (children: readonly (string | TagNode)[]): string => {
+    let out = "";
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i] as string | TagNode;
+      const phrase = phraseAt(child);
+      const end = phrase ? children.findLastIndex((c) => phraseAt(c) === phrase) : i;
+      const part = children.slice(i, end + 1);
+      out += (phrase && rewrite(phrase, { children: part })) ?? write(part);
+      i = end;
+    }
+    return out;
+  };
+  return map(tree.children);
+}
+
+/**
+ * A text with each run of links that reads as one phrase (see onePhrase)
+ * under its first link's tag, as it is sent. A model keeps tags in the order
+ * they came, and so the words in them: "<a1>physicien</a1>
+ * <a2>allemand</a2>" came back as "physicist German" however the prompt put
+ * it. splitLinks gives each link its words again.
+ */
+export const joinLinks = (source: string) =>
+  mapPhrases(source, source, ([first], part) => wrap(first as TagNode, plainOf(part)));
+
+/**
+ * Whether words left over next to a link's neighbour can stand for the
+ * link's own: an article or a preposition ("The" for "savant") is too short.
+ */
+const standsFor = (node: TagNode, left: string) => left.trim().length > plainOf(node).trim().length / 2;
+
+/**
+ * Gives the links joinLinks joined their own words again, in the
+ * translation of a text sent that way, or in what this made of it before.
+ * Each link's words are looked for as findWords does; a link whose words
+ * aren't found gets those left over where it belongs (see standsFor). When
+ * that doesn't give every link words, as when the translation turned them
+ * round (the page's links never move), the last link gets the whole phrase
+ * and the others are left empty: the page's spaces between them then come
+ * before the words, where they don't show, and not before a comma after them.
+ */
+export const splitLinks = (
+  source: string,
+  translation: string,
+  alone: ReadonlyMap<string, string> = new Map(),
+): string =>
+  mapPhrases(source, translation, (phrase, part) => {
+    // Only a phrase still whole, in the one tag that was sent or in the last link: placeTags may have placed some links.
+    const whole = part.children.at(-1) as TagNode;
+    if (part.children.some((c) => c !== whole && plainOf({ children: [c] }).trim())) return undefined;
+    const text = plainOf(whole).trim();
+    if (!text) return undefined;
+    // A space inside the link, at the end of the phrase, goes after it.
+    const [before, after] = edges(plainOf(whole));
+    /** Where the words of each link so far start. */
+    const starts: number[] = [];
+    let cursor = 0;
+    phrase.forEach((node, i) => {
+      const found = findWords(text, plainOf(node).trim(), alone, cursor);
+      if (!found) return;
+      const previous = phrase[i - 1];
+      if (previous && starts.length === i - 1 && standsFor(previous, text.slice(cursor, found[0]))) starts.push(cursor);
+      if (starts.length !== i) return;
+      starts.push(i === 0 ? 0 : found[0]);
+      cursor = found[1];
+    });
+    const last = phrase.at(-1) as TagNode;
+    if (starts.length === phrase.length - 1 && standsFor(last, text.slice(cursor))) starts.push(cursor);
+    if (starts.length < phrase.length)
+      return `${before}${phrase.map((node) => wrap(node, node === last ? text : "")).join("")}${after}`;
+    const placed = phrase
+      .map((node, i) => {
+        const words = text.slice(starts[i], starts[i + 1]);
+        // Whitespace at their edges goes between the links.
+        const [lead, trail] = edges(words);
+        return `${lead}${wrap(node, words.trim())}${trail}`;
+      })
+      .join("");
+    return `${before}${placed}${after}`;
+  });
+
+/**
+ * The words to translate on their own to give more of a translation's tags
+ * their place (see placeWords): every tag's when it lost them all, and those
+ * of joined links not told apart yet, whose words are all in the last one.
+ */
+export function wordsToPlace(source: string, translation: string): string[] {
+  if (!hasTags(translation)) return tagWords(source);
+  const [from, got] = [parseTags(source), parseTags(translation)];
+  if ("problem" in from || "problem" in got) return [];
+  const filled = new Set(allTags(got).flatMap((n) => (plainOf(n).trim() ? [n.id] : [])));
+  return phrasesOf(from)
+    .filter((phrase) => phrase.every((n) => filled.has(n.id) === (n === phrase.at(-1))))
+    .flatMap((phrase) => phrase.map((n) => plainOf(n).trim()));
+}
+
+/** A translation with the tags wordsToPlace asked words for put in place, or undefined when that changes nothing. */
+export function placeWords(
+  source: string,
+  translation: string,
+  alone: ReadonlyMap<string, string>,
+): string | undefined {
+  if (!hasTags(translation)) return placeTags(source, translation, alone);
+  const placed = splitLinks(source, translation, alone);
+  return placed === translation ? undefined : placed;
 }

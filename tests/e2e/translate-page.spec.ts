@@ -306,6 +306,29 @@ test("a block with many links gets them all back", async ({ page, extensionId, s
   await expect.poll(() => finished(page)).toBe("Translated from French.");
 });
 
+test("neighbouring links that read as one phrase each get their own words back", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => {
+    const p = document.querySelector("#formatted") as HTMLElement;
+    p.innerHTML = `Le <a href="/chat">chat</a> <a href="/noir">noir</a> dort.`;
+  });
+  const original = await page.evaluate(() => document.body.innerHTML);
+  await pickTranslatePage(serviceWorker, page.url());
+  // They are sent as one link; the words of each, translated on their own, then tell them apart.
+  await expect
+    .poll(() => page.locator("#formatted a").evaluateAll((links) => links.map((a) => a.textContent)))
+    .toEqual(["CHAT", "NOIR"]);
+  expect(await text(page, "#formatted")).toBe("LE CHAT NOIR DORT.");
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
+});
+
 test("links whose words can't be found once stay out, and the translation goes in as plain text", async ({
   page,
   extensionId,

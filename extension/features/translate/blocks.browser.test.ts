@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
+import { LINE_BREAK } from "../../core/tasks/tags";
 import type { Block } from "./blocks";
 import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
 
@@ -129,6 +130,60 @@ describe("formatting", () => {
     expect(sourceOf(block as Block)).toBe("Voir <a1>ici</a1> et <b2>là</b2>");
   });
 
+  test("a span that looks like the text around it gets no tag, unless it is styled, has a tooltip or holds a link", () => {
+    const blocks = page(`
+      <p>Il gagne l<span>'</span><b>élection</b> de <span class="nowrap">10 années</span>.</p>
+      <p>Un <span style="color: red">mot</span>, un <span title="Note">terme</span>, <span>voir <a href="#">ici</a></span></p>
+      <p><a href="#"><span>Louis</span> <span>XVI</span></a> règne</p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      "Il gagne l'<b1>élection</b1> de 10 années.",
+      "Un <b1>mot</b1>, un <b2>terme</b2>, <b3>voir <a4>ici</a4></b3>",
+      "<a1>Louis <b2>XVI</b2></a1> règne",
+    ]);
+  });
+
+  test("a span that holds a number alone, or is set apart by a gap or an icon, keeps its tag", () => {
+    const blocks = page(`
+      <style>.icon::before { content: "" }</style>
+      <p><span>10</span> personnes</p>
+      <p><span>Jean</span><span style="margin-left: 9px">Dupont</span><span style="padding-left: 9px">2 h</span></p>
+      <p><span class="icon">Lire</span> ici</p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      "<b1>10</b1> personnes",
+      "Jean<b1>Dupont</b1><b2>2 h</b2>",
+      "<b1>Lire</b1> ici",
+    ]);
+  });
+
+  test("a plain span keeps its tag when a line break, a space or code comes between it and the next words", () => {
+    const html = `<p><span>Première ligne</span><br><span>Deuxième ligne</span></p>`;
+    const blocks = page(`${html}<p><span>Tapez </span><code>ls</code> pour lister</p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      `Première ligne${LINE_BREAK}<b1>Deuxième ligne</b1>`,
+      "<b1>Tapez </b1> pour lister",
+    ]);
+    setTranslation(blocks[0] as Block, "First line <b1>Second line</b1>");
+    expect(document.querySelector("p")?.innerHTML).toBe("<span>First line</span><br><span>Second line</span>");
+  });
+
+  test("a line break in formatted text is told apart from a space", () => {
+    const [block] = page(
+      `<p><a href="#">chat</a><br> <a href="#">noir</a> <a href="#">petit</a><span><br></span>ici</p>`,
+    );
+    expect(sourceOf(block as Block)).toBe(`<a1>chat</a1>${LINE_BREAK}<a2>noir</a2> <a3>petit</a3>${LINE_BREAK}ici`);
+    expect(block?.text).toBe("chat noir petit ici");
+  });
+
+  test("text with no size, such as brackets that only show when copied, isn't sent and stays as it is", () => {
+    const html = `<p>Un fait<sup><a href="#"><span style="font-size: 0">[</span>12<span style="font-size: 0">]</span></a></sup>.</p>`;
+    const [block] = page(html);
+    expect(sourceOf(block as Block)).toBe("Un fait<a1>12</a1>.");
+    setTranslation(block as Block, "A fact<a1>12</a1>.");
+    expect(document.querySelector("p")?.textContent).toBe("A fact[12].");
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
   test("formatting with no text of its own is left out, and text that looks like tags isn't marked", () => {
     const [icons, markup] = page(`<p>Un <i></i><b>deux</b> <img alt=""> trois</p><p>Tapez <b>&lt;b1&gt;</b> ici</p>`);
     expect(sourceOf(icons as Block)).toBe("Un <b1>deux</b1> trois");
@@ -137,6 +192,41 @@ describe("formatting", () => {
 });
 
 describe("setTranslation and restoreOriginal", () => {
+  test("text around plain spans goes in the element itself, not in one of them", () => {
+    const html = `<p><span>10 ans</span> après l<span>'</span><b>élection</b><span>,</span> <span>il</span> part.</p>`;
+    const [block] = page(html);
+    expect(sourceOf(block as Block)).toBe("10 ans après l'<b1>élection</b1>, <b2>il</b2> part.");
+    setTranslation(block as Block, "Ten years after the <b1>election</b1>, <b2>he</b2> leaves.");
+    expect(document.querySelector("p")?.innerHTML).toBe(
+      "<span></span>Ten years after the <span></span><b>election</b><span>,</span> <span>he</span> leaves.",
+    );
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
+  test("the space at the end of a block stays last when an earlier node is emptied", () => {
+    const [block] = page(`<p><b>Prix</b> <span>dix</span> euros <button style="display: inline-block">ok</button></p>`);
+    setTranslation(block as Block, "<b1>Price</b1> 10 euros");
+    expect(document.querySelector("p")?.textContent).toBe("Price 10 euros ok");
+  });
+
+  test("a phrase in the last of two links has no space before the comma after it", () => {
+    const [block] = page(`<p>un <a href="#">physicien</a> <a href="#">allemand</a>, né ici.</p>`);
+    setTranslation(block as Block, "a <a1></a1><a2>German physicist</a2>, born here.");
+    expect(document.querySelector("p")?.textContent?.replace(/\s+/g, " ")).toBe("a German physicist, born here.");
+  });
+
+  test("text with only plain spans to go in gets a node of its own, removed on restore", () => {
+    const html = `<p><b>Note</b><span>dix</span><span> ans</span><a href="#">ici</a></p>`;
+    const [block] = page(html);
+    setTranslation(block as Block, "<b1>Note</b1> ten years <a2>here</a2>");
+    expect(document.querySelector("p")?.innerHTML).toBe(
+      `<b>Note</b> ten years <span></span><span></span><a href="#">here</a>`,
+    );
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
   test("a translation that kept the tags goes into the same elements, and the link keeps working", () => {
     const html = `<p>Lire <a href="/guide">le guide <b>complet</b></a> et <em>ceci</em>.</p>`;
     const [block] = page(html);
@@ -158,7 +248,7 @@ describe("setTranslation and restoreOriginal", () => {
   test("a link around all of a block's text, split by a line break, keeps the translation inside it", () => {
     const html = `<p><a href="/x">Avant<br>après</a></p>`;
     const [block] = page(html);
-    expect(sourceOf(block as Block)).toBe("Avant après");
+    expect(sourceOf(block as Block)).toBe(`Avant${LINE_BREAK}après`);
     setTranslation(block as Block, "Before after");
     expect(document.body.innerHTML).toBe(`<p><a href="/x">Before after<br></a></p>`);
     restoreOriginal(block as Block);
