@@ -87,8 +87,8 @@ export function spread(translation: string, sources: readonly string[]): string[
 
 const wordsOf = (line: string | undefined) => stripTags(line ?? "").trim();
 
-/** Whether a line starts with a bullet or another sign, and not a bracket or quote, which can open any line of a sentence. */
-const startsItem = (line: string | undefined) => /^(?![("'“‘«‹„「『（【])[^\p{L}\p{N}]/u.test(wordsOf(line));
+/** Whether a line starts with a bullet, or a symbol used as one ("✧"). Other signs, such as "$" or "#", can open any line of a sentence. */
+const startsItem = (line: string | undefined) => /^(?:[-–*•·・‣◦※→∟└├]|\p{So})/u.test(wordsOf(line));
 
 /** Whether a sentence or an item ends between a line and the next. */
 export const endsBetween = (line: string | undefined, next: string | undefined) =>
@@ -97,10 +97,20 @@ export const endsBetween = (line: string | undefined, next: string | undefined) 
 /** Whether lines are items of a list, by their bullets. */
 export const areItems = (lines: readonly string[]) => lines.slice(1).some(startsItem);
 
-/** Whether lines are running text wrapped at some width: a sentence ends inside one of them, and none is an item of a list. */
-export const runsOn = (lines: readonly string[]) =>
-  !areItems(lines) &&
-  lines.some((line) => /\p{L}["'”’»)]*[.!?…]\s+["'“‘«(]*\p{L}|[。！？]\s*[\p{L}\p{N}]/u.test(wordsOf(line)));
+/**
+ * Whether lines are running text wrapped at some width: a sentence ends
+ * inside one of them, none is an item of a list, and all but the last are
+ * about as long, where separate short lines would differ.
+ */
+export function runsOn(lines: readonly string[]): boolean {
+  const lengths = lines.map((line) => wordsOf(line).length);
+  const longest = Math.max(...lengths);
+  return (
+    !areItems(lines) &&
+    lengths.slice(0, -1).every((length) => length >= longest / 2) &&
+    lines.some((line) => /\p{L}["'”’»)]*[.!?…]\s+["'“‘«(]*\p{L}|[。！？]\s*[\p{L}\p{N}]/u.test(wordsOf(line)))
+  );
+}
 
 /**
  * Where to cut lines the model didn't answer line for line, to ask for each

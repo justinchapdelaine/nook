@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { middle, spread } from "./lines";
+import { areItems, middle, runsOn, spread } from "./lines";
 
 test("a sentence's translation is laid out over its lines by their share of the text", () => {
   expect(
@@ -35,4 +35,18 @@ test("lines are cut near the middle, rather between sentences or items than insi
   expect(middle(["Une phrase", "coupée ici.", "Une autre", "aussi."])).toBe(2);
   expect(middle(["Titre long", "- un", "deux", "trois"])).toBe(1);
   expect(middle(["un", "deux"])).toBe(1);
+});
+
+test("bullets make a list, other signs that open a line don't", () => {
+  expect(areItems(["Contenu", "- un bol"])).toBe(true);
+  expect(areItems(["内容物", "・本体", "∟PNG"])).toBe(true);
+  expect(areItems(["Le forfait coûte environ", "$500 par mois"])).toBe(false);
+});
+
+test("lines of about one width with a sentence ending inside one are wrapped text, separate short ones aren't", () => {
+  expect(runsOn(["La réunion prévue", "mardi est reportée. Le", "repas est annulé."])).toBe(true);
+  expect(runsOn(["商品内容", "衣装データ", "購入ありがとうございます。返品はできません。", "対応アバター"])).toBe(
+    false,
+  );
+  expect(runsOn(["Pommes", "Poires"])).toBe(false);
 });
