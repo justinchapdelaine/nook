@@ -9,7 +9,8 @@ import { flatten } from "./budget";
 import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
+import { linesOf, middle, spread } from "./lines";
+import { APART, hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -150,7 +151,53 @@ export async function settleBlock(
 }
 
 /**
- * Translates one text of a page (a block, or a piece of one). The result is
+ * settleBlock for a text of one line or more (separated by "\n"), giving a
+ * translation with as many lines. The lines go together. A reply with as
+ * many is taken line for line; one of a single line is a sentence that ran
+ * over the breaks, and is laid out over the same lines (see spread). Any
+ * other can't be matched with the lines, so each half goes on its own. A
+ * line that fails keeps its text; undefined when all of them do.
+ */
+export async function settleLines(
+  text: string,
+  send: (text: string) => Promise<string | undefined>,
+): Promise<string | undefined> {
+  /** settleBlock for text put on one line, its first answer given when it is known already. */
+  const settle = async (source: string, answer?: string) => {
+    let known = answer;
+    const { translation } = await settleBlock(source, async (sent) => {
+      const first = known;
+      known = undefined;
+      return first ?? (await send(sent));
+    });
+    return translation === undefined ? undefined : flatten(translation);
+  };
+  const lines = text.split("\n");
+  if (lines.length === 1) return settle(text);
+  const reply = await send(lines.map((line) => flatten(joinLinks(line))).join("\n"));
+  const replies = reply === undefined ? [] : linesOf(reply);
+  if (replies.length === 1) {
+    // Links on separate lines are never one phrase.
+    const translation = await settle(lines.join(APART), replies[0]);
+    return translation === undefined ? undefined : spread(translation, lines).join("\n");
+  }
+  const parts: string[] = [];
+  const settled: (string | undefined)[] = [];
+  if (replies.length === lines.length) {
+    parts.push(...lines);
+    for (const [i, line] of lines.entries()) settled.push(await settle(line, replies[i]));
+  } else {
+    const cut = middle(lines);
+    parts.push(lines.slice(0, cut).join("\n"), lines.slice(cut).join("\n"));
+    for (const part of parts) settled.push(await settleLines(part, send));
+  }
+  if (settled.every((each) => each === undefined)) return undefined;
+  return settled.map((each, i) => each ?? parts[i]).join("\n");
+}
+
+/**
+ * Translates one text of a page (a block, or a piece of one), of one line
+ * or more, into as many lines (see settleLines). The result is
  * undefined when the translation, asked for twice, still came back empty,
  * in the wrong script or untranslated (see translated), or was cut short,
  * which would lose the rest. A host failure rejects with TaskError.
@@ -172,7 +219,7 @@ export function translateBlock(text: string, options: BlockOptions): PendingRequ
     return cut || unsure ? undefined : translation;
   };
   return {
-    result: settleBlock(text, send).then(({ translation }) => translation),
+    result: settleLines(text, send),
     cancel: () => {
       cancelled = true;
       current?.cancel();

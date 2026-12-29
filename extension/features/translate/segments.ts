@@ -1,8 +1,10 @@
-// How text is cut up for translation: a long block into pieces at sentence
-// boundaries, and a selection into paragraphs. Pure functions, so they run
+// How text is cut up for translation: a block into pieces, of whole lines or,
+// for a long line, cut at sentence boundaries, and a selection into paragraphs. Pure functions, so they run
 // in Node.
-import { openTags, stripTags } from "../../core/tasks/tags";
+import { flatten } from "../../core/tasks/budget";
+import { looksLikeTags, openTags, stripTags } from "../../core/tasks/tags";
 import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
+import type { Line } from "./blocks";
 
 /** A block longer than this is split at sentence boundaries into pieces up to this long. */
 export const MAX_PIECE_CHARS = 400;
@@ -59,6 +61,45 @@ function cut(text: string, lang: string | undefined, tagged: boolean): string[] 
 
 /** Puts translated pieces of one block back together, in the target language's way. */
 export const joinPieces = (pieces: readonly string[], to: string) => pieces.join(NO_SPACES.has(to) ? "" : " ");
+
+/** A piece of a block to send: some of its lines, separated by "\n", or part of a long one. */
+export interface Passage {
+  text: string;
+  /** The first line it holds, by its place in the block. */
+  line: number;
+}
+
+/**
+ * A block's lines as pieces to send: neighbouring lines together, up to
+ * MAX_PIECE_CHARS, so a sentence that runs over a line break is read whole,
+ * and a longer line cut as piecesOf does. A blank line, or one with no
+ * words, ends a piece. A line whose own text looks like Nook's tags goes
+ * alone, as it would be mixed up with the tags of the others.
+ */
+export function passagesOf(lines: readonly Pick<Line, "source" | "format" | "apart">[], lang?: string): Passage[] {
+  const passages: Passage[] = [];
+  /** The last passage, while it can take more lines. */
+  let open: Passage | undefined;
+  for (const [line, { source, format, apart }] of lines.entries()) {
+    const alone = !format && looksLikeTags(source);
+    if (open && !apart && !alone && open.text.length + source.length < MAX_PIECE_CHARS) {
+      open.text += `\n${source}`;
+      continue;
+    }
+    const pieces = piecesOf(source, lang, format !== undefined).map((text): Passage => ({ text, line }));
+    passages.push(...pieces);
+    open = pieces.length === 1 && !alone ? pieces[0] : undefined;
+  }
+  return passages;
+}
+
+/** Each line's translation, from those of a block's passages. */
+export function linesFrom(passages: readonly Passage[], count: number, to: string): string[] {
+  const lines = Array.from({ length: count }, (): string[] => []);
+  for (const { text, line } of passages)
+    for (const [i, each] of text.split("\n").entries()) lines[line + i]?.push(flatten(each));
+  return lines.map((pieces) => joinPieces(pieces, to));
+}
 
 /** A selection's paragraphs (its lines), with the line breaks between them kept as parts of their own. */
 export const paragraphs = (text: string) => text.split(/(\s*\n\s*)/);

@@ -1,0 +1,101 @@
+// Text of several lines, sent together so a sentence that runs over a line
+// break is read whole. The model answers a list or a poem line for line, but
+// a sentence broken across lines comes back on one line (docs/bench-results.md),
+// so the number of lines in its reply says which it was, for any language
+// and any site. Pure functions, so they run in Node.
+import { flatten } from "./budget";
+import { allTags, parseTags, stripTags, TAG } from "./tags";
+
+/** A reply's lines, without blank ones. */
+export const linesOf = (text: string) => text.split("\n").map(flatten).filter(Boolean);
+
+/** Writing without spaces between words. */
+const SPACELESS = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\u3000-\u303f\uff00-\uffef]/u;
+const words = new Intl.Segmenter(undefined, { granularity: "word" });
+
+/** Where a text can go on to a new line: the start of each word outside its tags, with how much text comes before it. */
+function wordStarts(text: string): { at: number; length: number }[] {
+  const starts: { at: number; length: number }[] = [];
+  let depth = 0;
+  let cursor = 0;
+  let length = 0;
+  const read = (end: number) => {
+    const stretch = text.slice(cursor, end);
+    for (const { segment, index, isWordLike } of words.segment(stretch)) {
+      const at = cursor + index;
+      const before = stripTags(text.slice(0, at)).at(-1) ?? "";
+      const starting = /\s/.test(before) ? /\S/.test(segment) : isWordLike && SPACELESS.test(before);
+      if (depth === 0 && starting) starts.push({ at, length: length + index });
+    }
+    length += stretch.length;
+  };
+  for (const match of text.matchAll(TAG)) {
+    read(match.index);
+    if (!match[1] && depth === 0 && /\s$/.test(text.slice(0, match.index))) starts.push({ at: match.index, length });
+    depth += match[1] ? -1 : 1;
+    cursor = match.index + match[0].length;
+  }
+  read(text.length);
+  return starts;
+}
+
+/**
+ * Lays a sentence's translation out over the lines its source took, each
+ * getting its share of the words. A tag stays on its own line, since the
+ * page's elements never move.
+ */
+export function spread(translation: string, sources: readonly string[]): string[] {
+  const starts = wordStarts(translation);
+  const total = stripTags(translation).length;
+  const lengths = sources.map((source) => stripTags(source).length);
+  const all = lengths.reduce((sum, length) => sum + length, 0);
+  /** Which line each tag belongs to. */
+  const lineOf = new Map(
+    sources.flatMap((source, line) => {
+      const tree = parseTags(source);
+      return "problem" in tree ? [] : allTags(tree).map(({ id }) => [id, line] as const);
+    }),
+  );
+  const tags = [...translation.matchAll(TAG)].map((m) => ({
+    at: m.index,
+    end: m.index + m[0].length,
+    line: lineOf.get(Number(m[3])) ?? 0,
+  }));
+  const lines: string[] = [];
+  let from = 0;
+  let before = 0;
+  for (const [line, length] of lengths.slice(0, -1).entries()) {
+    before += length;
+    const share = (before / all) * total;
+    const min = tags.findLast((t) => t.line <= line)?.end ?? 0;
+    const max = tags.find((t) => t.line > line)?.at ?? translation.length;
+    const nearest = starts
+      .filter(({ at }) => at > from && at >= min && at <= max)
+      .reduce<{ at: number; length: number } | undefined>(
+        (best, each) => (best && Math.abs(best.length - share) <= Math.abs(each.length - share) ? best : each),
+        undefined,
+      );
+    const to = Math.max(from, nearest?.at ?? max);
+    lines.push(translation.slice(from, to).trim());
+    from = to;
+  }
+  lines.push(translation.slice(from).trim());
+  return lines;
+}
+
+/**
+ * Where to cut lines the model didn't answer line for line, to ask for each
+ * half on its own: near the middle, and rather after the end of a sentence,
+ * or before a line that starts with a bullet or another sign, than inside a
+ * sentence that runs on.
+ */
+export function middle(lines: readonly string[]): number {
+  const cost = (at: number) => {
+    const ends = /[.!?:。！？：…]$/u.test(stripTags(lines[at - 1] ?? "").trim());
+    const starts = /^[^\p{L}\p{N}]/u.test(stripTags(lines[at] ?? "").trim());
+    return Math.abs(at - lines.length / 2) + (ends || starts ? 0 : lines.length / 4);
+  };
+  let best = 1;
+  for (let at = 2; at < lines.length; at++) if (cost(at) < cost(best)) best = at;
+  return best;
+}

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { TRANSLATOR } from "../models";
 import { fitsContext, promptTokens } from "./budget";
-import { cleanerFor, MAX_INPUT_CHARS, settleBlock, translatePrompt, translateRequest } from "./translate";
+import { cleanerFor, MAX_INPUT_CHARS, settleBlock, settleLines, translatePrompt, translateRequest } from "./translate";
 
 test("the longest text one request takes fits the model's context window with its reply, a token a character", () => {
   for (const text of ["字".repeat(MAX_INPUT_CHARS), `<b1>字</b1>${"字".repeat(MAX_INPUT_CHARS - 10)}`]) {
@@ -72,4 +72,38 @@ test("a text goes again without tags when a dropped tag may have taken its words
 test("a text sent again without tags fails rather than miss words when that reply fails too", async () => {
   const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>" });
   expect((await settleBlock(GUIDE, send)).translation).toBeUndefined();
+});
+
+/** Answers each text from a list, and keeps what was sent. */
+const answering = (replies: Record<string, string>) => {
+  const sent: string[] = [];
+  return {
+    sent,
+    send: async (text: string) => {
+      sent.push(text);
+      return replies[text];
+    },
+  };
+};
+
+test("lines answered line for line keep their places, each with its own tags", async () => {
+  const { sent, send } = answering({ "Un <a1>lien</a1>\nDeux": "One <a1>link</a1>\n\nTwo" });
+  expect(await settleLines("Un <a1>lien</a1>\nDeux", send)).toBe("One <a1>link</a1>\nTwo");
+  expect(sent).toHaveLength(1);
+});
+
+test("a sentence over several lines, answered on one, is laid out over them again", async () => {
+  const { sent, send } = answering({ "La réunion prévue\nmardi est reportée": "The meeting on Tuesday is postponed" });
+  expect(await settleLines("La réunion prévue\nmardi est reportée", send)).toBe("The meeting on\nTuesday is postponed");
+  expect(sent).toHaveLength(1);
+});
+
+test("lines the reply can't be matched with go again in halves, and one that fails keeps its text", async () => {
+  const { send } = answering({
+    "- Un\n- Deux\n- Trois\n- Quatre": "- One\n- Two Three\n- Four",
+    "- Un\n- Deux": "- One\n- Two",
+    "- Quatre": "- Four",
+  });
+  expect(await settleLines("- Un\n- Deux\n- Trois\n- Quatre", send)).toBe("- One\n- Two\n- Trois\n- Four");
+  expect(await settleLines("- Cinq\n- Six", send)).toBeUndefined();
 });

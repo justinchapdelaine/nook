@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { APART } from "../../core/tasks/tags";
 import type { Block } from "./blocks";
-import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
+import { collectBlocks, collectBlocksPaced, restoreOriginal, setTranslation as setLines } from "./blocks";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -11,6 +11,10 @@ const page = (html: string) => {
   document.body.innerHTML = html;
   return collectBlocks(document.body);
 };
+
+/** A block's text to translate and its translation, with "\n" between its lines. */
+const sourceOf = (block: Block) => block.lines.map((line) => line.source).join("\n");
+const setTranslation = (block: Block, translation: string) => setLines(block, translation.split("\n"));
 
 describe("collectBlocks", () => {
   test("finds paragraphs, headings, list items and cells, each with its own text", () => {
@@ -58,13 +62,14 @@ describe("collectBlocks", () => {
     ]);
   });
 
-  test("whitespace between formatting, and line breaks, count as spaces in the text sent", () => {
+  test("whitespace between formatting counts as a space in the text sent, and a line break ends a line", () => {
     const [formatted, lines] = page(
       `<p>Le chat est <b>très</b> <a href="#">fatigué</a>.</p><p>Ligne un<br>Ligne deux</p>`,
     );
     expect(formatted?.text).toBe("Le chat est très fatigué.");
     expect(formatted?.nodes).toHaveLength(4);
     expect(lines?.text).toBe("Ligne un Ligne deux");
+    expect(lines?.lines.map((l) => l.source)).toEqual(["Ligne un", "Ligne deux"]);
   });
 
   test("text on either side of a block inside it makes two blocks, and so does an inline-block within a line", () => {
@@ -164,12 +169,12 @@ describe("formatting", () => {
     const blocks = page(`${html}<p><span>Tapez </span><code>ls</code> pour lister</p>
       <p><span>Ligne un<br></span><span>ligne deux</span></p><p><span>Tapez <code>ls</code></span> pour lister</p>`);
     expect(blocks.map(sourceOf)).toEqual([
-      "Première ligne <b1>Deuxième ligne</b1>",
+      "Première ligne\nDeuxième ligne",
       "<b1>Tapez </b1> pour lister",
-      "<b1>Ligne un </b1>ligne deux",
+      "Ligne un\nligne deux",
       "<b1>Tapez </b1> pour lister",
     ]);
-    setTranslation(blocks[0] as Block, "First line <b1>Second line</b1>");
+    setTranslation(blocks[0] as Block, "First line\nSecond line");
     expect(document.querySelector("p")?.innerHTML).toBe("<span>First line</span><br><span>Second line</span>");
   });
 
@@ -182,8 +187,8 @@ describe("formatting", () => {
       <p>un ${link("chat")}<sup>${link("[note 1]")}</sup> ${link("noir")}</p>
       <p>un <span>${link("chat")}</span><!-- --> <span>${link("n<span>'</span>est")}</span></p>`);
     expect(blocks.map(sourceOf)).toEqual([
-      `un <a1>chat</a1> <a2>noir</a2>${APART}<a3>petit</a3>`,
-      `un <a1>chat </a1>${APART}<a2>noir</a2>`,
+      "un <a1>chat</a1> <a2>noir</a2>\npetit",
+      "un <a1>chat</a1>\nnoir",
       `un <a1>chat</a1>${APART}<a2>noir</a2>`,
       `un <a1>chat</a1><a2>[note 1]</a2>${APART}<a3>noir</a3>`,
       // Comments and wrappers that change nothing don't count.
@@ -265,9 +270,9 @@ describe("setTranslation and restoreOriginal", () => {
   test("a link around all of a block's text, split by a line break, keeps the translation inside it", () => {
     const html = `<p><a href="/x">Avant<br>après</a></p>`;
     const [block] = page(html);
-    expect(sourceOf(block as Block)).toBe("Avant après");
-    setTranslation(block as Block, "Before after");
-    expect(document.body.innerHTML).toBe(`<p><a href="/x">Before after<br></a></p>`);
+    expect(sourceOf(block as Block)).toBe("Avant\naprès");
+    setTranslation(block as Block, "Before\nafter");
+    expect(document.body.innerHTML).toBe(`<p><a href="/x">Before<br>after</a></p>`);
     restoreOriginal(block as Block);
     expect(document.body.innerHTML).toBe(html);
   });
@@ -311,7 +316,7 @@ describe("setTranslation and restoreOriginal", () => {
   test("new text after a block's last tag goes before the page's space there, with its own space kept", () => {
     const [block] = page(`<p>Ville : <a href="#">Paris</a> </p>`);
     setTranslation(block as Block, "City: <a1>Paris</a1> is the capital");
-    expect(block?.formatted).toBe(true);
+    expect(block?.inOneNode).toBe(false);
     expect(document.querySelector("p")?.innerHTML).toBe(`City: <a href="#">Paris</a> is the capital `);
   });
 
@@ -319,14 +324,14 @@ describe("setTranslation and restoreOriginal", () => {
     const [block] = page(`<p><b>Note</b><a href="#">lien</a></p>`);
     document.querySelector("a")?.replaceWith(Object.assign(document.createElement("a"), { textContent: "lien" }));
     setTranslation(block as Block, "<b1>Remarque</b1> : <a2>link</a2>");
-    expect(block?.formatted).toBe(false);
+    expect(block?.inOneNode).toBe(true);
     // The page's new link keeps its own text; the observer in page.ts collects it again.
     expect(document.querySelector("p")?.textContent).toBe("Remarque : linklien");
   });
 
   test("a formatted block with page text that looks like a tag in any spelling is sent as it is", () => {
     const [block] = page(`<p>Press <b>Ctrl</b> then type <A1></p>`.replace("<A1>", "&lt;A1&gt;"));
-    expect(block?.format).toBeUndefined();
+    expect(block?.lines[0]?.format).toBeUndefined();
   });
 
   test("a translation whose tags moved goes in as plain text instead", () => {
@@ -384,5 +389,94 @@ describe("setTranslation and restoreOriginal", () => {
     bold.data = "trois";
     restoreOriginal(block as Block, new Set([bold]));
     expect(document.body.innerHTML).toBe("<p>Un <b>trois</b></p>");
+  });
+});
+
+describe("lines", () => {
+  // biome-ignore lint/performance/useDomNodeTextContent: the lines as the page shows them, <br> included.
+  const shown = () => document.querySelector("p")?.innerText;
+  const PRE = `style="white-space: pre-line"`;
+
+  test("newlines the page shows, and <br>, end a line; others, and a <br> it hides, are spaces", () => {
+    const blocks = page(`
+      <p ${PRE}>・Licence\n　∟PNG\n\nFin</p>
+      <p style="white-space: pre-wrap">Un\ndeux</p>
+      <p>Un\ndeux<br>trois<br><br>quatre</p>
+      <p>Un<br style="display: none">deux</p>`);
+    expect(blocks.map((b) => b.lines.map((l) => [l.source, l.apart]))).toEqual([
+      [
+        ["・Licence", false],
+        ["∟PNG", false],
+        ["Fin", true],
+      ],
+      [
+        ["Un", false],
+        ["deux", false],
+      ],
+      [
+        ["Un deux", false],
+        ["trois", false],
+        ["quatre", true],
+      ],
+      [["Un deux", false]],
+    ]);
+  });
+
+  test("lines in one text node each get their translation, with the breaks and indents between them kept", () => {
+    const html = `<p ${PRE}>・Licence\n　∟PNG et UV\n----\nhttps://example.com/a\n\nFin </p>`;
+    const [block] = page(html);
+    expect(sourceOf(block as Block)).toBe("・Licence\n∟PNG et UV\nFin");
+    expect(block?.lines.map((l) => l.apart)).toEqual([false, false, true]);
+    const node = document.querySelector("p")?.firstChild;
+    setTranslation(block as Block, "・License\n∟PNG and UV\nEnd");
+    expect(document.querySelector("p")?.textContent).toBe(
+      "・License\n　∟PNG and UV\n----\nhttps://example.com/a\n\nEnd ",
+    );
+    expect(document.querySelector("p")?.childNodes).toHaveLength(1);
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+    expect(document.querySelector("p")?.firstChild).toBe(node);
+  });
+
+  test("links and lines share text nodes: each line keeps its own links, numbered through the block", () => {
+    const html = `<p ${PRE}>Voir <a href="#">ici</a> et\nlà : <a href="#">lien</a>\n<a href="#">seul</a>\nfin</p>`;
+    const [block] = page(html);
+    expect(sourceOf(block as Block)).toBe("Voir <a1>ici</a1> et\nlà : <a2>lien</a2>\nseul\nfin");
+    setTranslation(block as Block, "See <a1>here</a1> and\nthere: <a2>link</a2> too\nalone\nend");
+    expect(document.querySelector("p")?.innerHTML).toBe(
+      `See <a href="#">here</a> and\nthere: <a href="#">link</a> too\n<a href="#">alone</a>\nend`,
+    );
+    // A line that lost its tag goes in as plain text, on its own line; the others keep theirs.
+    setTranslation(block as Block, "See here and\nthere: <a2>link</a2>\nalone\nend");
+    expect(shown()).toBe("See here and\nthere: link\nalone\nend");
+    setTranslation(block as Block, "See <a1>here</a1> and\nthere: link\nalone\nend");
+    expect(shown()).toBe("See here and\nthere: link\nalone\nend");
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
+  test("text next to an element that runs over a line break stays on its own line", () => {
+    for (const [html, replies] of [
+      [
+        `<p>Un <b>deux<br>trois</b> quatre</p>`,
+        ["One <b1>two</b1> more\nSo <b2>three</b2> four", "One two more\nSo three four"],
+      ],
+      [
+        `<p><b>Un<br>deux <i>trois</i></b> quatre</p>`,
+        ["One\nThen <b1>two <b2>three</b2></b1> four", "One\nThen two three four"],
+      ],
+      [
+        `<p ${PRE}>Un <b>deux\ntrois</b> quatre</p>`,
+        ["One <b1>two</b1> more\nSo <b2>three</b2> four", "One two more\nSo three four"],
+      ],
+    ] as const) {
+      const [block] = page(html);
+      for (const reply of replies) {
+        setTranslation(block as Block, reply);
+        expect(shown()).toBe(reply.replace(/<.*?>/g, ""));
+      }
+      restoreOriginal(block as Block);
+      expect(document.body.innerHTML).toBe(html);
+    }
   });
 });

@@ -13,16 +13,16 @@ import { languageLabel } from "../../core/languages";
 import { WAITING } from "../../core/load-advice";
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
-import { flatten } from "../../core/tasks/budget";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
 import { placeWords, wordsToPlace } from "../../core/tasks/tags";
 import { translateBlock } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
-import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
+import { collectBlocksPaced, restoreOriginal, setTranslation } from "./blocks";
 import { detectLanguage, sourceFor } from "./detect-language";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
-import { joinPieces, piecesOf } from "./segments";
+import type { Passage } from "./segments";
+import { linesFrom, passagesOf } from "./segments";
 
 const MAX_IN_FLIGHT = 2;
 /** A text node the page rewrites more often than this (a clock, a counter) is left as the page wrote it. */
@@ -43,17 +43,18 @@ function remember<V>(map: Map<string, V>, key: string, value: V): V {
   return value;
 }
 
-interface Piece {
-  text: string;
+interface Piece extends Passage {
   state: "waiting" | "sent" | "done";
-  /** Undefined until done, and for a piece whose translation failed. */
+  /** With as many lines as the text. Undefined until done, and for a piece whose translation failed. */
   translation?: string;
 }
 
-/** A piece with tags still to put in place, waiting for their words to be translated on their own (see wordsToPlace). */
+/** A line of a piece with tags still to put in place, waiting for their words to be translated on their own (see wordsToPlace). */
 interface LinkWork {
   entry: Entry;
   piece: Piece;
+  /** Which of the piece's lines it is. */
+  line: number;
   from: string | undefined;
   /** The words of those tags. */
   words: string[];
@@ -61,7 +62,7 @@ interface LinkWork {
 
 interface Entry {
   block: Block;
-  /** The block's text, cut into pieces of a sentence or more when it is long. */
+  /** The block's text, cut into pieces of whole lines, or of a sentence or more when a line is long (see passagesOf). */
   pieces: Piece[];
   /** The block's language when detection on it is reliable, else undefined; started when the block nears the front. */
   from?: Promise<string | undefined>;
@@ -253,8 +254,8 @@ class PageSession {
   }
 
   private add(block: Block): void {
-    const pieces = piecesOf(sourceOf(block), this.pageLanguage, block.format !== undefined).map(
-      (text): Piece => ({ text, state: "waiting" }),
+    const pieces = passagesOf(block.lines, this.pageLanguage).map(
+      (passage): Piece => ({ ...passage, state: "waiting" }),
     );
     // Measured when the queue is next sorted; until then it doesn't count as on screen.
     const entry: Entry = { block, pieces, state: "pending", distance: Number.POSITIVE_INFINITY };
@@ -449,8 +450,12 @@ class PageSession {
   /** Queues a piece for sendLinks when its translation has tags still to put in place (see wordsToPlace). */
   private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
     const { translation } = piece;
-    const words = translation === undefined ? [] : wordsToPlace(piece.text, translation);
-    if (words.length > 0) this.linkWork.push({ entry, piece, from, words });
+    if (translation === undefined) return;
+    const translations = translation.split("\n");
+    for (const [line, source] of piece.text.split("\n").entries()) {
+      const words = wordsToPlace(source, translations[line] ?? "");
+      if (words.length > 0) this.linkWork.push({ entry, piece, line, from, words });
+    }
   }
 
   /**
@@ -468,17 +473,18 @@ class PageSession {
     this.linkWork = alive.filter((work) => !ready(work));
     this.linksDone += work.length;
     const changed = new Set<Entry>();
-    for (const { entry, piece, from, words } of work) {
+    for (const { entry, piece, line, from, words } of work) {
       const alone = new Map(
         words.flatMap((w) => {
           const translation = cache.get(this.wordKey(w, from));
           return translation === undefined ? [] : [[w, translation] as const];
         }),
       );
-      const placed = piece.translation === undefined ? undefined : placeWords(piece.text, piece.translation, alone);
+      const translations = piece.translation?.split("\n") ?? [];
+      const placed = placeWords(piece.text.split("\n")[line] ?? "", translations[line] ?? "", alone);
       if (placed === undefined) continue;
-      piece.translation = placed;
-      remember(cache, cacheKey(from, this.to, piece.text), placed);
+      piece.translation = translations.with(line, placed).join("\n");
+      remember(cache, cacheKey(from, this.to, piece.text), piece.translation);
       if (entry.state === "translated") changed.add(entry);
     }
     for (const entry of changed) this.writeTranslation(entry);
@@ -487,11 +493,12 @@ class PageSession {
   /** Writes a block's translation from its pieces in the page. */
   private writeTranslation(entry: Entry): void {
     // A piece whose translation failed keeps its original text.
-    const translation = joinPieces(
-      entry.pieces.map((p) => p.translation ?? flatten(p.text)),
+    const lines = linesFrom(
+      entry.pieces.map(({ text, translation, line }) => ({ text: translation ?? text, line })),
+      entry.block.lines.length,
       this.to,
     );
-    this.write(() => setTranslation(entry.block, translation));
+    this.write(() => setTranslation(entry.block, lines));
     for (const node of entry.block.added) this.owner.set(node, entry);
   }
 
@@ -670,9 +677,9 @@ class PageSession {
 
   /** Puts back what Nook wrote into a translated block the page rewrote, keeping what the page wrote. */
   private restore(entry: Entry, changed: ReadonlySet<Text>): void {
-    const { added, formatted } = entry.block;
+    const { added, inOneNode } = entry.block;
     for (const node of added) this.owner.delete(node);
-    if (!formatted && added.some((node) => changed.has(node) && node.isConnected)) {
+    if (inOneNode && added.some((node) => changed.has(node) && node.isConnected)) {
       // The page wrote into the node Nook added to hold the whole translation, so the block's
       // text is now the page's, and the emptied nodes stay as the page sees them.
       entry.block.added = [];

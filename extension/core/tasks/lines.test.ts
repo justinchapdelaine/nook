@@ -1,0 +1,38 @@
+import { expect, test } from "vitest";
+import { middle, spread } from "./lines";
+
+test("a sentence's translation is laid out over its lines by their share of the text", () => {
+  expect(
+    spread("Complete guide for growing tomatoes at home", ["Guía completa para", "cultivar tomates", "en casa"]),
+  ).toEqual(["Complete guide for", "growing tomatoes", "at home"]);
+});
+
+test("a text written without spaces is cut between words, not before punctuation", () => {
+  const text = "図書館は月曜日に閉館となります。暖房を交換するためです。";
+  const lines = spread(text, ["The library will be closed on Monday", "because the heating will be replaced."]);
+  expect(lines.join("")).toBe(text);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toMatch(/^[^。]/);
+});
+
+test("a tag stays whole and on its own line", () => {
+  expect(
+    spread("See <a1>the very long guide</a1> and <b2>this</b2> now", [
+      "Voir <a1>le guide</a1> et",
+      "<b2>ceci</b2> maintenant",
+    ]),
+  ).toEqual(["See <a1>the very long guide</a1>", "and <b2>this</b2> now"]);
+  expect(
+    spread("<a1>A</a1> <a2>whole lot of words</a2>", ["un", "deux", "<a1>a</a1>", "<a2>mots</a2>"]).slice(2),
+  ).toEqual(["<a1>A</a1>", "<a2>whole lot of words</a2>"]);
+});
+
+test("a translation with fewer words than lines loses none", () => {
+  expect(spread("Closed", ["ferme", "ture"])).toEqual(["Closed", ""]);
+});
+
+test("lines are cut near the middle, rather between sentences or items than inside one", () => {
+  expect(middle(["Une phrase", "coupée ici.", "Une autre", "aussi."])).toBe(2);
+  expect(middle(["Titre long", "- un", "deux", "trois"])).toBe(1);
+  expect(middle(["un", "deux"])).toBe(1);
+});

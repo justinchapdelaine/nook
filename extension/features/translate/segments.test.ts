@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { joinPieces, MAX_PIECE_CHARS, paragraphs, piecesOf } from "./segments";
+import { joinPieces, linesFrom, MAX_PIECE_CHARS, paragraphs, passagesOf, piecesOf } from "./segments";
 
 describe("piecesOf", () => {
   test("a short block is one piece", () => {
@@ -52,4 +52,35 @@ test("joinPieces puts a space between pieces except in Japanese and Chinese", ()
 test("paragraphs keeps the line breaks between paragraphs as their own parts", () => {
   expect(paragraphs("Un.\n\nDeux.\nTrois.")).toEqual(["Un.", "\n\n", "Deux.", "\n", "Trois."]);
   expect(paragraphs("Un seul.")).toEqual(["Un seul."]);
+});
+
+describe("passagesOf and linesFrom", () => {
+  const line = (source: string, apart = false) => ({ source, apart });
+
+  test("neighbouring lines go together, up to a blank line or a piece's length", () => {
+    const long = `${"mot ".repeat(98)}fin.`;
+    const lines = [line("Un"), line("Deux"), line("Trois", true), line(long), line("Quatre")];
+    expect(passagesOf(lines, "fr")).toEqual([
+      { text: "Un\nDeux", line: 0 },
+      { text: "Trois", line: 2 },
+      { text: long, line: 3 },
+      { text: "Quatre", line: 4 },
+    ]);
+  });
+
+  test("a long line is cut at sentences, and its pieces make one line again", () => {
+    const sentence = "Le chat dort longtemps sur le canapé du salon. ";
+    const lines = [line("Un"), line(sentence.repeat(20).trim()), line("Fin")];
+    const passages = passagesOf(lines, "fr");
+    expect(passages.map((p) => p.line)).toEqual([0, 1, 1, 1, 2]);
+    expect(linesFrom(passages, 3, "en")).toEqual(lines.map((l) => l.source));
+  });
+
+  test("a line whose own text looks like a tag goes alone", () => {
+    expect(passagesOf([line("Un"), line("Tapez <b1>"), line("Deux")]).map((p) => p.text)).toEqual([
+      "Un",
+      "Tapez <b1>",
+      "Deux",
+    ]);
+  });
 });
