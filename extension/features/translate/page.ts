@@ -13,8 +13,9 @@ import { languageLabel } from "../../core/languages";
 import { WAITING } from "../../core/load-advice";
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
+import { flatten } from "../../core/tasks/budget";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
-import { hasTags, placeTags, tagWords } from "../../core/tasks/tags";
+import { placeWords, wordsToPlace } from "../../core/tasks/tags";
 import { translateBlock } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocksPaced, restoreOriginal, setTranslation, sourceOf } from "./blocks";
@@ -49,12 +50,12 @@ interface Piece {
   translation?: string;
 }
 
-/** A piece whose translation lost its tags, waiting for its tags' words to be translated on their own (see placeTags). */
+/** A piece with tags still to put in place, waiting for their words to be translated on their own (see wordsToPlace). */
 interface LinkWork {
   entry: Entry;
   piece: Piece;
   from: string | undefined;
-  /** The words of the piece's tags (see tagWords). */
+  /** The words of those tags. */
   words: string[];
 }
 
@@ -394,8 +395,9 @@ class PageSession {
 
   /**
    * Puts back the links (and other formatting) of pieces whose translation
-   * lost its tags, once no page text waits or is out: their tags' words are
-   * translated on their own in background requests, and placeTags looks for
+   * lost its tags, and tells joined links apart (see wordsToPlace), once no
+   * page text waits or is out: their tags' words are translated on their own
+   * in background requests, and placeWords looks for
    * them in the piece's translation (see placeLinks). A piece waits until
    * each of its words has been sent; only one is out at a time, so a slot
    * stays free for text the page adds. False when there is nothing to send.
@@ -444,16 +446,16 @@ class PageSession {
     return cacheKey(`tag words ${from ?? ""}`, this.to, words);
   }
 
-  /** Queues a piece for sendLinks when its translation lost the tags its text has, and they have words to look for. */
+  /** Queues a piece for sendLinks when its translation has tags still to put in place (see wordsToPlace). */
   private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
     const { translation } = piece;
-    const words = translation === undefined || hasTags(translation) ? [] : tagWords(piece.text);
+    const words = translation === undefined ? [] : wordsToPlace(piece.text, translation);
     if (words.length > 0) this.linkWork.push({ entry, piece, from, words });
   }
 
   /**
    * Places the tags of each queued piece whose words have all been sent
-   * (translated, or failed), with those translations (see placeTags), and
+   * (translated, or failed), with those translations (see placeWords), and
    * writes each block that got any back again, once.
    */
   private placeLinks(): void {
@@ -473,7 +475,7 @@ class PageSession {
           return translation === undefined ? [] : [[w, translation] as const];
         }),
       );
-      const placed = piece.translation === undefined ? undefined : placeTags(piece.text, piece.translation, alone);
+      const placed = piece.translation === undefined ? undefined : placeWords(piece.text, piece.translation, alone);
       if (placed === undefined) continue;
       piece.translation = placed;
       remember(cache, cacheKey(from, this.to, piece.text), placed);
@@ -486,7 +488,7 @@ class PageSession {
   private writeTranslation(entry: Entry): void {
     // A piece whose translation failed keeps its original text.
     const translation = joinPieces(
-      entry.pieces.map((p) => p.translation ?? p.text),
+      entry.pieces.map((p) => p.translation ?? flatten(p.text)),
       this.to,
     );
     this.write(() => setTranslation(entry.block, translation));

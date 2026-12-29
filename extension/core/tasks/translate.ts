@@ -5,10 +5,11 @@
 import { TRANSLATOR } from "../models";
 import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, Priority } from "../runtime/protocol";
+import { flatten } from "./budget";
 import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { hasTags, keepTags, replyTagsFor, stripTags, toWire } from "./tags";
+import { hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -134,13 +135,15 @@ export async function settleBlock(
   text: string,
   send: (text: string) => Promise<string | undefined>,
 ): Promise<BlockResult> {
-  const reply = await send(text);
+  // Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space.
+  const sent = flatten(joinLinks(text));
+  const reply = await send(sent);
   if (reply === undefined) return { retried: false };
-  const kept = keepTags(text, reply);
-  if (kept !== undefined) return { translation: kept, reply, retried: false };
+  const kept = keepTags(sent, reply);
+  if (kept !== undefined) return { translation: splitLinks(text, kept), reply, retried: false };
   // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
   console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
-  const plain = stripTags(text);
+  const plain = stripTags(sent);
   const again = await send(plain);
   // Tags a model writes into a reply to text with none are stripped, as for any such reply.
   return { translation: again === undefined ? undefined : keepTags(plain, again), reply, retried: true };
