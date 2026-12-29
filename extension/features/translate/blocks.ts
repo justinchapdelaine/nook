@@ -48,8 +48,6 @@ export interface Block {
   nodes: Text[];
   /** Each node's text before Nook touched it. */
   originals: string[];
-  /** The same text, split at the newlines the page shows (see NEWLINES): the text of a line at even places, newlines at odd ones. */
-  pieces: string[][];
   /** The block's text: the nodes' text with whitespace, line breaks included, collapsed. */
   text: string;
   /** The lines the page shows its text on, those with words to translate. */
@@ -74,21 +72,21 @@ export interface Line {
    */
   source: string;
   /** The line's links and other inline formatting, when it has any (see formattingOf). */
-  format?: Slot;
+  format: Slot | undefined;
   /** Whether a blank line, or one with no words, comes between it and the line before. */
   apart: boolean;
   parts: Part[];
   /** The nodes that hold the line breaks before and after it, when it has them. */
-  start?: Node;
-  end?: Node;
+  start: Node | undefined;
+  end: Node | undefined;
 }
 
 /** A text node's text on one line: all of it, unless the node holds newlines the page shows. */
 interface Part {
   node: Text;
   text: string;
-  /** Which of the node's pieces it is (see Block.pieces). */
-  at: number;
+  /** Where it starts in the node's text. */
+  start: number;
 }
 
 /**
@@ -281,7 +279,6 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     nodes: Text[];
     /** Each node's text when the walk took it. */
     originals: string[];
-    pieces: string[][];
     tokens: Token[];
   }
   const runs: Run[] = [];
@@ -299,17 +296,18 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     }
     if (unseen.has(parent)) return;
     if (!run) {
-      run = { element, nodes: [], originals: [], pieces: [], tokens: [] };
+      run = { element, nodes: [], originals: [], tokens: [] };
       runs.push(run);
       open.set(element, run);
     }
     run.nodes.push(node);
     run.originals.push(node.data);
     const texts = showsNewlines.has(parent) ? node.data.split(NEWLINES) : [node.data];
-    run.pieces.push(texts);
-    for (const [at, text] of texts.entries()) {
-      if (at % 2 === 1) run.tokens.push({ node, breaks: breaks(text) });
-      else if (text) run.tokens.push({ node, part: { node, text, at } });
+    let start = 0;
+    for (const text of texts) {
+      if (text.trim()) run.tokens.push({ node, part: { node, text, start } });
+      else if (text) run.tokens.push({ node, breaks: breaks(text) });
+      start += text.length;
     }
   };
   /**
@@ -356,12 +354,12 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   }
 
   const blocks: Block[] = [];
-  for (const { element, nodes, originals, pieces, tokens } of runs) {
+  for (const { element, nodes, originals, tokens } of runs) {
     const lines = linesOf(element, tokens, plain);
     if (lines.length === 0) continue;
     const text = flatten(tokens.map((t) => t.part?.text ?? " ").join(""));
     // The text as read: a page that changed it during a break shows as a node whose data differs (see collectChanges).
-    blocks.push({ element, nodes, originals, pieces, text, lines, added: [] });
+    blocks.push({ element, nodes, originals, text, lines, added: [] });
   }
   return blocks;
 }
@@ -371,24 +369,21 @@ function linesOf(element: Element, tokens: readonly Token[], plain: ReadonlySet<
   const lines: Line[] = [];
   let line: Token[] = [];
   let start: Node | undefined;
-  let breaks = 0;
   /** Tags are numbered through the block, since its lines may be sent together. */
   let nextId = 1;
   /** Whether a line with no words came since the last one kept. */
   let apart = false;
   const finish = (end?: Node) => {
-    const parts = line.flatMap((t) => t.part ?? []);
-    if (parts.length === 0) return;
     const text = flatten(line.map((t) => t.part?.text ?? " ").join(""));
-    if (breaks > 1) apart = true;
-    if (hasWords(text)) {
-      const format = formattingOf(element, line, plain, nextId);
-      if (format) nextId = format.nextId;
-      const edge = { ...(start && { start }), ...(end && { end }) };
-      lines.push({ source: format?.tagged ?? text, ...(format && { format: format.root }), apart, parts, ...edge });
+    if (!hasWords(text)) {
+      apart = true;
+      return;
     }
-    apart = !hasWords(text);
-    breaks = 0;
+    const format = formattingOf(element, line, plain, nextId);
+    if (format) nextId = format.nextId;
+    const parts = line.flatMap((t) => t.part ?? []);
+    lines.push({ source: format?.tagged ?? text, format: format?.root, apart, parts, start, end });
+    apart = false;
   };
   for (const token of tokens) {
     if (!token.breaks) {
@@ -398,7 +393,7 @@ function linesOf(element: Element, tokens: readonly Token[], plain: ReadonlySet<
     finish(token.node);
     line = [];
     start = token.node;
-    breaks += token.breaks;
+    if (token.breaks > 1) apart = true;
   }
   finish();
   return lines;
@@ -563,14 +558,24 @@ export function setTranslation(block: Block, translations: readonly string[]): v
   for (const node of block.added) node.remove();
   block.added = [];
   block.inOneNode = false;
-  const pieces = new Map(block.nodes.map((node, i) => [node, [...(block.pieces[i] ?? [])]]));
+  const written = new Map<Part, string>();
   block.lines.forEach((line, i) => {
     for (const [place, text] of writesFor(block, line, translations[i] ?? "")) {
       if (place instanceof Text) place.data = text;
-      else (pieces.get(place.node) as string[])[place.at] = text;
+      else written.set(place, text);
     }
   });
-  for (const [node, texts] of pieces) node.data = texts.join("");
+  const parts = Map.groupBy(written.keys(), (part) => part.node);
+  for (const [i, node] of block.nodes.entries()) {
+    const original = block.originals[i] ?? "";
+    let data = "";
+    let end = 0;
+    for (const part of parts.get(node) ?? []) {
+      data += original.slice(end, part.start) + written.get(part);
+      end = part.start + part.text.length;
+    }
+    node.data = data + original.slice(end);
+  }
 }
 
 /** What goes in the page: a part's text, or that of a node Nook added. */

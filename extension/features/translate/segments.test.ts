@@ -55,16 +55,16 @@ test("paragraphs keeps the line breaks between paragraphs as their own parts", (
 });
 
 describe("passagesOf and linesFrom", () => {
-  const line = (source: string, apart = false) => ({ source, apart });
+  const line = (source: string, apart = false) => ({ source, format: undefined, apart });
 
   test("neighbouring lines go together, up to a blank line or a piece's length", () => {
     const long = `${"mot ".repeat(98)}fin.`;
     const lines = [line("Un"), line("Deux"), line("Trois", true), line(long), line("Quatre")];
     expect(passagesOf(lines, "fr")).toEqual([
-      { text: "Un\nDeux", line: 0 },
-      { text: "Trois", line: 2 },
-      { text: long, line: 3 },
-      { text: "Quatre", line: 4 },
+      { lines: ["Un", "Deux"], line: 0 },
+      { lines: ["Trois"], line: 2 },
+      { lines: [long], line: 3 },
+      { lines: ["Quatre"], line: 4 },
     ]);
   });
 
@@ -77,10 +77,10 @@ describe("passagesOf and linesFrom", () => {
   });
 
   test("a line whose own text looks like a tag goes alone", () => {
-    expect(passagesOf([line("Un"), line("Tapez <b1>"), line("Deux")]).map((p) => p.text)).toEqual([
-      "Un",
-      "Tapez <b1>",
-      "Deux",
+    expect(passagesOf([line("Un"), line("Tapez <b1>"), line("Deux")]).map((p) => p.lines)).toEqual([
+      ["Un"],
+      ["Tapez <b1>"],
+      ["Deux"],
     ]);
   });
 });

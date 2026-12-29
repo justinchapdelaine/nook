@@ -88,22 +88,32 @@ const answering = (replies: Record<string, string>) => {
 
 test("lines answered line for line keep their places, each with its own tags", async () => {
   const { sent, send } = answering({ "Un <a1>lien</a1>\nDeux": "One <a1>link</a1>\n\nTwo" });
-  expect(await settleLines("Un <a1>lien</a1>\nDeux", send)).toBe("One <a1>link</a1>\nTwo");
+  expect(await settleLines(["Un <a1>lien</a1>", "Deux"], send)).toEqual(["One <a1>link</a1>", "Two"]);
   expect(sent).toHaveLength(1);
 });
 
 test("a sentence over several lines, answered on one, is laid out over them again", async () => {
   const { sent, send } = answering({ "La réunion prévue\nmardi est reportée": "The meeting on Tuesday is postponed" });
-  expect(await settleLines("La réunion prévue\nmardi est reportée", send)).toBe("The meeting on\nTuesday is postponed");
+  expect(await settleLines(["La réunion prévue", "mardi est reportée"], send)).toEqual([
+    "The meeting on",
+    "Tuesday is postponed",
+  ]);
   expect(sent).toHaveLength(1);
 });
 
-test("lines the reply can't be matched with go again in halves, and one that fails keeps its text", async () => {
+test("lines the reply can't be matched with go again in halves", async () => {
   const { send } = answering({
     "- Un\n- Deux\n- Trois\n- Quatre": "- One\n- Two Three\n- Four",
     "- Un\n- Deux": "- One\n- Two",
     "- Quatre": "- Four",
   });
-  expect(await settleLines("- Un\n- Deux\n- Trois\n- Quatre", send)).toBe("- One\n- Two\n- Trois\n- Four");
-  expect(await settleLines("- Cinq\n- Six", send)).toBeUndefined();
+  const lines = ["- Un", "- Deux", "- Trois", "- Quatre"];
+  expect(await settleLines(lines, send)).toEqual(["- One", "- Two", undefined, "- Four"]);
+});
+
+test("lines that fail together are halved only once", async () => {
+  const { sent, send } = answering({});
+  const lines = Array.from({ length: 16 }, (_, i) => `- Ligne ${i}`);
+  expect(await settleLines(lines, send)).toEqual(lines.map(() => undefined));
+  expect(sent).toHaveLength(3);
 });

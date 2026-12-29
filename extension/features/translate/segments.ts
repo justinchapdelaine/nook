@@ -62,9 +62,9 @@ function cut(text: string, lang: string | undefined, tagged: boolean): string[] 
 /** Puts translated pieces of one block back together, in the target language's way. */
 export const joinPieces = (pieces: readonly string[], to: string) => pieces.join(NO_SPACES.has(to) ? "" : " ");
 
-/** A piece of a block to send: some of its lines, separated by "\n", or part of a long one. */
+/** A piece of a block to send: some of its lines, or part of a long one. */
 export interface Passage {
-  text: string;
+  lines: string[];
   /** The first line it holds, by its place in the block. */
   line: number;
 }
@@ -80,24 +80,31 @@ export function passagesOf(lines: readonly Pick<Line, "source" | "format" | "apa
   const passages: Passage[] = [];
   /** The last passage, while it can take more lines. */
   let open: Passage | undefined;
+  let length = 0;
   for (const [line, { source, format, apart }] of lines.entries()) {
     const alone = !format && looksLikeTags(source);
-    if (open && !apart && !alone && open.text.length + source.length < MAX_PIECE_CHARS) {
-      open.text += `\n${source}`;
+    if (open && !apart && !alone && length + source.length <= MAX_PIECE_CHARS) {
+      open.lines.push(source);
+      length += source.length;
       continue;
     }
-    const pieces = piecesOf(source, lang, format !== undefined).map((text): Passage => ({ text, line }));
+    const pieces = piecesOf(source, lang, format !== undefined).map((text): Passage => ({ lines: [text], line }));
     passages.push(...pieces);
     open = pieces.length === 1 && !alone ? pieces[0] : undefined;
+    length = source.length;
   }
   return passages;
 }
 
-/** Each line's translation, from those of a block's passages. */
-export function linesFrom(passages: readonly Passage[], count: number, to: string): string[] {
+/** Each line of a block, from its passages' translations; a line without one keeps its text. */
+export function linesFrom(
+  passages: readonly (Passage & { translations?: readonly (string | undefined)[] | undefined })[],
+  count: number,
+  to: string,
+): string[] {
   const lines = Array.from({ length: count }, (): string[] => []);
-  for (const { text, line } of passages)
-    for (const [i, each] of text.split("\n").entries()) lines[line + i]?.push(flatten(each));
+  for (const { lines: sources, line, translations } of passages)
+    for (const [i, source] of sources.entries()) lines[line + i]?.push(translations?.[i] ?? flatten(source));
   return lines.map((pieces) => joinPieces(pieces, to));
 }
 

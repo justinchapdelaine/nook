@@ -7,7 +7,7 @@ import { flatten } from "./budget";
 import { allTags, parseTags, stripTags, TAG } from "./tags";
 
 /** A reply's lines, without blank ones. */
-export const linesOf = (text: string) => text.split("\n").map(flatten).filter(Boolean);
+export const replyLines = (text: string) => text.split("\n").map(flatten).filter(Boolean);
 
 /** Writing without spaces between words. */
 const SPACELESS = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\u3000-\u303f\uff00-\uffef]/u;
@@ -19,19 +19,21 @@ function wordStarts(text: string): { at: number; length: number }[] {
   let depth = 0;
   let cursor = 0;
   let length = 0;
+  /** The last character before the cursor, outside any tag. */
+  let previous = "";
   const read = (end: number) => {
     const stretch = text.slice(cursor, end);
     for (const { segment, index, isWordLike } of words.segment(stretch)) {
       const at = cursor + index;
-      const before = stripTags(text.slice(0, at)).at(-1) ?? "";
-      const starting = /\s/.test(before) ? /\S/.test(segment) : isWordLike && SPACELESS.test(before);
+      const starting = /\s/.test(previous) ? /\S/.test(segment) : isWordLike && SPACELESS.test(previous);
       if (depth === 0 && starting) starts.push({ at, length: length + index });
+      previous = segment.at(-1) ?? previous;
     }
     length += stretch.length;
   };
   for (const match of text.matchAll(TAG)) {
     read(match.index);
-    if (!match[1] && depth === 0 && /\s$/.test(text.slice(0, match.index))) starts.push({ at: match.index, length });
+    if (!match[1] && depth === 0 && /\s/.test(previous)) starts.push({ at: match.index, length });
     depth += match[1] ? -1 : 1;
     cursor = match.index + match[0].length;
   }

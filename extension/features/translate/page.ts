@@ -31,10 +31,11 @@ const MAX_REWRITES = 3;
 const DETECT_AHEAD = 16;
 
 /** Translations made in this page so far, so repeated text, and translating the page again, cost nothing. */
-const cache = new Map<string, string>();
+const cache = new Map<string, readonly string[]>();
 /** Most entries kept per text in a map, so a feed left translated for hours doesn't grow without end. */
 const MAX_CACHED = 5000;
-const cacheKey = (from: string | undefined, to: string, text: string) => `${from ?? ""}\n${to}\n${text}`;
+const cacheKey = (from: string | undefined, to: string, lines: readonly string[]) =>
+  [from ?? "", to, ...lines].join("\n");
 /** Puts `value` in `map` as its newest entry, letting the oldest go past MAX_CACHED. */
 function remember<V>(map: Map<string, V>, key: string, value: V): V {
   map.delete(key);
@@ -45,8 +46,8 @@ function remember<V>(map: Map<string, V>, key: string, value: V): V {
 
 interface Piece extends Passage {
   state: "waiting" | "sent" | "done";
-  /** With as many lines as the text. Undefined until done, and for a piece whose translation failed. */
-  translation?: string;
+  /** One for each of its lines, undefined for a line that failed. Not set until done. */
+  translations?: readonly (string | undefined)[];
 }
 
 /** A line of a piece with tags still to put in place, waiting for their words to be translated on their own (see wordsToPlace). */
@@ -55,6 +56,7 @@ interface LinkWork {
   piece: Piece;
   /** Which of the piece's lines it is. */
   line: number;
+  source: string;
   from: string | undefined;
   /** The words of those tags. */
   words: string[];
@@ -337,7 +339,7 @@ class PageSession {
       const from = detected ?? this.pageLanguage;
       for (const piece of entry.pieces) {
         if (piece.state !== "waiting") continue;
-        const cached = cache.get(cacheKey(from, this.to, piece.text));
+        const cached = cache.get(cacheKey(from, this.to, piece.lines));
         if (cached === undefined) {
           this.send(entry, piece, from);
           return true;
@@ -353,7 +355,7 @@ class PageSession {
   private send(entry: Entry, piece: Piece, from: string | undefined): void {
     piece.state = "sent";
     this.pulse(entry);
-    const request = translateBlock(piece.text, {
+    const request = translateBlock(piece.lines, {
       priority: entry.distance === 0 ? "user" : "background",
       from,
       to: this.to,
@@ -361,11 +363,11 @@ class PageSession {
     });
     this.requests.add(request);
     request.result.then(
-      (translation) => {
+      (translations) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        if (translation !== undefined) remember(cache, cacheKey(from, this.to, piece.text), translation);
-        this.answer(entry, piece, from, translation);
+        this.answer(entry, piece, from, translations);
+        this.keep(piece, from);
         this.finishIfDone(entry);
         void this.pump();
       },
@@ -387,10 +389,21 @@ class PageSession {
     this.indicator?.setStatus("Loading the model…");
   };
 
-  /** Records a piece's translation, or undefined when it failed. */
-  private answer(entry: Entry, piece: Piece, from: string | undefined, translation: string | undefined): void {
+  /** Puts a piece's translation in the cache, unless a line of it failed. */
+  private keep({ lines, translations }: Piece, from: string | undefined): void {
+    if (translations?.every((each) => each !== undefined))
+      remember(cache, cacheKey(from, this.to, lines), translations);
+  }
+
+  /** Records a piece's translation. */
+  private answer(
+    entry: Entry,
+    piece: Piece,
+    from: string | undefined,
+    translations: NonNullable<Piece["translations"]>,
+  ): void {
     piece.state = "done";
-    piece.translation = translation;
+    piece.translations = translations;
     this.queueLinks(entry, piece, from);
   }
 
@@ -412,7 +425,7 @@ class PageSession {
     if (next === undefined) return false;
     const { words, from, key } = next;
     this.wordsSent.add(key);
-    const request = translateBlock(words, {
+    const request = translateBlock([words], {
       priority: "background",
       from,
       to: this.to,
@@ -420,10 +433,10 @@ class PageSession {
     });
     this.requests.add(request);
     request.result.then(
-      (translation) => {
+      ([translation]) => {
         this.requests.delete(request);
         if (this.stopped) return;
-        if (translation !== undefined) remember(cache, key, translation);
+        if (translation !== undefined) remember(cache, key, [translation]);
         void this.pump();
       },
       (error: unknown) => {
@@ -444,17 +457,15 @@ class PageSession {
 
   /** Where a tag's words translated on their own are cached, apart from page text that is the same words. */
   private wordKey(words: string, from: string | undefined): string {
-    return cacheKey(`tag words ${from ?? ""}`, this.to, words);
+    return cacheKey(`tag words ${from ?? ""}`, this.to, [words]);
   }
 
   /** Queues a piece for sendLinks when its translation has tags still to put in place (see wordsToPlace). */
   private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
-    const { translation } = piece;
-    if (translation === undefined) return;
-    const translations = translation.split("\n");
-    for (const [line, source] of piece.text.split("\n").entries()) {
-      const words = wordsToPlace(source, translations[line] ?? "");
-      if (words.length > 0) this.linkWork.push({ entry, piece, line, from, words });
+    for (const [line, source] of piece.lines.entries()) {
+      const translation = piece.translations?.[line];
+      const words = translation === undefined ? [] : wordsToPlace(source, translation);
+      if (words.length > 0) this.linkWork.push({ entry, piece, line, source, from, words });
     }
   }
 
@@ -473,18 +484,18 @@ class PageSession {
     this.linkWork = alive.filter((work) => !ready(work));
     this.linksDone += work.length;
     const changed = new Set<Entry>();
-    for (const { entry, piece, line, from, words } of work) {
+    for (const { entry, piece, line, source, from, words } of work) {
+      const translation = piece.translations?.[line];
       const alone = new Map(
         words.flatMap((w) => {
-          const translation = cache.get(this.wordKey(w, from));
-          return translation === undefined ? [] : [[w, translation] as const];
+          const [words] = cache.get(this.wordKey(w, from)) ?? [];
+          return words === undefined ? [] : [[w, words] as const];
         }),
       );
-      const translations = piece.translation?.split("\n") ?? [];
-      const placed = placeWords(piece.text.split("\n")[line] ?? "", translations[line] ?? "", alone);
+      const placed = translation === undefined ? undefined : placeWords(source, translation, alone);
       if (placed === undefined) continue;
-      piece.translation = translations.with(line, placed).join("\n");
-      remember(cache, cacheKey(from, this.to, piece.text), piece.translation);
+      piece.translations = piece.translations?.with(line, placed);
+      this.keep(piece, from);
       if (entry.state === "translated") changed.add(entry);
     }
     for (const entry of changed) this.writeTranslation(entry);
@@ -492,12 +503,7 @@ class PageSession {
 
   /** Writes a block's translation from its pieces in the page. */
   private writeTranslation(entry: Entry): void {
-    // A piece whose translation failed keeps its original text.
-    const lines = linesFrom(
-      entry.pieces.map(({ text, translation, line }) => ({ text: translation ?? text, line })),
-      entry.block.lines.length,
-      this.to,
-    );
+    const lines = linesFrom(entry.pieces, entry.block.lines.length, this.to);
     this.write(() => setTranslation(entry.block, lines));
     for (const node of entry.block.added) this.owner.set(node, entry);
   }
@@ -508,7 +514,7 @@ class PageSession {
     // The page's queued changes come first: one may have let go of this very block.
     this.flush();
     if (entry.state !== "pending") return;
-    if (entry.pieces.every((p) => p.translation === undefined)) {
+    if (entry.pieces.every((p) => p.translations?.every((each) => each === undefined))) {
       this.settle(entry, "failed");
       return;
     }
