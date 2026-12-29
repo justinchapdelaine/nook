@@ -117,3 +117,42 @@ test("lines that fail together are halved only once", async () => {
   expect(await settleLines(lines, send)).toEqual(lines.map(() => undefined));
   expect(sent).toHaveLength(3);
 });
+
+test("a reply that leaves lines without words, or runs a list together, isn't laid out over them", async () => {
+  const { send } = answering({ "Pommes\nPoires": "Apples", Pommes: "Apples", Poires: "Pears" });
+  expect(await settleLines(["Pommes", "Poires"], send)).toEqual(["Apples", "Pears"]);
+  const list = answering({ "- Un\n- Deux": "- One and two", "- Un": "- One", "- Deux": "- Two" });
+  expect(await settleLines(["- Un", "- Deux"], list.send)).toEqual(["- One", "- Two"]);
+});
+
+test("running text answered with a line for each sentence is laid out over its lines", async () => {
+  const { sent, send } = answering({
+    "La réunion prévue\nmardi est reportée. Le\nrepas est annulé.":
+      "Tuesday's meeting is postponed.\nThe meal is cancelled.",
+  });
+  const lines = await settleLines(["La réunion prévue", "mardi est reportée. Le", "repas est annulé."], send);
+  expect(lines.join(" ")).toBe("Tuesday's meeting is postponed. The meal is cancelled.");
+  expect(sent).toHaveLength(1);
+});
+
+test("neighbouring links keep their tags in a sentence over several lines", async () => {
+  const { send } = answering({
+    "Il est un\n<a1>physicien</a1> <a2>allemand</a2>": "He is a <a1>physicist</a1> <a2>German</a2>",
+  });
+  expect(await settleLines(["Il est un", "<a1>physicien</a1> <a2>allemand</a2>"], send)).toEqual([
+    "He is a",
+    "<a1>physicist</a1> <a2>German</a2>",
+  ]);
+});
+
+test("lines whose joined reply fails are tried in halves", async () => {
+  const { send } = answering({
+    "Voir <a1>ici</a1> et\n<a2>là</a2> aussi": "See <a1>here</a1> and also",
+    "Voir <a1>ici</a1> et": "See <a1>here</a1> and",
+    "<a2>là</a2> aussi": "<a2>there</a2> too",
+  });
+  expect(await settleLines(["Voir <a1>ici</a1> et", "<a2>là</a2> aussi"], send)).toEqual([
+    "See <a1>here</a1> and",
+    "<a2>there</a2> too",
+  ]);
+});

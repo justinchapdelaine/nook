@@ -68,6 +68,14 @@ describe("passagesOf and linesFrom", () => {
     ]);
   });
 
+  test("a full piece ends where a sentence does, and running text isn't cut inside one", () => {
+    const wrapped = "mot ".repeat(17).trim();
+    const lines = [...Array(3).fill(wrapped), `${wrapped}.`, ...Array(4).fill(wrapped)].map((text) => line(text));
+    expect(passagesOf(lines, "fr").map((p) => p.lines.length)).toEqual([4, 4]);
+    const running = Array.from({ length: 10 }, () => line(`${wrapped}. Le ${wrapped}`));
+    expect(passagesOf(running.slice(0, 5), "fr")).toHaveLength(1);
+  });
+
   test("a long line is cut at sentences, and its pieces make one line again", () => {
     const sentence = "Le chat dort longtemps sur le canapé du salon. ";
     const lines = [line("Un"), line(sentence.repeat(20).trim()), line("Fin")];

@@ -683,16 +683,9 @@ class PageSession {
 
   /** Puts back what Nook wrote into a translated block the page rewrote, keeping what the page wrote. */
   private restore(entry: Entry, changed: ReadonlySet<Text>): void {
-    const { added, inOneNode } = entry.block;
-    for (const node of added) this.owner.delete(node);
-    if (inOneNode && added.some((node) => changed.has(node) && node.isConnected)) {
-      // The page wrote into the node Nook added to hold the whole translation, so the block's
-      // text is now the page's, and the emptied nodes stay as the page sees them.
-      entry.block.added = [];
-    } else {
-      // Its other nodes hold Nook's text; they go back to the original, and the block is translated again whole.
-      // A node Nook added that the page wrote into stays, as the page's.
-      this.write(() => restoreOriginal(entry.block, changed));
-    }
+    for (const node of entry.block.added) this.owner.delete(node);
+    // Nook's other text goes back to the original, and the block is translated again whole. A node Nook added that the
+    // page wrote into stays, as the page's, and the text it stood for stays emptied, as the page sees it.
+    this.write(() => restoreOriginal(entry.block, changed));
   }
 }

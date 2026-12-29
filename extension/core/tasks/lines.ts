@@ -85,18 +85,31 @@ export function spread(translation: string, sources: readonly string[]): string[
   return lines;
 }
 
+const wordsOf = (line: string | undefined) => stripTags(line ?? "").trim();
+
+/** Whether a line starts with a bullet or another sign, and not a bracket or quote, which can open any line of a sentence. */
+const startsItem = (line: string | undefined) => /^(?![("'“‘«‹„「『（【])[^\p{L}\p{N}]/u.test(wordsOf(line));
+
+/** Whether a sentence or an item ends between a line and the next. */
+export const endsBetween = (line: string | undefined, next: string | undefined) =>
+  /[.!?:。！？：…]$/u.test(wordsOf(line)) || startsItem(next);
+
+/** Whether lines are items of a list, by their bullets. */
+export const areItems = (lines: readonly string[]) => lines.slice(1).some(startsItem);
+
+/** Whether lines are running text wrapped at some width: a sentence ends inside one of them, and none is an item of a list. */
+export const runsOn = (lines: readonly string[]) =>
+  !areItems(lines) &&
+  lines.some((line) => /\p{L}["'”’»)]*[.!?…]\s+["'“‘«(]*\p{L}|[。！？]\s*[\p{L}\p{N}]/u.test(wordsOf(line)));
+
 /**
  * Where to cut lines the model didn't answer line for line, to ask for each
- * half on its own: near the middle, and rather after the end of a sentence,
- * or before a line that starts with a bullet or another sign, than inside a
- * sentence that runs on.
+ * half on its own: near the middle, and rather where a sentence or an item
+ * ends than inside a sentence that runs on.
  */
 export function middle(lines: readonly string[]): number {
-  const cost = (at: number) => {
-    const ends = /[.!?:。！？：…]$/u.test(stripTags(lines[at - 1] ?? "").trim());
-    const starts = /^[^\p{L}\p{N}]/u.test(stripTags(lines[at] ?? "").trim());
-    return Math.abs(at - lines.length / 2) + (ends || starts ? 0 : lines.length / 4);
-  };
+  const cost = (at: number) =>
+    Math.abs(at - lines.length / 2) + (endsBetween(lines[at - 1], lines[at]) ? 0 : lines.length / 4);
   let best = 1;
   for (let at = 2; at < lines.length; at++) if (cost(at) < cost(best)) best = at;
   return best;

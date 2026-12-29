@@ -9,8 +9,8 @@ import { flatten } from "./budget";
 import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { middle, replyLines, spread } from "./lines";
-import { APART, hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
+import { areItems, middle, replyLines, runsOn, spread } from "./lines";
+import { hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -111,7 +111,9 @@ export function translate(text: string, options: TranslateOptions): PendingReque
 async function checksOut(reply: string, text: string, from: string | undefined, to: string): Promise<boolean> {
   // Both checks read the words, not the tags around them.
   const [translation, source] = [stripTags(reply), stripTags(text)];
-  return usable(translation, source, to) && (!from || (await translated(translation, source, from, to)));
+  // Line breaks the source had don't make the reply a list of names (see inWrongScript).
+  const read = source.includes("\n") ? flatten(translation) : translation;
+  return usable(read, source, to) && (!from || (await translated(translation, source, from, to)));
 }
 
 /** As for translate(), for text put in the page once it's whole. */
@@ -136,22 +138,24 @@ export async function settleBlock(
   text: string,
   send: (text: string) => Promise<string | undefined>,
 ): Promise<BlockResult> {
-  return settleReply(text, await send(asSent(text)), send);
+  const sent = asSent(text);
+  const settled = await settleReply(sent, await send(sent), send);
+  const { translation } = settled;
+  return translation === undefined ? settled : { ...settled, translation: splitLinks(text, translation) };
 }
 
 /** A text as it is sent. Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space. */
 const asSent = (text: string) => flatten(joinLinks(text));
 
-/** settleBlock for a text whose reply is known. */
+/** What settleBlock makes of the reply to a text as sent, before its joined links are told apart (see splitLinks). */
 async function settleReply(
-  text: string,
+  sent: string,
   reply: string | undefined,
   send: (text: string) => Promise<string | undefined>,
 ): Promise<BlockResult> {
   if (reply === undefined) return { retried: false };
-  const sent = asSent(text);
   const kept = keepTags(sent, reply);
-  if (kept !== undefined) return { translation: splitLinks(text, kept), reply, retried: false };
+  if (kept !== undefined) return { translation: kept, reply, retried: false };
   // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
   console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
   const plain = stripTags(sent);
@@ -163,40 +167,46 @@ async function settleReply(
 /**
  * settleBlock for the lines of a text: a translation for each, or undefined
  * for one that failed. The lines go together. A reply with as many is taken
- * line for line; one of a single line is a sentence that ran over the
- * breaks, and is laid out over the same lines (see spread). Any other can't
- * be matched with the lines, so each half goes on its own. So does each half
- * of lines that failed together, but only once (`failed`), so text the model
- * can't translate doesn't hold up the rest of the page.
+ * line for line. One of a single line is a sentence that ran over the
+ * breaks, and is laid out over the same lines (see spread); so is one with a
+ * line for each sentence of running text. Any other can't be matched with
+ * the lines, so each half goes on its own. So does each half of lines that
+ * failed together, but only once (`failed`), so text the model can't
+ * translate doesn't hold up the rest of the page.
  */
 export async function settleLines(
   lines: readonly string[],
   send: (text: string) => Promise<string | undefined>,
   failed = false,
 ): Promise<(string | undefined)[]> {
-  const settle = async (source: string, reply: string | undefined) => {
-    const { translation } = await settleReply(source, reply, send);
-    return translation === undefined ? undefined : flatten(translation);
-  };
-  const reply = await send(lines.map(asSent).join("\n"));
-  const [first] = lines;
-  if (lines.length === 1 && first !== undefined) return [await settle(first, reply)];
-  if (reply === undefined && failed) return lines.map(() => undefined);
+  const sent = lines.map(asSent);
+  const reply = await send(sent.join("\n"));
   const replies = reply === undefined ? [] : replyLines(reply);
-  if (replies.length === 1) {
-    // Links on separate lines are never one phrase.
-    const translation = await settle(lines.join(APART), replies[0]);
-    return translation === undefined ? lines.map(() => undefined) : spread(translation, lines);
-  }
+  /** The translation of some of the lines, read as one text, laid out over them. */
+  const settle = async (part: readonly string[], text: string | undefined) => {
+    const { translation } = await settleReply(part.join(" "), text, send);
+    return translation === undefined ? part.map(() => undefined) : spread(flatten(translation), part);
+  };
   const settled: (string | undefined)[] = [];
-  if (replies.length === lines.length) {
-    for (const [i, line] of lines.entries()) settled.push(await settle(line, replies[i]));
-  } else {
-    const cut = middle(lines);
-    for (const half of [lines.slice(0, cut), lines.slice(cut)])
-      settled.push(...(await settleLines(half, send, reply === undefined)));
+  if (lines.length === 1) {
+    settled.push(...(await settle(sent, reply)));
+  } else if (replies.length === lines.length) {
+    for (const [i, line] of sent.entries()) settled.push(...(await settle([line], replies[i])));
+  } else if (replies.length < lines.length && (replies.length === 1 ? !areItems(lines) : runsOn(lines))) {
+    const laidOut = await settle(sent, replies.join(" ") || undefined);
+    // Lines left with no words: the reply left some out.
+    if (laidOut.every((line) => line !== "")) settled.push(...laidOut);
   }
-  return settled;
+  const translations = settled.map((each, i) => (each === undefined ? undefined : splitLinks(lines[i] ?? "", each)));
+  const nothing = translations.every((each) => each === undefined);
+  if (lines.length === 1 || !nothing) return translations;
+  const fails = reply === undefined || settled.length > 0;
+  if (fails && failed) return lines.map(() => undefined);
+  const cut = middle(lines);
+  return [
+    ...(await settleLines(lines.slice(0, cut), send, fails)),
+    ...(await settleLines(lines.slice(cut), send, fails)),
+  ];
 }
 
 /**

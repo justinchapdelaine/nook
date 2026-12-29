@@ -2,6 +2,7 @@
 // for a long line, cut at sentence boundaries, and a selection into paragraphs. Pure functions, so they run
 // in Node.
 import { flatten } from "../../core/tasks/budget";
+import { endsBetween, runsOn } from "../../core/tasks/lines";
 import { looksLikeTags, openTags, stripTags } from "../../core/tasks/tags";
 import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
 import type { Line } from "./blocks";
@@ -72,7 +73,9 @@ export interface Passage {
 /**
  * A block's lines as pieces to send: neighbouring lines together, up to
  * MAX_PIECE_CHARS, so a sentence that runs over a line break is read whole,
- * and a longer line cut as piecesOf does. A blank line, or one with no
+ * and a longer line cut as piecesOf does. A full piece ends after the last
+ * line that ends a sentence; running text with none goes on, up to
+ * MAX_INPUT_CHARS, rather than be cut inside one. A blank line, or one with no
  * words, ends a piece. A line whose own text looks like Nook's tags goes
  * alone, as it would be mixed up with the tags of the others.
  */
@@ -87,6 +90,22 @@ export function passagesOf(lines: readonly Pick<Line, "source" | "format" | "apa
       open.lines.push(source);
       length += source.length;
       continue;
+    }
+    if (open && !apart && !alone && source.length <= MAX_PIECE_CHARS) {
+      const lines = [...open.lines, source];
+      const end = lines.findLastIndex((next, i) => i > 0 && endsBetween(lines[i - 1], next));
+      if (end > 0) {
+        open.lines = lines.slice(0, end);
+        open = { lines: lines.slice(end), line: open.line + end };
+        passages.push(open);
+        length = open.lines.join("").length;
+        continue;
+      }
+      if (runsOn(lines) && length + source.length <= MAX_INPUT_CHARS) {
+        open.lines = lines;
+        length += source.length;
+        continue;
+      }
     }
     const pieces = piecesOf(source, lang, format !== undefined).map((text): Passage => ({ lines: [text], line }));
     passages.push(...pieces);

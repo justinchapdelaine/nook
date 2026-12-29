@@ -187,8 +187,8 @@ describe("formatting", () => {
       <p>un ${link("chat")}<sup>${link("[note 1]")}</sup> ${link("noir")}</p>
       <p>un <span>${link("chat")}</span><!-- --> <span>${link("n<span>'</span>est")}</span></p>`);
     expect(blocks.map(sourceOf)).toEqual([
-      "un <a1>chat</a1> <a2>noir</a2>\npetit",
-      "un <a1>chat</a1>\nnoir",
+      "un <a1>chat</a1> <a2>noir</a2>\n<a3>petit</a3>",
+      "un <a1>chat</a1>\n<a2>noir</a2>",
       `un <a1>chat</a1>${APART}<a2>noir</a2>`,
       `un <a1>chat</a1><a2>[note 1]</a2>${APART}<a3>noir</a3>`,
       // Comments and wrappers that change nothing don't count.
@@ -316,7 +316,7 @@ describe("setTranslation and restoreOriginal", () => {
   test("new text after a block's last tag goes before the page's space there, with its own space kept", () => {
     const [block] = page(`<p>Ville : <a href="#">Paris</a> </p>`);
     setTranslation(block as Block, "City: <a1>Paris</a1> is the capital");
-    expect(block?.inOneNode).toBe(false);
+    expect(block?.whole.size).toBe(0);
     expect(document.querySelector("p")?.innerHTML).toBe(`City: <a href="#">Paris</a> is the capital `);
   });
 
@@ -324,7 +324,7 @@ describe("setTranslation and restoreOriginal", () => {
     const [block] = page(`<p><b>Note</b><a href="#">lien</a></p>`);
     document.querySelector("a")?.replaceWith(Object.assign(document.createElement("a"), { textContent: "lien" }));
     setTranslation(block as Block, "<b1>Remarque</b1> : <a2>link</a2>");
-    expect(block?.inOneNode).toBe(true);
+    expect(block?.whole.size).toBe(1);
     // The page's new link keeps its own text; the observer in page.ts collects it again.
     expect(document.querySelector("p")?.textContent).toBe("Remarque : linklien");
   });
@@ -441,8 +441,8 @@ describe("lines", () => {
   test("links and lines share text nodes: each line keeps its own links, numbered through the block", () => {
     const html = `<p ${PRE}>Voir <a href="#">ici</a> et\nlà : <a href="#">lien</a>\n<a href="#">seul</a>\nfin</p>`;
     const [block] = page(html);
-    expect(sourceOf(block as Block)).toBe("Voir <a1>ici</a1> et\nlà : <a2>lien</a2>\nseul\nfin");
-    setTranslation(block as Block, "See <a1>here</a1> and\nthere: <a2>link</a2> too\nalone\nend");
+    expect(sourceOf(block as Block)).toBe("Voir <a1>ici</a1> et\nlà : <a2>lien</a2>\n<a3>seul</a3>\nfin");
+    setTranslation(block as Block, "See <a1>here</a1> and\nthere: <a2>link</a2> too\n<a3>alone</a3>\nend");
     expect(document.querySelector("p")?.innerHTML).toBe(
       `See <a href="#">here</a> and\nthere: <a href="#">link</a> too\n<a href="#">alone</a>\nend`,
     );
@@ -478,5 +478,14 @@ describe("lines", () => {
       restoreOriginal(block as Block);
       expect(document.body.innerHTML).toBe(html);
     }
+  });
+
+  test("a page writing into the node that holds a whole line keeps it, once, and the other lines go back", () => {
+    const [block] = page(`<p>Un <b>deux</b> trois<br>quatre</p>`);
+    setTranslation(block as Block, "One two three\nfour");
+    const added = block?.added[0] as Text;
+    added.data = "New text";
+    restoreOriginal(block as Block, new Set([added]));
+    expect(shown()).toBe("New text\nquatre");
   });
 });

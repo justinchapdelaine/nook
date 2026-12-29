@@ -54,8 +54,8 @@ export interface Block {
   lines: Line[];
   /** Text nodes Nook added to the block (see setTranslation). */
   added: Text[];
-  /** Whether Nook's own added node holds the whole translation, with the block's nodes emptied. */
-  inOneNode?: boolean;
+  /** The lines whose translation went whole in a node Nook added, by that node, with their own text emptied. */
+  whole: Map<Text, Line>;
 }
 
 /**
@@ -359,7 +359,7 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     if (lines.length === 0) continue;
     const text = flatten(tokens.map((t) => t.part?.text ?? " ").join(""));
     // The text as read: a page that changed it during a break shows as a node whose data differs (see collectChanges).
-    blocks.push({ element, nodes, originals, text, lines, added: [] });
+    blocks.push({ element, nodes, originals, text, lines, added: [], whole: new Map() });
   }
   return blocks;
 }
@@ -369,6 +369,7 @@ function linesOf(element: Element, tokens: readonly Token[], plain: ReadonlySet<
   const lines: Line[] = [];
   let line: Token[] = [];
   let start: Node | undefined;
+  const all = tokens.flatMap((t) => t.part?.node ?? []);
   /** Tags are numbered through the block, since its lines may be sent together. */
   let nextId = 1;
   /** Whether a line with no words came since the last one kept. */
@@ -379,7 +380,7 @@ function linesOf(element: Element, tokens: readonly Token[], plain: ReadonlySet<
       apart = true;
       return;
     }
-    const format = formattingOf(element, line, plain, nextId);
+    const format = formattingOf(element, line, plain, nextId, all);
     if (format) nextId = format.nextId;
     const parts = line.flatMap((t) => t.part ?? []);
     lines.push({ source: format?.tagged ?? text, format: format?.root, apart, parts, start, end });
@@ -484,18 +485,21 @@ function tidy(slot: Slot): void {
  * element they sit in becomes a tagged slot, and the line's text gets tags
  * (see core/tasks/tags.ts) around each, numbered from `firstId`. Undefined
  * when the line has none worth marking, or when its own text looks like
- * tags. One formatted element around all of the text needs no tag, but is
- * kept as where the translation goes, so a link stays a link.
+ * tags. One formatted element around all of the line needs no tag, but is
+ * kept as where the translation goes, so a link stays a link; only a link
+ * that leaves out other lines of the block (`all` its text) gets one, so its
+ * words are known when a sentence runs over several lines.
  */
 function formattingOf(
   element: Element,
   tokens: readonly Token[],
   plain: ReadonlySet<Element>,
   firstId: number,
+  all: readonly Text[],
 ): { tagged: string; root: Slot; nextId: number } | undefined {
   // Most lines have all their text directly in the block element: nothing to mark.
   if (tokens.every((t) => t.node.parentElement === element)) return undefined;
-  const root: Slot = { outer: element, inner: element, kind: "b", plain: false, children: [] };
+  let root: Slot = { outer: element, inner: element, kind: "b", plain: false, children: [] };
   for (const { node, part } of tokens) {
     if (part && looksLikeTags(part.text)) return undefined;
     const path: Element[] = [];
@@ -521,6 +525,10 @@ function formattingOf(
     append(slot.children, [part ?? " "]);
   }
   tidy(root);
+  const { inner } = root;
+  const outer = childHolding(element, inner);
+  if (root.kind === "a" && outer instanceof Element && !all.every((node) => inner.contains(node)))
+    root = { outer: element, inner: element, kind: "b", plain: false, children: [{ ...root, outer }] };
   // No tags, and no wrapper around all of the text (a link with a line break in it) to keep the translation in.
   if (!root.children.some(isSlot) && root.inner === element) return undefined;
   let nextId = firstId;
@@ -557,7 +565,7 @@ function formattingOf(
 export function setTranslation(block: Block, translations: readonly string[]): void {
   for (const node of block.added) node.remove();
   block.added = [];
-  block.inOneNode = false;
+  block.whole.clear();
   const written = new Map<Part, string>();
   block.lines.forEach((line, i) => {
     for (const [place, text] of writesFor(block, line, translations[i] ?? "")) {
@@ -565,8 +573,14 @@ export function setTranslation(block: Block, translations: readonly string[]): v
       else written.set(place, text);
     }
   });
+  write(block, written);
+}
+
+/** Puts the original text in the block's nodes, but for the parts in `written`. Nodes in `except` are left alone. */
+function write(block: Block, written: ReadonlyMap<Part, string>, except: ReadonlySet<Text> = new Set()): void {
   const parts = Map.groupBy(written.keys(), (part) => part.node);
   for (const [i, node] of block.nodes.entries()) {
+    if (except.has(node)) continue;
     const original = block.originals[i] ?? "";
     let data = "";
     let end = 0;
@@ -607,7 +621,7 @@ function writesFor(block: Block, line: Line, translation: string): Write[] {
   const added = document.createTextNode("");
   block.element.insertBefore(added, before);
   block.added.push(added);
-  block.inOneNode = block.lines.length === 1;
+  block.whole.set(added, line);
   return [[added, text], ...parts.map((part): Write => [part, ""])];
 }
 
@@ -725,12 +739,14 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
 /**
  * Puts the original text back in the block's own nodes and removes the
  * nodes Nook added. `except` holds nodes the page has since rewritten
- * itself, whose text stays as the page wrote it, in the page.
+ * itself, whose text stays as the page wrote it, in the page. One that held
+ * a whole line stands for that line, whose own text then stays empty.
  */
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
-  block.nodes.forEach((node, i) => {
-    if (!except.has(node)) node.data = block.originals[i] ?? "";
-  });
+  const replaced = block.added.filter((node) => except.has(node) && node.isConnected);
+  const emptied = replaced.flatMap((node) => block.whole.get(node)?.parts ?? []);
+  write(block, new Map(emptied.map((part) => [part, ""])), except);
   for (const node of block.added) if (!except.has(node)) node.remove();
   block.added = [];
+  block.whole.clear();
 }
