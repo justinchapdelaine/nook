@@ -9,7 +9,12 @@ import { allTags, parseTags, SPACELESS, stripTags, TAG } from "./tags";
 /** A reply's lines, without blank ones. */
 export const replyLines = (text: string) => text.split("\n").map(flatten).filter(Boolean);
 
-const words = new Intl.Segmenter(undefined, { granularity: "word" });
+/** Made on first use: most pages never lay a sentence out over several lines. */
+let segmenter: Intl.Segmenter | undefined;
+const wordsIn = (text: string) => {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
+  return segmenter.segment(text);
+};
 
 /** Where a text can go on to a new line: the start of each word outside its tags, with how much text comes before it. */
 function wordStarts(text: string): { at: number; length: number }[] {
@@ -21,7 +26,7 @@ function wordStarts(text: string): { at: number; length: number }[] {
   let previous = "";
   const read = (end: number) => {
     const stretch = text.slice(cursor, end);
-    for (const { segment, index, isWordLike } of words.segment(stretch)) {
+    for (const { segment, index, isWordLike } of wordsIn(stretch)) {
       const at = cursor + index;
       const starting = /\s/.test(previous) ? /\S/.test(segment) : isWordLike && SPACELESS.test(previous);
       if (depth === 0 && starting) starts.push({ at, length: length + index });
@@ -45,6 +50,7 @@ function wordStarts(text: string): { at: number; length: number }[] {
  * page's elements never move.
  */
 export function spread(translation: string, sources: readonly string[]): string[] {
+  if (sources.length === 1) return [translation.trim()];
   const starts = wordStarts(translation);
   const total = stripTags(translation).length;
   const lengths = sources.map((source) => stripTags(source).length);
@@ -69,12 +75,9 @@ export function spread(translation: string, sources: readonly string[]): string[
     const share = (before / all) * total;
     const min = tags.findLast((t) => t.line <= line)?.end ?? 0;
     const max = tags.find((t) => t.line > line)?.at ?? translation.length;
-    const nearest = starts
+    const [nearest] = starts
       .filter(({ at }) => at > from && at >= min && at <= max)
-      .reduce<{ at: number; length: number } | undefined>(
-        (best, each) => (best && Math.abs(best.length - share) <= Math.abs(each.length - share) ? best : each),
-        undefined,
-      );
+      .sort((a, b) => Math.abs(a.length - share) - Math.abs(b.length - share));
     const to = Math.max(from, nearest?.at ?? max);
     lines.push(translation.slice(from, to).trim());
     from = to;

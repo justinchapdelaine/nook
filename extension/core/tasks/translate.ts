@@ -130,9 +130,10 @@ export interface BlockResult {
 }
 
 /**
- * The decisions behind translateBlock, with the model behind `send`, so
- * Nook Bench runs the same steps. `send` gives a text's translation, tags
- * and all, or undefined when it has none that can be used.
+ * What settleLines does with a text of one line, for Nook Bench, which also
+ * reads what the model replied and whether the text was sent again. `send`
+ * gives a text's translation, tags and all, or undefined when it has none
+ * that can be used.
  */
 export async function settleBlock(
   text: string,

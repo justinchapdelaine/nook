@@ -1,6 +1,6 @@
 // How text is cut up for translation: a block into pieces, of whole lines or,
-// for a long line, cut at sentence boundaries, and a selection into paragraphs. Pure functions, so they run
-// in Node.
+// for a long line, cut at sentence boundaries, and a selection into
+// paragraphs. Pure functions, so they run in Node.
 import { flatten } from "../../core/tasks/budget";
 import { endsBetween, runsOn } from "../../core/tasks/lines";
 import { looksLikeTags, openTags, stripTags } from "../../core/tasks/tags";
@@ -83,35 +83,30 @@ export function passagesOf(lines: readonly Pick<Line, "source" | "format" | "apa
   const passages: Passage[] = [];
   /** The last passage, while it can take more lines. */
   let open: Passage | undefined;
-  /** How long its lines are as sent, with a line break between them. */
-  let length = 0;
   for (const [line, { source, format, apart }] of lines.entries()) {
     const alone = !format && looksLikeTags(source);
-    if (open && !apart && !alone && length + 1 + source.length <= MAX_PIECE_CHARS) {
-      open.lines.push(source);
-      length += 1 + source.length;
-      continue;
-    }
     if (open && !apart && !alone && source.length <= MAX_PIECE_CHARS) {
       const lines = [...open.lines, source];
+      const { length } = lines.join("\n");
+      if (length <= MAX_PIECE_CHARS) {
+        open.lines = lines;
+        continue;
+      }
       const end = lines.findLastIndex((next, i) => i > 0 && endsBetween(lines[i - 1], next));
       if (end > 0) {
         open.lines = lines.slice(0, end);
         open = { lines: lines.slice(end), line: open.line + end };
         passages.push(open);
-        length = open.lines.join("\n").length;
         continue;
       }
-      if (runsOn(lines) && length + 1 + source.length <= MAX_INPUT_CHARS) {
+      if (length <= MAX_INPUT_CHARS && runsOn(lines)) {
         open.lines = lines;
-        length += 1 + source.length;
         continue;
       }
     }
     const pieces = piecesOf(source, lang, format !== undefined).map((text): Passage => ({ lines: [text], line }));
     passages.push(...pieces);
     open = pieces.length === 1 && !alone ? pieces[0] : undefined;
-    length = source.length;
   }
   return passages;
 }
