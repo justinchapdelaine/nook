@@ -9,7 +9,7 @@ export default defineConfig({
       {
         test: {
           name: "node",
-          include: ["extension/**/*.test.ts", "bench/**/*.test.ts"],
+          include: ["build/**/*.test.ts", "extension/**/*.test.ts", "bench/**/*.test.ts"],
           exclude: ["**/*.browser.test.ts"],
         },
       },

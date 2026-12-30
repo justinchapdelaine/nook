@@ -7,7 +7,7 @@
 // - Stock WebLLM compiles most of them (80 for Qwen3.5) the first time a reply
 //   needs them, with the synchronous createComputePipeline, which holds up the
 //   browser's GPU process, and with it every tab: the first-reply freeze.
-//   Nook's build patch (build/webllm-preload-all.ts) moves them into the load.
+//   Nook's build patch (build/webllm-patches.ts) moves them into the load.
 import { oneAtATime } from "../../extension/core/one-at-a-time";
 
 /** One program compiles at a time, and the next starts `pauseMs` after one finishes. */

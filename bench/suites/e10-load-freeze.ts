@@ -7,7 +7,7 @@
 // with a pause after each (see lib/pipelines.ts), to see whether pacing the
 // compiles shortens the freeze. With "compile every program while loading"
 // on, the bench's patched WebLLM compiles all of them during the load (Nook's
-// fix, build/webllm-preload-all.ts), to compare with stock WebLLM.
+// fix, build/webllm-patches.ts), to compare with stock WebLLM.
 
 import shared from "../../models/models.json";
 import { SCREENS } from "../lib/fixtures";

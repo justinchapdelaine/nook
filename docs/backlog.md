@@ -34,7 +34,8 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 ## Model host
 
 - **Keep both language models loaded on large graphics cards.** The translation model and the chosen one take turns, so a summary followed by a translation waits about 2 s for the switch. A card with room for both (about 4.5 GB) could keep them; WebGPU doesn't say how much memory there is, so it would have to be a setting or a guess.
-- **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-preload-all.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). Owner decision (2026-12-17): not for now.
+- **Load the model again after a lost GPU, and retry once.** A reply that fails because the GPU was lost (after sleep, a driver reset, or another program filling its memory) shows WebGPU's own error, and the user has to ask again. Group tabs already tries once more by itself; `generate` in `extension/core/runtime/host.ts` doesn't.
+- **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-patches.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). Owner decision (2026-12-17): not for now.
 
 ## Tab grouping
 
