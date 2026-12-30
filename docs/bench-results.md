@@ -447,6 +447,6 @@ Run 2026-12-29, outside the bench, with Tencent's own 4-bit file (Q4_K_M) of Hy-
 - **Each line alone breaks sentences that run over a line.** An e-mail wrapped at a fixed width came back with "Next Tuesday is postponed to the following week, in" and "reason for the absence of several members of the group who".
 - **Together, the reply's line count tells the two apart.** All five lists, addresses and poems came back line for line. Of the seven with a sentence broken over lines, six came back on one line, and the one with two sentences on two, all of them well translated.
 - **Lines read together also translate better:** "対応予定" became "planned support", against "Scheduled" for the line alone.
-- **On a shop page** whose description is lists in plain newlines (booth.pm), run through Nook's own code, every line came back in its place: 12 requests, none sent twice.
+- **On a shop page** whose description is lists in plain newlines, run through Nook's own code, every line came back in its place: 12 requests, none sent twice.
 
 Small numbers, read by eye. How Nook uses it is in [architecture.md](architecture.md#translate-page).
