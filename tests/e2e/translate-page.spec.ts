@@ -212,6 +212,52 @@ test("Cancel stops translating and keeps what is done; blocks being translated p
   expect(await text(page, "#plain")).toBe("Nouveau texte wait");
 });
 
+test("a text's line breaks stay, for lists and for sentences that run over them", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => {
+    // "merge" makes the fake answer on one line, as the model does for a sentence broken over several.
+    document.querySelector("#plain")?.insertAdjacentHTML(
+      "afterend",
+      `<p id="list" style="white-space: pre-line">Contenu du colis\n - une couverture\n - <a href="/bol">un bol</a>\n\nLe chat est vendu à part</p>
+       <p id="wrapped">Le chat merge dort<br>sur le <b>grand canapé</b><br>du salon</p>`,
+    );
+  });
+  const original = await page.evaluate(() => document.body.innerHTML);
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  const html = (selector: string) => page.locator(selector).evaluate((e) => e.innerHTML);
+  expect(await html("#list")).toBe(
+    'CONTENU DU COLIS\n - UNE COUVERTURE\n - <a href="/bol">UN BOL</a>\n\nLE CHAT EST VENDU À PART',
+  );
+  expect(await html("#wrapped")).toBe("LE CHAT MERGE DORT<br>SUR LE <b>GRAND CANAPÉ</b><br>DU SALON");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
+});
+
+test("a list with lines that couldn't be translated gets the others, and the note counts it", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => {
+    document
+      .querySelector("#plain")
+      ?.insertAdjacentHTML("afterend", `<p id="list">- une couverture<br>- un bol<br>- le chat lost</p>`);
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French. 1 part couldn't be translated.");
+  const list = await page.locator("#list").textContent();
+  expect(list).toContain("- UNE COUVERTURE");
+  expect(list).toContain("- le chat lost");
+});
+
 test("a translation that loses its tags goes in as plain text, then gets its links back where their words are found", async ({
   page,
   extensionId,

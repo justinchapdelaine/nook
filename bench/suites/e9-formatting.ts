@@ -5,7 +5,7 @@
 
 import { translated } from "../../extension/core/tasks/language";
 import { parseTags, type TagNode, type TagTree } from "../../extension/core/tasks/tags";
-import { collectBlocks, sourceOf } from "../../extension/features/translate/blocks";
+import { collectBlocks } from "../../extension/features/translate/blocks";
 import shared from "../../models/models.json";
 import type { Lang } from "../lib/fixtures";
 import { CODES, markSentence, SENTENCES } from "../lib/fixtures";
@@ -46,8 +46,9 @@ function items(): Omit<FormattingItem, "reference">[] {
       paragraph(tree, p);
       holder.replaceChildren(p);
       const [block] = collectBlocks(p);
-      if (!block?.format) throw new Error(`Fixture ${i} has no formatting once collected`);
-      return { source: sourceOf(block), plain: block.text };
+      const [line] = block?.lines ?? [];
+      if (!block || !line?.format) throw new Error(`Fixture ${i} has no formatting once collected`);
+      return { source: line.source, plain: block.text };
     });
   } finally {
     holder.remove();

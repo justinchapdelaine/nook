@@ -23,13 +23,29 @@ export const wrap = ({ kind, id }: { kind: TagKind; id: number }, text: string) 
 
 /**
  * A space in a tagged text between links that don't sit next to each other in
- * the page, such as those on separate lines, which are never one phrase (see
- * onePhrase). It is whitespace, sent as a plain space (see settleBlock), and
+ * the page, such as those on either side of a picture, which are never one
+ * phrase (see onePhrase). It is whitespace, sent as a plain space (see settleBlock), and
  * not "\n", where Intl.Segmenter would end a sentence.
  */
 export const APART = "\v";
 
 export const hasLetters = (text: string) => /\p{L}/u.test(text);
+
+/** Chinese and Japanese writing, which has no spaces between words or sentences. */
+export const CJK = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\u3000-\u303f\uff00-\uffef]/u;
+
+/** Writing without spaces between words. Thai has them between sentences. */
+export const SPACELESS = new RegExp(`${CJK.source}|\\p{scx=Thai}`, "u");
+
+/**
+ * A web address written out in text. It can have accents
+ * ("https://bücher.de"), but ends where writing without spaces goes on after
+ * it, or where Korean adds an ending to it ("https://example.com에서").
+ */
+const ADDRESS = new RegExp(`https?://(?:(?!${SPACELESS.source}|(?<=[a-z0-9])\\p{scx=Hangul})\\S)+`, "giu");
+
+/** Whether text has anything to translate: letters, outside any web address written out in it. */
+export const hasWords = (text: string) => hasLetters(text.replace(ADDRESS, ""));
 
 /** The whitespace a text starts and ends with, kept so the translation sits next to its neighbours as the original did. */
 export const edges = (text: string) => [text.match(/^\s*/)?.[0] ?? "", text.match(/\s*$/)?.[0] ?? ""] as const;
