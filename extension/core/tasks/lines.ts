@@ -4,13 +4,11 @@
 // so the number of lines in its reply says which it was, for any language
 // and any site. Pure functions, so they run in Node.
 import { flatten } from "./budget";
-import { allTags, parseTags, stripTags, TAG } from "./tags";
+import { allTags, parseTags, SPACELESS, stripTags, TAG } from "./tags";
 
 /** A reply's lines, without blank ones. */
 export const replyLines = (text: string) => text.split("\n").map(flatten).filter(Boolean);
 
-/** Writing without spaces between words. */
-const SPACELESS = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\u3000-\u303f\uff00-\uffef]/u;
 const words = new Intl.Segmenter(undefined, { granularity: "word" });
 
 /** Where a text can go on to a new line: the start of each word outside its tags, with how much text comes before it. */
@@ -94,8 +92,15 @@ const startsItem = (line: string | undefined) => /^(?:[-–*•·・‣◦※→
 export const endsBetween = (line: string | undefined, next: string | undefined) =>
   /[.!?:。！？：…]$/u.test(wordsOf(line)) || startsItem(next);
 
-/** Whether lines are items of a list, by their bullets. */
-export const areItems = (lines: readonly string[]) => lines.slice(1).some(startsItem);
+/** Whether a line starts with a number as in a numbered list ("2.", "2)", "②"), not one such as "2.5". */
+const startsNumbered = (line: string) => /^(?:[0-9０-９]{1,2}[.)．）、](?![0-9０-９])|[①-⑳])/.test(wordsOf(line));
+
+/**
+ * Whether lines are items of a list, by their bullets or numbers. One
+ * number isn't enough: a sentence can go on with one ("bis zum / 3. Mai").
+ */
+export const areItems = (lines: readonly string[]) =>
+  lines.slice(1).some(startsItem) || lines.filter(startsNumbered).length > 1;
 
 /**
  * Whether lines are running text wrapped at some width: a sentence ends

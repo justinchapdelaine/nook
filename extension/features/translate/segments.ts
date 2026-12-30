@@ -83,12 +83,13 @@ export function passagesOf(lines: readonly Pick<Line, "source" | "format" | "apa
   const passages: Passage[] = [];
   /** The last passage, while it can take more lines. */
   let open: Passage | undefined;
+  /** How long its lines are as sent, with a line break between them. */
   let length = 0;
   for (const [line, { source, format, apart }] of lines.entries()) {
     const alone = !format && looksLikeTags(source);
-    if (open && !apart && !alone && length + source.length <= MAX_PIECE_CHARS) {
+    if (open && !apart && !alone && length + 1 + source.length <= MAX_PIECE_CHARS) {
       open.lines.push(source);
-      length += source.length;
+      length += 1 + source.length;
       continue;
     }
     if (open && !apart && !alone && source.length <= MAX_PIECE_CHARS) {
@@ -98,12 +99,12 @@ export function passagesOf(lines: readonly Pick<Line, "source" | "format" | "apa
         open.lines = lines.slice(0, end);
         open = { lines: lines.slice(end), line: open.line + end };
         passages.push(open);
-        length = open.lines.join("").length;
+        length = open.lines.join("\n").length;
         continue;
       }
-      if (runsOn(lines) && length + source.length <= MAX_INPUT_CHARS) {
+      if (runsOn(lines) && length + 1 + source.length <= MAX_INPUT_CHARS) {
         open.lines = lines;
-        length += source.length;
+        length += 1 + source.length;
         continue;
       }
     }

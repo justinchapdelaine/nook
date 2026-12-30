@@ -43,6 +43,13 @@ test("bullets make a list, other signs that open a line don't", () => {
   expect(areItems(["Le forfait coûte environ", "$500 par mois"])).toBe(false);
 });
 
+test("numbered rows make a list, a single line that opens with a date or a number doesn't", () => {
+  expect(areItems(["1. Ouvrir le fichier", "2. Choisir un nom"])).toBe(true);
+  expect(areItems(["手順", "①開く", "②保存する"])).toBe(true);
+  expect(areItems(["Die Bibliothek bleibt bis zum", "3. Mai geschlossen."])).toBe(false);
+  expect(areItems(["Le sac pèse", "2.5 kg et la boîte", "3.5 kg"])).toBe(false);
+});
+
 test("lines of about one width with a sentence ending inside one are wrapped text, separate short ones aren't", () => {
   expect(runsOn(["La réunion prévue", "mardi est reportée. Le", "repas est annulé."])).toBe(true);
   expect(runsOn(["商品内容", "衣装データ", "購入ありがとうございます。返品はできません。", "対応アバター"])).toBe(

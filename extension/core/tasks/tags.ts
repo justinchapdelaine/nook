@@ -31,8 +31,14 @@ export const APART = "\v";
 
 export const hasLetters = (text: string) => /\p{L}/u.test(text);
 
+/** Writing without spaces between words. */
+export const SPACELESS = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\u3000-\u303f\uff00-\uffef]/u;
+
+/** A web address written out in text. It can have accents ("https://bücher.de"), but ends where writing without spaces goes on after it. */
+const ADDRESS = new RegExp(`https?://(?:(?!${SPACELESS.source})\\S)+`, "giu");
+
 /** Whether text has anything to translate: letters, outside any web address written out in it. */
-export const hasWords = (text: string) => hasLetters(text.replace(/https?:\/\/[\x21-\x7e]+/gi, ""));
+export const hasWords = (text: string) => hasLetters(text.replace(ADDRESS, ""));
 
 /** The whitespace a text starts and ends with, kept so the translation sits next to its neighbours as the original did. */
 export const edges = (text: string) => [text.match(/^\s*/)?.[0] ?? "", text.match(/\s*$/)?.[0] ?? ""] as const;

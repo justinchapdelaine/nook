@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
 import { joinPieces, linesFrom, MAX_PIECE_CHARS, paragraphs, passagesOf, piecesOf } from "./segments";
 
 describe("piecesOf", () => {
@@ -74,6 +75,15 @@ describe("passagesOf and linesFrom", () => {
     expect(passagesOf(lines, "fr").map((p) => p.lines.length)).toEqual([4, 4]);
     const running = Array.from({ length: 10 }, () => line(`${wrapped}. Le ${wrapped}`));
     expect(passagesOf(running.slice(0, 5), "fr")).toHaveLength(1);
+  });
+
+  test("line breaks count towards the longest text a request takes", () => {
+    const lines = Array.from({ length: 240 }, () => line("一。二三四"));
+    for (const { lines: sources } of passagesOf(lines, "zh"))
+      expect(sources.join("\n").length).toBeLessThanOrEqual(MAX_INPUT_CHARS);
+    const running = Array.from({ length: 240 }, () => line("一二。三四"));
+    for (const { lines: sources } of passagesOf(running, "zh"))
+      expect(sources.join("\n").length).toBeLessThanOrEqual(MAX_INPUT_CHARS);
   });
 
   test("a long line is cut at sentences, and its pieces make one line again", () => {
