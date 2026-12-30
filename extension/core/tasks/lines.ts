@@ -4,10 +4,19 @@
 // so the number of lines in its reply says which it was, for any language
 // and any site. Pure functions, so they run in Node.
 import { flatten } from "./budget";
-import { allTags, parseTags, SPACELESS, stripTags, TAG } from "./tags";
+import { allTags, CJK, parseTags, SPACELESS, stripTags, TAG } from "./tags";
 
 /** A reply's lines, without blank ones. */
 export const replyLines = (text: string) => text.split("\n").map(flatten).filter(Boolean);
+
+const ENDS_CJK = new RegExp(`(?:${CJK.source})$`, "u");
+const STARTS_CJK = new RegExp(`^(?:${CJK.source})`, "u");
+
+/** Lines as one text: with a space between them, but not between two in Chinese or Japanese. */
+export const joinLines = (lines: readonly string[]) =>
+  lines.reduce((text, line) =>
+    ENDS_CJK.test(stripTags(text)) && STARTS_CJK.test(stripTags(line)) ? text + line : `${text} ${line}`,
+  );
 
 /** Made on first use: most pages never lay a sentence out over several lines. */
 let segmenter: Intl.Segmenter | undefined;
@@ -116,7 +125,9 @@ export function runsOn(lines: readonly string[]): boolean {
   return (
     !areItems(lines) &&
     lengths.slice(0, -1).every((length) => length >= longest / 2) &&
-    lines.some((line) => /\p{L}["'”’»)]*[.!?…]\s+["'“‘«(]*\p{L}|[。！？]\s*[\p{L}\p{N}]/u.test(wordsOf(line)))
+    lines.some((line) =>
+      /(?:\p{L}|\d{3})["'”’»)]*\s?[.!?…]\s+["'“‘«(]*\p{L}|[。！？]\s*[\p{L}\p{N}]/u.test(wordsOf(line)),
+    )
   );
 }
 

@@ -31,11 +31,18 @@ export const APART = "\v";
 
 export const hasLetters = (text: string) => /\p{L}/u.test(text);
 
-/** Writing without spaces between words. */
-export const SPACELESS = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\u3000-\u303f\uff00-\uffef]/u;
+/** Chinese and Japanese writing, which has no spaces between words or sentences. */
+export const CJK = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\u3000-\u303f\uff00-\uffef]/u;
 
-/** A web address written out in text. It can have accents ("https://bücher.de"), but ends where writing without spaces goes on after it. */
-const ADDRESS = new RegExp(`https?://(?:(?!${SPACELESS.source})\\S)+`, "giu");
+/** Writing without spaces between words. Thai has them between sentences. */
+export const SPACELESS = new RegExp(`${CJK.source}|\\p{scx=Thai}`, "u");
+
+/**
+ * A web address written out in text. It can have accents
+ * ("https://bücher.de"), but ends where writing without spaces goes on after
+ * it, or where Korean adds an ending to it ("https://example.com에서").
+ */
+const ADDRESS = new RegExp(`https?://(?:(?!${SPACELESS.source}|(?<=[a-z0-9])\\p{scx=Hangul})\\S)+`, "giu");
 
 /** Whether text has anything to translate: letters, outside any web address written out in it. */
 export const hasWords = (text: string) => hasLetters(text.replace(ADDRESS, ""));

@@ -239,6 +239,25 @@ test("a text's line breaks stay, for lists and for sentences that run over them"
   expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
 });
 
+test("a list with lines that couldn't be translated gets the others, and the note counts it", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => {
+    document
+      .querySelector("#plain")
+      ?.insertAdjacentHTML("afterend", `<p id="list">- une couverture<br>- un bol<br>- le chat lost</p>`);
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French. 1 part couldn't be translated.");
+  const list = await page.locator("#list").textContent();
+  expect(list).toContain("- UNE COUVERTURE");
+  expect(list).toContain("- le chat lost");
+});
+
 test("a translation that loses its tags goes in as plain text, then gets its links back where their words are found", async ({
   page,
   extensionId,

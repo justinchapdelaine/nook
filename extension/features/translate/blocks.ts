@@ -750,8 +750,7 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
  * a whole line stands for that line, whose own text then stays empty.
  */
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
-  const replaced = block.added.filter((node) => except.has(node) && node.isConnected);
-  const emptied = replaced.flatMap((node) => block.whole.get(node)?.parts ?? []);
+  const emptied = [...block.whole].flatMap(([node, line]) => (except.has(node) && node.isConnected ? line.parts : []));
   write(block, new Map(emptied.map((part) => [part, ""])), except);
   for (const node of block.added) if (!except.has(node)) node.remove();
   block.added = [];

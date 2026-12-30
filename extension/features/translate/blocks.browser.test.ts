@@ -488,4 +488,13 @@ describe("lines", () => {
     restoreOriginal(block as Block, new Set([added]));
     expect(shown()).toBe("New text\nquatre");
   });
+
+  test("a page writing its own text into a node that held a whole line gets the rest of the line back", () => {
+    const [block] = page(`<p style="white-space: pre-line">Un\nVoir <a href="#">ici</a> et</p>`);
+    setTranslation(block as Block, "One\nSee here and");
+    const node = block?.nodes[0] as Text;
+    node.data = "Un\nRegarder ";
+    restoreOriginal(block as Block, new Set([node]));
+    expect(document.querySelector("p")?.textContent).toBe("Un\nRegarder ici et");
+  });
 });

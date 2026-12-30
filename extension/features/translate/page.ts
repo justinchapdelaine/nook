@@ -73,6 +73,9 @@ interface Entry {
   distance: number;
 }
 
+/** Whether some of an entry's text couldn't be translated, and stays as it was. */
+const misses = ({ pieces }: Entry) => pieces.some((p) => p.translations?.some((each) => each === undefined));
+
 let session: PageSession | undefined;
 /** The indicator on the page, which a new session replaces rather than stacking another on it. */
 let shown: IndicatorView | undefined;
@@ -272,14 +275,14 @@ class PageSession {
     if (entry.state !== "pending") return;
     entry.state = state;
     this.done++;
-    if (state === "failed") this.failed++;
+    if (state !== "skipped" && misses(entry)) this.failed++;
     if (state === "translated") this.translated.add(entry);
     this.unpulse(entry);
   }
 
   /** Lets go of a finished entry the page rewrote, so its block's new text is counted afresh. */
   private unsettle(entry: Entry): void {
-    if (entry.state === "failed") this.failed--;
+    if (entry.state !== "skipped" && misses(entry)) this.failed--;
     this.translated.delete(entry);
     entry.state = "skipped";
   }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { areItems, middle, runsOn, spread } from "./lines";
+import { areItems, joinLines, middle, runsOn, spread } from "./lines";
 
 test("a sentence's translation is laid out over its lines by their share of the text", () => {
   expect(
@@ -56,4 +56,19 @@ test("lines of about one width with a sentence ending inside one are wrapped tex
     false,
   );
   expect(runsOn(["Pommes", "Poires"])).toBe(false);
+});
+
+test("wrapped text whose sentences end with a space before the mark, or with a year, is running text", () => {
+  expect(runsOn(["Vous venez demain ? Le", "repas sera servi à midi"])).toBe(true);
+  expect(runsOn(["Le musée a fermé en 2024. Il", "ouvrira de nouveau bientôt"])).toBe(true);
+  expect(runsOn(["Die Bibliothek bleibt am 3. Mai", "geschlossen"])).toBe(false);
+});
+
+test("lines are joined with a space, but not where Chinese or Japanese goes on", () => {
+  expect(joinLines(["The meeting is off.", "The meal too."])).toBe("The meeting is off. The meal too.");
+  expect(joinLines(["会議は延期です。", "<b1>食事</b1>も中止です。"])).toBe(
+    "会議は延期です。<b1>食事</b1>も中止です。",
+  );
+  expect(joinLines(["新しい", "iPhone"])).toBe("新しい iPhone");
+  expect(joinLines(["วันนี้ฝนตก", "เราอยู่บ้าน"])).toBe("วันนี้ฝนตก เราอยู่บ้าน");
 });

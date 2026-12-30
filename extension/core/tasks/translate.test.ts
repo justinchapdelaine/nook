@@ -135,6 +135,12 @@ test("running text answered with a line for each sentence is laid out over its l
   expect(sent).toHaveLength(1);
 });
 
+test("sentences laid out over lines get no space between them in Japanese", async () => {
+  const lines = ["La réunion prévue", "mardi est reportée. Le", "repas est annulé."];
+  const { send } = answering({ [lines.join("\n")]: "火曜日の会議は延期されました。\n食事は中止です。" });
+  expect((await settleLines(lines, send)).join("")).toBe("火曜日の会議は延期されました。食事は中止です。");
+});
+
 test("neighbouring links keep their tags in a sentence over several lines", async () => {
   const { send } = answering({
     "Il est un\n<a1>physicien</a1> <a2>allemand</a2>": "He is a <a1>physicist</a1> <a2>German</a2>",

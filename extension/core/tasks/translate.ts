@@ -9,7 +9,7 @@ import { flatten } from "./budget";
 import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
-import { areItems, middle, replyLines, runsOn, spread } from "./lines";
+import { areItems, joinLines, middle, replyLines, runsOn, spread } from "./lines";
 import { hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
@@ -185,7 +185,7 @@ export async function settleLines(
   const replies = reply === undefined ? [] : replyLines(reply);
   /** The translation of some of the lines, read as one text, laid out over them. */
   const settle = async (part: readonly string[], text: string | undefined) => {
-    const { translation } = await settleReply(part.join(" "), text, send);
+    const { translation } = await settleReply(joinLines(part), text, send);
     return translation === undefined ? part.map(() => undefined) : spread(flatten(translation), part);
   };
   const settled: (string | undefined)[] = [];
@@ -194,7 +194,7 @@ export async function settleLines(
   } else if (replies.length === lines.length) {
     for (const [i, line] of sent.entries()) settled.push(...(await settle([line], replies[i])));
   } else if (replies.length < lines.length && (replies.length === 1 ? !areItems(lines) : runsOn(lines))) {
-    const laidOut = await settle(sent, replies.join(" ") || undefined);
+    const laidOut = await settle(sent, replies.length > 0 ? joinLines(replies) : undefined);
     // Lines left with no words: the reply left some out.
     if (laidOut.every((line) => line !== "")) settled.push(...laidOut);
   }
