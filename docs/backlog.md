@@ -16,7 +16,6 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Translation quality
 
-- **Nook's instructions in a translation.** The model sometimes copies part of its prompt into the reply ("Translate the words inside a tag like every other word…"), and Nook puts it in the page. It happened in 2 of about 800 texts on a long French Wikipedia article, both short texts with links. The check on a reply could look for the prompt's own sentences and ask again without tags. Do this one first: the reader sees text that isn't on the page.
 - **Extra spaces around links.** Translated paragraphs with links sometimes have a wide gap before a link or a stray space inside quotation marks. The cause isn't known yet.
 - **Short labels.** Labels such as "Couleur (bêta)" are translated alone and come out wrong or untranslated more often than sentences. Naming the page's language in the request helped (bench-results.md, "Hy-MT3 1.8B, a translation model"), and sending the text around a label with it made them worse. A bench round on real menus and buttons would give a score to work from.
 - **Lost words and links.** A tag's words can still be lost when they are a date, repeat elsewhere in the text, or come back rephrased, since tags are put back only where their words occur once, unchanged.
