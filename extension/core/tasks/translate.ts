@@ -192,6 +192,9 @@ export async function settleBlock(
 /** A text as it is sent. Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space. */
 const asSent = (text: string) => flatten(joinLinks(text));
 
+/** Whether a text has tags, and Nook put them there: they can be taken out to ask again. */
+const marked = (text: string) => hasTags(text) && wireable(text);
+
 /**
  * Sends a text, and gives it as last sent with its reply, if it has one that
  * can be used. When the reply copies part of the prompt, a text with tags
@@ -205,7 +208,7 @@ async function ask(
 ): Promise<{ sent: string; reply: string | undefined; copied?: string }> {
   const reply = await send(text);
   if (reply === undefined || !copiesPrompt(text, reply)) return { sent: text, reply };
-  if (!hasTags(text) || !wireable(text)) return { sent: text, reply: undefined };
+  if (!marked(text)) return { sent: text, reply: undefined };
   console.warn("Nook: a reply copied part of the prompt; translating the text again without tags", reply);
   return { ...(await ask(stripTags(text), send)), copied: reply };
 }
@@ -292,7 +295,7 @@ export function translateBlock(
   let current: PendingRequest<unknown> | undefined;
   const send = async (sent: string): Promise<string | undefined> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled");
-    const request = translate(sent, { ...options, passCopies: hasTags(sent) });
+    const request = translate(sent, { ...options, passCopies: marked(sent) });
     current = request;
     const { text: translation, cut, unsure } = await request.result;
     // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.
