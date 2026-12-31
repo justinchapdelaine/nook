@@ -193,8 +193,12 @@ test("a translation isn't taken for a copy of the prompt", () => {
   expect(copiesPrompt("<a1>Нью-Йорк</a1> — <b2>большой город</b2>", "<a1>New York</a1> is a <b2>big city</b2>")).toBe(
     false,
   );
+  // Without tags, the prompt has no tag rule to copy.
+  expect(
+    copiesPrompt("Copiez chaque balise.", "Copy each tag itself exactly, and don't add, remove or renumber tags."),
+  ).toBe(false);
   // A page can have the prompt's words, or a link of dots, itself.
-  expect(copiesPrompt(TAG_RULE, TAG_RULE)).toBe(false);
+  expect(copiesPrompt(`<a1>1</a1> ${TAG_RULE}`, `<a1>1</a1> ${TAG_RULE}`)).toBe(false);
   expect(copiesPrompt("Pages 1 <a1>…</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
 });
 
@@ -219,17 +223,13 @@ test("lines whose reply copied the prompt go again together without tags", async
   expect(sent).toHaveLength(2);
 });
 
-test("a text whose reply copies the prompt twice fails rather than show it", async () => {
-  const { sent, send } = answering({ [TABLETS]: LEAKED, "Des tablettes cunéiformes d'Adab": LEAKED });
-  expect(await settleLines([TABLETS], send)).toEqual([undefined]);
-  expect(sent).toHaveLength(2);
-});
-
 test("a copy of the prompt is no reply to a text without tags, nor to one sent again for a lost tag", async () => {
   const copy = "Note that you should only output the translated result without any additional explanation: Hello";
   const plain = answering({ Bonjour: copy });
   expect(await settleLines(["Bonjour"], plain.send)).toEqual([undefined]);
   expect(plain.sent).toHaveLength(1);
+  const twice = answering({ [TABLETS]: LEAKED, "Des tablettes cunéiformes d'Adab": copy });
+  expect(await settleLines([TABLETS], twice.send)).toEqual([undefined]);
   const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>", "Read the guide (in French)": copy });
   expect((await settleBlock(GUIDE, send)).translation).toBeUndefined();
 });

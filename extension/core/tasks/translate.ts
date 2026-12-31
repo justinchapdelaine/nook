@@ -48,22 +48,26 @@ const REPLY_RULE = "Note that you should only output the translated result witho
 const MIN_MARK_CHARS = 20;
 
 /**
- * What gives away a reply that copied the prompt: the tag rule's words, cut
+ * What gives away a reply that copied the tag rule: the rule's words, cut
  * at its tags and sentence ends, since a copy can be of any part of it, and
  * the tags it shows with "…" inside, as replyTagsFor reads them, which stay
  * the same if the rule comes back translated.
  */
-const PROMPT_MARKS = [
+const RULE_MARKS = [
   ...TAG_RULE.split(/<[^>]*>|(?<=\.) /)
     .map((piece) => piece.trim())
     .filter((piece) => piece.length >= MIN_MARK_CHARS),
   ...(fromWire(TAG_RULE).match(/<([ab]\d)>…<\/\1>/g) ?? []),
-  REPLY_RULE,
 ];
 
-/** Whether a reply holds part of the prompt that `source` doesn't: now and then the model translates or copies the tag rule along with the text. */
+/**
+ * Whether a reply holds part of the prompt that `source` doesn't: now and
+ * then the model translates or copies it along with the text. The tag rule
+ * counts only for a text with tags, whose prompt has it: a page about HTML
+ * may well have a sentence of it as its own translation.
+ */
 export const copiesPrompt = (source: string, reply: string) =>
-  PROMPT_MARKS.some((mark) => reply.includes(mark) && !source.includes(mark));
+  [REPLY_RULE, ...(hasTags(source) ? RULE_MARKS : [])].some((mark) => reply.includes(mark) && !source.includes(mark));
 
 /**
  * The translation model's own prompt, as its maker words it: one user
