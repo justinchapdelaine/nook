@@ -10,7 +10,7 @@ import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
 import { areItems, joinLines, middle, replyLines, runsOn, spread } from "./lines";
-import { fromWire, hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
+import { fromWire, hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire, wireable } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -64,10 +64,15 @@ const RULE_MARKS = [
  * Whether a reply holds part of the prompt that `source` doesn't: now and
  * then the model translates or copies it along with the text. The tag rule
  * counts only for a text with tags, whose prompt has it: a page about HTML
- * may well have a sentence of it as its own translation.
+ * may well have a sentence of it as its own translation. Dots count as "…",
+ * as a translation may write a link of them.
  */
-export const copiesPrompt = (source: string, reply: string) =>
-  [REPLY_RULE, ...(hasTags(source) ? RULE_MARKS : [])].some((mark) => reply.includes(mark) && !source.includes(mark));
+export function copiesPrompt(source: string, reply: string): boolean {
+  const own = source.replace(/\.{3,}|…+/g, "…");
+  return [REPLY_RULE, ...(hasTags(source) ? RULE_MARKS : [])].some(
+    (mark) => reply.includes(mark) && !own.includes(mark),
+  );
+}
 
 /**
  * The translation model's own prompt, as its maker words it: one user
@@ -93,6 +98,12 @@ export interface TranslateOptions {
   /** Source language, when known. */
   from?: string;
   to: string;
+  /**
+   * Whether a reply that copied the prompt comes back at once, rather than
+   * be asked for again the same way: for a caller that sends the text again
+   * without tags (see ask).
+   */
+  passCopies?: boolean;
   /** Called with the whole translation so far, each time it grows. */
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1, or undefined while the request waits for a download. */
@@ -128,7 +139,7 @@ export function translate(text: string, options: TranslateOptions): PendingReque
     text,
     {
       clean: cleanerFor(text),
-      checksOut: (reply) => checksOut(reply, text, from, to),
+      checksOut: (reply) => (options.passCopies && copiesPrompt(text, reply)) || checksOut(reply, text, from, to),
       onText: options.onText,
       onLoading: options.onLoading,
     },
@@ -137,12 +148,10 @@ export function translate(text: string, options: TranslateOptions): PendingReque
 
 /**
  * Whether a translation of `text` is usable and, when the source language is
- * known, not still in it. Tags don't count. A copy of the prompt isn't
- * usable, but passes for a text with tags, for ask() to handle.
+ * known, not still in it. Tags don't count.
  */
 async function checksOut(reply: string, text: string, from: string | undefined, to: string): Promise<boolean> {
-  // Asking for a text with tags the same way may copy the prompt again: ask() sends it without them at once.
-  if (copiesPrompt(text, reply)) return hasTags(text);
+  if (copiesPrompt(text, reply)) return false;
   // Both checks read the words, not the tags around them.
   const [translation, source] = [stripTags(reply), stripTags(text)];
   // Line breaks the source had don't make the reply a list of names (see inWrongScript).
@@ -151,7 +160,7 @@ async function checksOut(reply: string, text: string, from: string | undefined, 
 }
 
 /** As for translate(), for text put in the page once it's whole. */
-type BlockOptions = Omit<TranslateOptions, "onText">;
+type BlockOptions = Omit<TranslateOptions, "onText" | "passCopies">;
 
 /** What settleBlock makes of a text. */
 export interface BlockResult {
@@ -188,7 +197,7 @@ const asSent = (text: string) => flatten(joinLinks(text));
  * can be used. When the reply copies part of the prompt, a text with tags
  * goes again without them, and so without the tag rule there is to copy;
  * `copied` is then that first reply. A copy in the reply to a text without
- * tags is no reply.
+ * tags, or with tags the page wrote itself, which must stay, is no reply.
  */
 async function ask(
   text: string,
@@ -196,7 +205,7 @@ async function ask(
 ): Promise<{ sent: string; reply: string | undefined; copied?: string }> {
   const reply = await send(text);
   if (reply === undefined || !copiesPrompt(text, reply)) return { sent: text, reply };
-  if (!hasTags(text)) return { sent: text, reply: undefined };
+  if (!hasTags(text) || !wireable(text)) return { sent: text, reply: undefined };
   console.warn("Nook: a reply copied part of the prompt; translating the text again without tags", reply);
   return { ...(await ask(stripTags(text), send)), copied: reply };
 }
@@ -283,7 +292,7 @@ export function translateBlock(
   let current: PendingRequest<unknown> | undefined;
   const send = async (sent: string): Promise<string | undefined> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled");
-    const request = translate(sent, options);
+    const request = translate(sent, { ...options, passCopies: hasTags(sent) });
     current = request;
     const { text: translation, cut, unsure } = await request.result;
     // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.

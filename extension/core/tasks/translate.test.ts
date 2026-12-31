@@ -200,6 +200,7 @@ test("a translation isn't taken for a copy of the prompt", () => {
   // A page can have the prompt's words, or a link of dots, itself.
   expect(copiesPrompt(`<a1>1</a1> ${TAG_RULE}`, `<a1>1</a1> ${TAG_RULE}`)).toBe(false);
   expect(copiesPrompt("Pages 1 <a1>…</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
+  expect(copiesPrompt("Pages 1 <a1>...</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
 });
 
 test("a text whose reply copied the prompt goes again without tags", async () => {
@@ -228,6 +229,10 @@ test("a copy of the prompt is no reply to a text without tags, nor to one sent a
   const plain = answering({ Bonjour: copy });
   expect(await settleLines(["Bonjour"], plain.send)).toEqual([undefined]);
   expect(plain.sent).toHaveLength(1);
+  // The page's own words that look like tags are never taken out to ask again.
+  const markup = answering({ "Fermez avec </b1> puis lisez": LEAKED });
+  expect(await settleLines(["Fermez avec </b1> puis lisez"], markup.send)).toEqual([undefined]);
+  expect(markup.sent).toHaveLength(1);
   const twice = answering({ [TABLETS]: LEAKED, "Des tablettes cunéiformes d'Adab": copy });
   expect(await settleLines([TABLETS], twice.send)).toEqual([undefined]);
   const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>", "Read the guide (in French)": copy });
