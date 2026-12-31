@@ -20,7 +20,7 @@ export type GenerateRequest = {
   jsonSchema?: string;
 };
 
-/** The global the bench's WebLLM patch reads on each load (bench/wxt.config.ts, build/webllm-preload-all.ts). */
+/** The global the bench's WebLLM patch reads on each load (bench/wxt.config.ts, build/webllm-patches.ts). */
 export const PRELOAD_FLAG = "__nookPreloadAllPrograms";
 
 export type HostRequest =
@@ -31,7 +31,7 @@ export type HostRequest =
   /**
    * E10: `pacing` compiles this load's GPU programs one at a time (see lib/pipelines.ts); left out,
    * WebLLM compiles them all at once. `preloadAll` has the patched WebLLM compile every program
-   * module's programs during the load, not only the first module's (see build/webllm-preload-all.ts).
+   * module's programs during the load, not only the first module's (see build/webllm-patches.ts).
    */
   | { type: "load"; modelId: string; contextWindowSize?: number; pacing?: Pacing; preloadAll?: boolean }
   | { type: "unload" }

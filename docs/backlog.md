@@ -16,6 +16,8 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Translation quality
 
+- **Nook's instructions in a translation.** The model sometimes copies part of its prompt into the reply ("Translate the words inside a tag like every other word…"), and Nook puts it in the page. It happened in 2 of about 800 texts on a long French Wikipedia article, both short texts with links. The check on a reply could look for the prompt's own sentences and ask again without tags. Do this one first: the reader sees text that isn't on the page.
+- **Extra spaces around links.** Translated paragraphs with links sometimes have a wide gap before a link or a stray space inside quotation marks. The cause isn't known yet.
 - **Short labels.** Labels such as "Couleur (bêta)" are translated alone and come out wrong or untranslated more often than sentences. Naming the page's language in the request helped (bench-results.md, "Hy-MT3 1.8B, a translation model"), and sending the text around a label with it made them worse. A bench round on real menus and buttons would give a score to work from.
 - **Lost words and links.** A tag's words can still be lost when they are a date, repeat elsewhere in the text, or come back rephrased, since tags are put back only where their words occur once, unchanged.
 - **Links that change places.** When two neighbouring links swap in the translation ("physicien allemand", "German physicist"), the second holds both words and the first is left empty. Keeping both would mean moving the page's elements, and moving them back for Show original. The same happens when the words translated on their own don't match those in the phrase, even between languages with the same word order (French into Spanish), where sending the links apart would have kept both. It is rare on French Wikipedia (14 of about 3,370 texts have such links).
@@ -29,12 +31,14 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Translation speed
 
+- **Lists of references.** Each note is a request of its own, with the whole tag rule in its prompt for a few words. On a long French Wikipedia article the notes took about four times as many requests as the same amount of text in the article, and twice the characters with their tags. Many are names and page numbers that stay as they are, and one that comes back unchanged can be asked for again. Sending several together, or leaving out those with nothing to translate, would save most of it. Time it on a real GPU first.
 - **Track what is on screen with an `IntersectionObserver`** rather than measuring every waiting block after each scroll. It would also let blocks far off screen wait until they come near. Measure on a long page (a big Wikipedia article) first: the measuring may already cost little next to a request.
 
 ## Model host
 
 - **Keep both language models loaded on large graphics cards.** The translation model and the chosen one take turns, so a summary followed by a translation waits about 2 s for the switch. A card with room for both (about 4.5 GB) could keep them; WebGPU doesn't say how much memory there is, so it would have to be a setting or a guess.
-- **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-preload-all.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). Owner decision (2026-12-17): not for now.
+- **Load the model again after a lost GPU, and retry once.** A reply that fails because the GPU was lost (after sleep, a driver reset, or another program filling its memory) shows WebGPU's own error, and the user has to ask again. Group tabs already tries once more by itself; `generate` in `extension/core/runtime/host.ts` doesn't.
+- **Offer the GPU program fix to WebLLM.** Nook patches WebLLM at build time so every GPU program compiles while the model loads, which stops the first reply after a browser restart from freezing the browser (`build/webllm-patches.ts`, E10 in bench-results.md). Reporting it upstream, with the patch, would let Nook drop it; others hit the same freeze ([web-llm #694](https://github.com/mlc-ai/web-llm/issues/694)). Owner decision (2026-12-17): not for now.
 
 ## Tab grouping
 
