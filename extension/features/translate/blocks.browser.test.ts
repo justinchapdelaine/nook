@@ -441,6 +441,9 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.querySelector("p")?.textContent).toBe("Warning (the cat) sleeps");
     setTranslation(block as Block, "<b1>Warning</b1>: the cat <a2>sleeps</a2>");
     expect(document.querySelector("p")?.textContent).toBe("Warning: the cat sleeps");
+    // A word ending in a vowel sign, as many do in Hindi.
+    setTranslation(block as Block, "<b1>चेतावनी</b1>बिल्ली <a2>सोती है</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("चेतावनी बिल्ली सोती है");
   });
 
   test("a space the page took out while it was emptied gets its text back", () => {

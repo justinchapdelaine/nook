@@ -228,10 +228,11 @@ const sameWord = (a = "", b = "") => /^[\p{L}\p{N}]{2}$/u.test(a + b) && !UNSPAC
 /**
  * Whether a space usually stands between two characters: after a word or
  * the punctuation that ends one, and before a word or an opening bracket.
- * Quotes don't count, since many both open and close.
+ * Quotes don't count, since many both open and close. A word can end in a
+ * vowel sign or accent of its own (\p{M}), as in Hindi.
  */
 export const spaceBetween = (a = "", b = "") =>
-  /[\p{L}\p{N}.,;:!?…)\]}%]/u.test(a) && /[\p{L}\p{N}([{¿¡]/u.test(b) && !UNSPACED.test(a + b);
+  /[\p{L}\p{M}\p{N}.,;:!?…)\]}%]/u.test(a) && /[\p{L}\p{N}([{¿¡]/u.test(b) && !UNSPACED.test(a + b);
 
 /** Where `needle` occurs in `text` as whole words, outside any tag, if it occurs exactly once. */
 function onlyPlace(text: string, needle: string): number | undefined {
