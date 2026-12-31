@@ -227,7 +227,10 @@ const DRAWN = [
 
 /** Whether a space in `parent` is all there is in a link, or in an element that draws something, such as a colour swatch. */
 function isDrawn(parent: Element, block: Element): boolean {
-  for (let e: Element | null = parent; e && e !== block && e.childNodes.length === 1; e = e.parentElement) {
+  // An empty element or a comment may sit beside the space. The text of an element with many children isn't read, as a
+  // long page inside one would be read again for each of its spaces.
+  const alone = (e: Element) => e.childNodes.length < 5 && !e.textContent.trim();
+  for (let e: Element | null = parent; e && e !== block && alone(e); e = e.parentElement) {
     const style = getComputedStyle(e);
     if (e.tagName === "A" || DRAWN.some((name) => style.getPropertyValue(name) !== OWN_LOOK[name])) return true;
   }

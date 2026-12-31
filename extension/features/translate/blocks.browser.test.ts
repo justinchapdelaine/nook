@@ -364,7 +364,7 @@ describe("setTranslation and restoreOriginal", () => {
         "Name:       First name: here",
       ],
       [
-        `<a href="#">Rouge</a> <span style="background: red">${s}</span> <a href="#">Bleu</a> ici`,
+        `<a href="#">Rouge</a> <span style="background: red"><!-- -->${s}</span> <a href="#">Bleu</a> ici`,
         "<a1>Red</a1> <a2>Blue</a2> here",
         `Red ${s} Blue here`,
       ],
