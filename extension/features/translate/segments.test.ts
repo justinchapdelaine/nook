@@ -52,6 +52,8 @@ describe("piecesOf at a full stop that may not end the sentence", () => {
     ["fr", "Selon A. Westenholz, par bien des aspects, Sargon innove."],
     ["fr", "Sa candidature, proposée par son ami C. S. Lewis, est rejetée."],
     ["de", "Das Parlament stimmte am 16. März über den Erlass ab."],
+    ["de", "Das Festival fand vom 10.–12. März in Berlin statt."],
+    ["de", "Es brannte in der Nacht vom 14./15. März in Berlin."],
     ["pl", "Uczył się u niego prof. Krawczyk z Warszawy."],
     ["en", "They met in the U.S. Senate before the vote."],
   ])("keeps a sentence whole (%s: %s)", (lang, sentence) => {

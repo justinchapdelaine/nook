@@ -37,7 +37,7 @@ const segmenter = (lang: string | undefined) => {
 function endsInDoubt(sentence: string, lang: string | undefined): boolean {
   const end = stripTags(sentence).trimEnd().slice(-MAX_WORD_CHARS);
   // Not a footnote's number, which comes right after a word or a quote.
-  if (/(?:^|[\s(])\d{1,2}\.$/.test(end)) return true;
+  if (/(?:^|[\s(/\-–—])\d{1,2}\.$/.test(end)) return true;
   const word = /([\p{L}\p{M}\p{N}.]+)\.["'”’»)\]]*$/u.exec(end)?.[1] ?? "";
   if ((lang === "vi" || /\p{Script=Hangul}/u.test(word)) && !/\p{Lu}/u.test(word)) return false;
   const letters = word.match(/\p{L}/gu)?.length ?? 0;
