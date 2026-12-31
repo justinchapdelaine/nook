@@ -135,7 +135,11 @@ export function translate(text: string, options: TranslateOptions): PendingReque
   );
 }
 
-/** Whether a translation of `text` is usable, with no part of the prompt in it, and, when the source language is known, not still in it. Tags don't count. */
+/**
+ * Whether a translation of `text` is usable and, when the source language is
+ * known, not still in it. Tags don't count. A copy of the prompt isn't
+ * usable, but passes for a text with tags, for ask() to handle.
+ */
 async function checksOut(reply: string, text: string, from: string | undefined, to: string): Promise<boolean> {
   // Asking for a text with tags the same way may copy the prompt again: ask() sends it without them at once.
   if (copiesPrompt(text, reply)) return hasTags(text);
@@ -153,7 +157,7 @@ type BlockOptions = Omit<TranslateOptions, "onText">;
 export interface BlockResult {
   /** The translation as it goes in the page (see keepTags), or undefined when it failed. */
   translation?: string;
-  /** The first usable reply as the model wrote it, tags and all, even when the text was sent again. */
+  /** The first reply as the model wrote it, tags and all, even when the text was sent again. */
   reply?: string;
   /** Whether the text was sent again without its tags, because a tag took words with it (see droppedWords) or the reply copied the prompt (see copiesPrompt). */
   retried: boolean;
@@ -179,33 +183,22 @@ export async function settleBlock(
 /** A text as it is sent. Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space. */
 const asSent = (text: string) => flatten(joinLinks(text));
 
-/** A text as last sent, and its reply, or undefined when it has none that can be used. */
-interface Asked {
-  sent: string;
-  reply: string | undefined;
-}
-
-/** Sends a text again without its tags. A reply that copies the prompt is no reply. */
-async function askPlain(text: string, send: (text: string) => Promise<string | undefined>): Promise<Asked> {
-  const sent = stripTags(text);
-  const reply = await send(sent);
-  return { sent, reply: reply === undefined || copiesPrompt(sent, reply) ? undefined : reply };
-}
-
 /**
- * Sends a text. When the reply copies part of the prompt, a text with tags
+ * Sends a text, and gives it as last sent with its reply, if it has one that
+ * can be used. When the reply copies part of the prompt, a text with tags
  * goes again without them, and so without the tag rule there is to copy;
- * `copied` is then that first reply.
+ * `copied` is then that first reply. A copy in the reply to a text without
+ * tags is no reply.
  */
 async function ask(
   text: string,
   send: (text: string) => Promise<string | undefined>,
-): Promise<Asked & { copied?: string }> {
+): Promise<{ sent: string; reply: string | undefined; copied?: string }> {
   const reply = await send(text);
   if (reply === undefined || !copiesPrompt(text, reply)) return { sent: text, reply };
   if (!hasTags(text)) return { sent: text, reply: undefined };
   console.warn("Nook: a reply copied part of the prompt; translating the text again without tags", reply);
-  return { ...(await askPlain(text, send)), copied: reply };
+  return { ...(await ask(stripTags(text), send)), copied: reply };
 }
 
 /** What settleBlock makes of the reply to a text as sent, before its joined links are told apart (see splitLinks). */
@@ -219,7 +212,7 @@ async function settleReply(
   if (kept !== undefined) return { translation: kept, reply, retried: false };
   // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
   console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
-  const { sent: plain, reply: again } = await askPlain(sent, send);
+  const { sent: plain, reply: again } = await ask(stripTags(sent), send);
   // Tags a model writes into a reply to text with none are stripped, as for any such reply.
   return { translation: again === undefined ? undefined : keepTags(plain, again), reply, retried: true };
 }

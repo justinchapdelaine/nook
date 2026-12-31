@@ -138,7 +138,7 @@ export function createEngine(): Engine {
       const drifts = /\blost\b/i.test(text) || (/\bstray\b/i.test(text) && request.temperature === 0);
       const echoes = /\becho\b/i.test(text) && request.temperature === 0;
       const translated = echoes ? text : (drifts ? "猫" : "") + merged;
-      const rule = /\bleak\b/i.test(text) ? (user.match(/^Some of the text has HTML tags.*\n\n/)?.[0] ?? "") : "";
+      const rule = /\bleak\b/i.test(text) ? (user.split("Translate the following ")[0] ?? "") : "";
       const reply = summary ?? rule + (/\bmarkdown\b/i.test(text) ? `*${translated}*` : translated);
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };
