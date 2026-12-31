@@ -7,8 +7,12 @@ import { looksLikeTags, openTags, stripTags } from "../../core/tasks/tags";
 import { MAX_INPUT_CHARS } from "../../core/tasks/translate";
 import type { Line } from "./blocks";
 
-/** A block longer than this is split at sentence boundaries into pieces up to this long. */
+/** A block longer than this is split at sentence boundaries into pieces up to this long, where it can be (see piecesOf). */
 export const MAX_PIECE_CHARS = 400;
+/** How long a piece may get to end at a sure sentence end, when every nearer one is in doubt. */
+const MAX_REACH_CHARS = 800;
+/** Characters read back from a sentence's end for its last word, so a long run without spaces isn't searched whole. */
+const MAX_WORD_CHARS = 40;
 
 /** Languages written without spaces between sentences. */
 const NO_SPACES = new Set(["ja", "zh"]);
@@ -23,11 +27,32 @@ const segmenter = (lang: string | undefined) => {
 };
 
 /**
+ * Whether a sentence `Intl.Segmenter` found may go on after its last full
+ * stop, which could belong to an initial ("Selon A. | Westenholz"), a short
+ * form ("Dr.", "z. B.") or a number ("16. | März"). It doesn't tell these
+ * from a short last word, and needn't: a cut only moves to another sentence
+ * end. Korean and Vietnamese write most words this short, so there only one
+ * with a capital counts.
+ */
+function endsInDoubt(sentence: string, lang: string | undefined): boolean {
+  const end = stripTags(sentence).trimEnd().slice(-MAX_WORD_CHARS);
+  // Not a footnote's number, which comes right after a word or a quote.
+  if (/(?:^|[\s(/\-–—])\d{1,2}\.$/.test(end)) return true;
+  const word = /([\p{L}\p{M}\p{N}.]+)\.["'”’»)\]]*$/u.exec(end)?.[1] ?? "";
+  if ((lang === "vi" || /\p{Script=Hangul}/u.test(word)) && !/\p{Lu}/u.test(word)) return false;
+  const letters = word.match(/\p{L}/gu)?.length ?? 0;
+  return word.includes(".") || (letters > 0 && letters <= 4);
+}
+
+/**
  * Cuts a block's text into pieces of at most MAX_PIECE_CHARS, at sentence
- * boundaries, keeping short sentences together. A single sentence longer
- * than that stays whole, up to MAX_INPUT_CHARS. A text with Nook's tags
- * (`tagged`, see blocks.ts) is never cut inside a tag, so each piece has
- * whole tags; text of the page's own that looks like tags is cut as usual.
+ * boundaries, keeping short sentences together. Where the only ends in reach
+ * are in doubt (see endsInDoubt), a piece goes on to a sure one, up to
+ * MAX_REACH_CHARS, as half a name comes out wrong or not at all. A single
+ * sentence longer than that stays whole, up to MAX_INPUT_CHARS. A text with
+ * Nook's tags (`tagged`, see blocks.ts) is never cut inside a tag, so each
+ * piece has whole tags; text of the page's own that looks like tags is cut
+ * as usual.
  */
 export function piecesOf(text: string, lang?: string, tagged = false): string[] {
   if (text.length <= MAX_PIECE_CHARS) return [text];
@@ -38,25 +63,31 @@ export function piecesOf(text: string, lang?: string, tagged = false): string[] 
 }
 
 function cut(text: string, lang: string | undefined, tagged: boolean): string[] {
-  const sentences = [...segmenter(lang).segment(text)].map((s) => s.segment);
-  const pieces: string[] = [];
-  let piece = "";
-  /** Tags open at the end of the piece, so it is never cut inside one. */
+  /** Where the text can be cut: after each sentence, but not inside a tag. */
+  const ends: { at: number; sure: boolean }[] = [];
   let depth = 0;
-  for (const sentence of sentences) {
-    if (piece && piece.length + sentence.length > MAX_PIECE_CHARS && (!tagged || depth === 0)) {
-      pieces.push(piece);
-      piece = "";
-    }
-    piece += sentence;
-    depth += openTags(sentence);
-    // A sentence too long for one request (rare: text with no full stops) is cut where it must be, unless that could be inside a tag.
-    while (!tagged && piece.length > MAX_INPUT_CHARS) {
-      pieces.push(piece.slice(0, MAX_INPUT_CHARS));
-      piece = piece.slice(MAX_INPUT_CHARS);
-    }
+  for (const { segment, index } of segmenter(lang).segment(text)) {
+    if (tagged) depth += openTags(segment);
+    const at = index + segment.length;
+    const last = at === text.length;
+    if (last || depth === 0) ends.push({ at, sure: last || !endsInDoubt(segment, lang) });
   }
-  if (piece) pieces.push(piece);
+  const pieces: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const left = ends.filter(({ at }) => at > start);
+    const near = left.filter(({ at }) => at - start <= MAX_PIECE_CHARS);
+    const end =
+      near.findLast(({ sure }) => sure) ??
+      left.find(({ at, sure }) => sure && at - start <= MAX_REACH_CHARS) ??
+      near.at(-1) ??
+      left[0];
+    let at = end?.at ?? text.length;
+    // A sentence too long for one request (rare: text with no full stops) is cut where it must be, unless that could be inside a tag.
+    if (!tagged) at = Math.min(at, start + MAX_INPUT_CHARS);
+    pieces.push(text.slice(start, at));
+    start = at;
+  }
   return pieces.map((p) => p.trim()).filter(Boolean);
 }
 

@@ -40,8 +40,60 @@ describe("piecesOf", () => {
   });
 
   test("a sentence longer than a piece stays whole", () => {
-    const long = `${"mot ".repeat(150)}fin.`;
+    const long = `${"mot ".repeat(150)}terminé.`;
     expect(piecesOf(`${long} Court.`)).toEqual([long, "Court."]);
+  });
+});
+
+describe("piecesOf at a full stop that may not end the sentence", () => {
+  const filler = "Le chat dort longtemps sur le canapé du salon. ";
+
+  test.each([
+    ["fr", "Selon A. Westenholz, par bien des aspects, Sargon innove."],
+    ["fr", "Sa candidature, proposée par son ami C. S. Lewis, est rejetée."],
+    ["de", "Das Parlament stimmte am 16. März über den Erlass ab."],
+    ["de", "Das Festival fand vom 10.–12. März in Berlin statt."],
+    ["de", "Es brannte in der Nacht vom 14./15. März in Berlin."],
+    ["pl", "Uczył się u niego prof. Krawczyk z Warszawy."],
+    ["en", "They met in the U.S. Senate before the vote."],
+  ])("keeps a sentence whole (%s: %s)", (lang, sentence) => {
+    // At every place the sentence can have around the limit.
+    for (let pad = 0; pad < 60; pad++) {
+      const text = `${"x".repeat(pad)} ${filler.repeat(7)}${sentence} ${filler.repeat(6)}`.trim();
+      const pieces = piecesOf(text, lang);
+      expect(pieces.length).toBeGreaterThan(1);
+      expect(pieces.some((piece) => piece.includes(sentence))).toBe(true);
+      expect(pieces.join(" ")).toBe(text);
+    }
+  });
+
+  test("goes past the usual length for a sure end, but no more than twice", () => {
+    const long = (length: number) => `${"mot ".repeat(length / 4)}terminé.`;
+    expect(piecesOf(`Selon A. Westenholz ${long(480)} Après.`, "fr")).toEqual([
+      `Selon A. Westenholz ${long(480)}`,
+      "Après.",
+    ]);
+    // A list of references with no sure end is still cut; its last piece runs to the end of the text.
+    const references = "Dupont, J. Paris, éd. Seuil, t. II. ".repeat(60).trim();
+    const pieces = piecesOf(references, "fr");
+    expect(pieces.join(" ")).toBe(references);
+    for (const piece of pieces.slice(0, -1)) expect(piece.length).toBeLessThanOrEqual(MAX_PIECE_CHARS);
+    expect(pieces.at(-1)?.length).toBeLessThanOrEqual(2 * MAX_PIECE_CHARS);
+  });
+
+  test("reads the word before the full stop without its tags, and never cuts inside one", () => {
+    const text = `${filler.repeat(8)}Selon <b1>A.</b1> <a2>Westenholz</a2>, Sargon innove. ${filler.repeat(6)}`.trim();
+    const pieces = piecesOf(text, "fr", true);
+    expect(pieces.find((piece) => piece.includes("<b1>"))).toContain("<a2>Westenholz</a2>, Sargon innove.");
+  });
+
+  test.each([
+    ["ko", "이것은 문장입니다. "],
+    ["vi", "Con mèo ngủ rất lâu trên ghế. "],
+    ["fr", "Un chat dort longtemps « ici »12. "],
+  ])("a sentence that ends in a short word (%s) or a footnote is a sure end", (lang, sentence) => {
+    const text = `${sentence.repeat(20)}Selon A. Westenholz, il dort. ${sentence.repeat(20)}`.trim();
+    for (const piece of piecesOf(text, lang)) expect(piece.length).toBeLessThanOrEqual(MAX_PIECE_CHARS);
   });
 });
 
