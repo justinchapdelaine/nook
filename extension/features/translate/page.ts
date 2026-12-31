@@ -76,6 +76,9 @@ interface Entry {
 /** Whether some of an entry's text couldn't be translated, and stays as it was. */
 const misses = ({ pieces }: Entry) => pieces.some((p) => p.translations?.some((each) => each === undefined));
 
+/** The nodes a block's translation takes up besides the block's own: those Nook added, and the page's spaces it emptied. */
+const takenUp = ({ added, emptied }: Block): Text[] => [...added, ...emptied.keys()];
+
 let session: PageSession | undefined;
 /** The indicator on the page, which a new session replaces rather than stacking another on it. */
 let shown: IndicatorView | undefined;
@@ -504,11 +507,20 @@ class PageSession {
     for (const entry of changed) this.writeTranslation(entry);
   }
 
+  /** Lets go of the nodes only a block's translation took up, before it is written again or taken out. */
+  private disown(block: Block): void {
+    for (const node of takenUp(block)) this.owner.delete(node);
+  }
+
   /** Writes a block's translation from its pieces in the page. */
   private writeTranslation(entry: Entry): void {
     const lines = linesFrom(entry.pieces, entry.block.lines.length, this.to);
-    this.write(() => setTranslation(entry.block, lines));
-    for (const node of entry.block.added) this.owner.set(node, entry);
+    this.write(() => {
+      // Here, not before: write() first handles the page's queued changes, which looks up these nodes.
+      this.disown(entry.block);
+      setTranslation(entry.block, lines);
+    });
+    for (const node of takenUp(entry.block)) this.owner.set(node, entry);
   }
 
   /** Puts a block's translation in once every piece is answered. */
@@ -686,7 +698,7 @@ class PageSession {
 
   /** Puts back what Nook wrote into a translated block the page rewrote, keeping what the page wrote. */
   private restore(entry: Entry, changed: ReadonlySet<Text>): void {
-    for (const node of entry.block.added) this.owner.delete(node);
+    this.disown(entry.block);
     // Nook's other text goes back to the original, and the block is translated again whole. A node Nook added that the
     // page wrote into stays, as the page's, and the text it stood for stays emptied, as the page sees it.
     this.write(() => restoreOriginal(entry.block, changed));

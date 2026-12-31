@@ -14,6 +14,7 @@ import {
   hasWords,
   looksLikeTags,
   plainOf,
+  sameWord,
   stripTags,
   wrap,
 } from "../../core/tasks/tags";
@@ -54,6 +55,8 @@ export interface Block {
   lines: Line[];
   /** Text nodes Nook added to the block (see setTranslation). */
   added: Text[];
+  /** Text nodes of the page's that hold only a space, emptied while the translation is in, with their text (see settleSpaces). */
+  emptied: Map<Text, string>;
   /** The lines whose translation went whole in a node Nook added, by that node, with their own text emptied. */
   whole: Map<Text, Line>;
 }
@@ -76,6 +79,8 @@ export interface Line {
   /** Whether a blank line, or one with no words, comes between it and the line before. */
   apart: boolean;
   parts: Part[];
+  /** The spaces between its parts that are nodes of their own. */
+  spaces: Space[];
   /** The nodes that hold the line breaks before and after it, when it has them. */
   start: Node | undefined;
   end: Node | undefined;
@@ -87,6 +92,11 @@ interface Part {
   text: string;
   /** Where it starts in the node's text. */
   start: number;
+}
+
+/** A space between texts: a text node with only whitespace, or undefined for one that doesn't show (a <br> the page hides, or text with no size). */
+interface Space {
+  space: Text | undefined;
 }
 
 /**
@@ -102,10 +112,10 @@ interface Slot {
   kind: TagKind;
   /** Whether all of its elements look like the text around them (see looksPlain). */
   plain: boolean;
-  /** In order: gaps of text between its tags (" " for a space or line break), and the slots inside it. */
+  /** In order: gaps of text between its tags, and the slots inside it. */
   children: (Gap | Slot)[];
 }
-type Gap = (Part | " ")[];
+type Gap = (Part | Space)[];
 
 /** Newlines in text whose CSS shows them, with the spaces around them, such as a list's indents. */
 const NEWLINES = /(\s*\n\s*)/;
@@ -117,6 +127,8 @@ interface Token {
   node: Node;
   part?: Part;
   breaks?: number;
+  /** The node, when it is a space that shows (see Space). */
+  space?: Text;
 }
 
 function skipped(element: Element): boolean {
@@ -291,7 +303,7 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     let run = open.get(element);
     const breaks = (space: string) => (showsNewlines.has(parent) ? space.split("\n").length - 1 : 0);
     if (!node.data.trim()) {
-      run?.tokens.push({ node, breaks: breaks(node.data) });
+      run?.tokens.push({ node, breaks: breaks(node.data), ...(!unseen.has(parent) && { space: node }) });
       return;
     }
     if (unseen.has(parent)) return;
@@ -359,7 +371,7 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     if (lines.length === 0) continue;
     const text = textOf(tokens);
     // The text as read: a page that changed it during a break shows as a node whose data differs (see collectChanges).
-    blocks.push({ element, nodes, originals, text, lines, added: [], whole: new Map() });
+    blocks.push({ element, nodes, originals, text, lines, added: [], emptied: new Map(), whole: new Map() });
   }
   return blocks;
 }
@@ -390,7 +402,12 @@ function linesOf(
     const format = formattingOf(element, line, plain, nextId, nodes);
     if (format) nextId = format.nextId;
     const parts = line.flatMap((t) => t.part ?? []);
-    lines.push({ source: format?.tagged ?? text, format: format?.root, apart, parts, start, end });
+    const between = line.slice(
+      line.findIndex((t) => t.part),
+      line.findLastIndex((t) => t.part),
+    );
+    const spaces = between.flatMap((t) => (t.part ? [] : { space: t.space }));
+    lines.push({ source: format?.tagged ?? text, format: format?.root, apart, parts, spaces, start, end });
     apart = false;
   };
   for (const token of tokens) {
@@ -408,7 +425,7 @@ function linesOf(
 }
 
 const isSlot = (child: Gap | Slot): child is Slot => !Array.isArray(child);
-const isText = (each: Gap[number]) => each !== " ";
+const isText = (each: Gap[number]): each is Part => "text" in each;
 const hasText = (slot: Slot): boolean => slot.children.some((c) => (isSlot(c) ? hasText(c) : c.some(isText)));
 
 /** Adds a child to a slot's children: a gap after another gap joins it. */
@@ -507,7 +524,7 @@ function formattingOf(
   // Most lines have all their text directly in the block element: nothing to mark.
   if (tokens.every((t) => t.node.parentElement === element)) return undefined;
   let root: Slot = { outer: element, inner: element, kind: "b", plain: false, children: [] };
-  for (const { node, part } of tokens) {
+  for (const { node, part, space } of tokens) {
     if (part && looksLikeTags(part.text)) return undefined;
     const path: Element[] = [];
     for (let e = node.parentElement; e && e !== element; e = e.parentElement) path.push(e);
@@ -529,7 +546,7 @@ function formattingOf(
         slot = child;
       }
     }
-    append(slot.children, [part ?? " "]);
+    append(slot.children, [part ?? { space }]);
   }
   tidy(root);
   const { inner } = root;
@@ -543,7 +560,7 @@ function formattingOf(
     slot.children
       .map((c, i) => {
         if (!isSlot(c) && !c.some(isText) && areApart(slot.children[i - 1], slot.children[i + 1])) return APART;
-        if (!isSlot(c)) return c.map((n) => (n === " " ? n : n.text)).join("");
+        if (!isSlot(c)) return c.map((n) => (isText(n) ? n.text : " ")).join("");
         const id = nextId++;
         return wrap({ kind: c.kind, id }, serialize(c));
       })
@@ -570,9 +587,7 @@ function formattingOf(
  * as they are.
  */
 export function setTranslation(block: Block, translations: readonly string[]): void {
-  for (const node of block.added) node.remove();
-  block.added = [];
-  block.whole.clear();
+  takeBack(block);
   const written = new Map<Part, string>();
   block.lines.forEach((line, i) => {
     for (const [place, text] of writesFor(block, line, translations[i] ?? "")) {
@@ -620,6 +635,8 @@ function writesFor(block: Block, line: Line, translation: string): Write[] {
       `${i === 0 ? lead : ""}${text}${i === writes.length - 1 ? trail : ""}`,
     ]);
   }
+  // The translation goes in whole, with its own spaces.
+  empty(block, line.spaces);
   // Only tags Nook sent are stripped: a line with none may show text that looks like tags itself.
   const text = `${lead}${format ? stripTags(translation) : translation}${trail}`;
   const before = childHolding(block.element, first.node);
@@ -638,6 +655,32 @@ function addNode(block: Block, parent: Element, before: Node | null): Text {
   return added;
 }
 
+/** More than one no-break space in a node is a width the page wants, such as a blank to fill in, not a space between words. */
+const WIDE = /\u00a0\s*\u00a0/;
+
+/**
+ * Empties the page's spaces in a run, listed in the block so that takeBack
+ * puts them back. One that holds a width (see WIDE), or that the page has
+ * since moved or written words in, stays.
+ */
+function empty(block: Block, run: Gap): void {
+  for (const each of run) {
+    const node = isText(each) ? undefined : each.space;
+    if (!node || node.data.trim() || WIDE.test(node.data) || !block.element.contains(node)) continue;
+    block.emptied.set(node, node.data);
+    node.data = "";
+  }
+}
+
+/** Takes out the nodes Nook added, and puts back the spaces it emptied, but for those in `except`. */
+function takeBack(block: Block, except: ReadonlySet<Text> = new Set()): void {
+  for (const node of block.added) if (!except.has(node)) node.remove();
+  for (const [node, text] of block.emptied) if (!except.has(node)) node.data = text;
+  block.added = [];
+  block.emptied.clear();
+  block.whole.clear();
+}
+
 /** Whether a line break is inside `node`, so that `node` has text on both of its sides. */
 const holds = (node: Node | null, lineBreak: Node | undefined) =>
   lineBreak !== undefined && !!node?.contains(lineBreak);
@@ -647,7 +690,7 @@ function inPlace(slot: Slot): boolean {
   return slot.children.every((child) =>
     isSlot(child)
       ? child.outer.parentNode === slot.inner && inPlace(child)
-      : child.every((part) => part === " " || slot.inner.contains(part.node)),
+      : child.every((each) => !isText(each) || slot.inner.contains(each.node)),
   );
 }
 
@@ -656,6 +699,32 @@ function childHolding(parent: Node, node: Node | undefined): Node | null {
   let child: Node | null = node ?? null;
   while (child && child.parentNode !== parent) child = child.parentNode;
   return child;
+}
+
+/**
+ * Settles a run of the page's spaces: keeps the first or none, and empties
+ * the rest, since no-break spaces don't collapse and would pile up. Returns
+ * whether it kept one, which then stands for the translation's own.
+ *
+ * One stays where the translation has a space there (`written`), and where a
+ * model may have lost it: between two tags with words, or two words.
+ * `before` and `after` are the texts on either side, undefined at an end of
+ * the slot, where all the page's spaces stay: they may indent a line.
+ */
+function settleSpaces(
+  block: Block,
+  run: Gap,
+  written: boolean,
+  betweenTags: boolean,
+  before: string | undefined,
+  after: string | undefined,
+): boolean {
+  const spaces = run.filter((each) => !isText(each) && each.space);
+  if (before === undefined || after === undefined) return spaces.length > 0;
+  const lost = betweenTags ? before.trim() !== "" && after.trim() !== "" : sameWord(before.at(-1), after[0]);
+  const keep = spaces.length > 0 && (written || lost);
+  empty(block, keep ? spaces.slice(1) : spaces);
+  return keep;
 }
 
 /**
@@ -683,18 +752,13 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
       texts.push("");
     }
   }
+  const plain = tags.map(plainOf);
   const writes: Write[] = [];
-  // A tag left empty is one placeTags couldn't place: its words come after it, past any space the page has around its
-  // element. Two rules keep that space from showing twice or at the start of the words: `spaced` says the page shows a
-  // space before this gap with nothing since but empty tags, so the text needs none of its own; and a space right after
-  // an empty element goes after the words instead (see below).
-  const empty = tags.map((t) => !plainOf(t).trim());
-  let spaced = false;
   gaps.forEach((gap, i) => {
     const child = slots[i];
     const tagged = tags[i];
     let text = texts[i] ?? "";
-    if (spaced) text = text.trimStart();
+    let held = "";
     const parts = gap.filter(isText);
     // Text for several nodes goes in one directly in the slot, not in a plain span among them (see looksPlain): one that
     // keeps its few words on one line would then hold them all. With none, a node is added before them.
@@ -706,39 +770,36 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
       first = holds(before, line.start) ? parts[0] : addNode(block, slot.inner, before);
     }
     const places = first instanceof Text ? [first, ...parts] : parts;
-    // Whitespace the page has at a gap's edge (a node of spaces, such as a no-break space kept before a colon) stays in
-    // the page, so the translation's own space next to it would make two. A new node goes after the gap's whitespace,
-    // or before it in the last gap, which has no tag after it to go before.
-    const before = gap[0] === " " && (first !== undefined || child !== undefined);
-    const after = gap.at(-1) === " " && (first !== undefined || child === undefined);
-    if (before) text = text.trimStart();
-    if (after) text = text.trimEnd();
-    // After an empty element, the page's space (a no-break space before a colon) would show before its words, at the
-    // start of a line: they go in a node of their own before that space, which now ends them instead.
+    // The page's spaces that are nodes of their own, such as a no-break space before a colon: those before the words,
+    // those after, and those between the gap's texts. With no text there, the words go after its spaces, or before them
+    // in the last gap, which has no tag after it to go before. Without words they are one run.
+    const words = text.trim() !== "";
+    const at = words && !child ? 0 : gap.length;
+    const [from, to] = words && parts.length > 0 ? [gap.findIndex(isText), gap.findLastIndex(isText)] : [at, at];
+    const [left, right] = [plain[i - 1], plain[i]];
+    if (settleSpaces(block, gap.slice(0, from), /^\s/.test(text), !words, left, words ? text : right))
+      text = text.trimStart();
+    empty(block, gap.slice(from, to));
+    if (settleSpaces(block, gap.slice(to), /\s$/.test(text), false, text, right)) text = text.trimEnd();
     const previous = slots[i - 1];
     const last = writes.at(-1);
-    let held = "";
-    const space = previous?.outer.nextSibling;
-    if (empty[i - 1] && gap[0] === " " && space?.textContent && !space.textContent.trim() && text.trim()) {
-      writes.push([addNode(block, slot.inner, space), text.trim()], ...places.map((p): Write => [p, ""]));
-    } else if (first) {
+    if (first) {
       writes.push(...places.map((p): Write => [p, p === first ? text : ""]));
-    } else if (text.trim() && child && holds(child.outer, line.start)) {
+    } else if (words && child && holds(child.outer, line.start)) {
       // The element starts on the line before: text put before it would show there, so it goes in the element.
       held = text;
-    } else if (text.trim() && !child && previous && last && holds(previous.outer, line.end)) {
+    } else if (words && !child && previous && last && holds(previous.outer, line.end)) {
       // The same for an element that goes on to the next line.
       last[1] += text;
-    } else if (text.trim() || (text && gap.length === 0)) {
-      // A space the page already has between two tags stays the page's; new text gets a node of its own.
-      writes.push([addNode(block, slot.inner, child?.outer ?? space ?? null), text]);
+    } else if (text) {
+      // No node to hold it: one of its own.
+      writes.push([addNode(block, slot.inner, child?.outer ?? previous?.outer.nextSibling ?? null), text]);
     }
     if (child && tagged) {
       const inside = fill(block, line, child, tagged);
       if (inside[0]) inside[0][1] = held + inside[0][1];
       writes.push(...inside);
     }
-    spaced = empty[i] === true && !text.trim() && (spaced || !gap.every(isText));
   });
   return writes;
 }
@@ -752,7 +813,5 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
   const emptied = [...block.whole].flatMap(([node, line]) => (except.has(node) && node.isConnected ? line.parts : []));
   write(block, new Map(emptied.map((part) => [part, ""])), except);
-  for (const node of block.added) if (!except.has(node)) node.remove();
-  block.added = [];
-  block.whole.clear();
+  takeBack(block, except);
 }

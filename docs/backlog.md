@@ -16,7 +16,6 @@ See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store lis
 
 ## Translation quality
 
-- **Extra spaces around links.** Translated paragraphs with links sometimes have a wide gap before a link or a stray space inside quotation marks. The cause isn't known yet.
 - **Short labels.** Labels such as "Couleur (bêta)" are translated alone and come out wrong or untranslated more often than sentences. Naming the page's language in the request helped (bench-results.md, "Hy-MT3 1.8B, a translation model"), and sending the text around a label with it made them worse. A bench round on real menus and buttons would give a score to work from.
 - **Lost words and links.** A tag's words can still be lost when they are a date, repeat elsewhere in the text, or come back rephrased, since tags are put back only where their words occur once, unchanged.
 - **Lines that break after an initial.** In a long text wrapped with line breaks, `endsBetween` in `lines.ts` still takes a line ending in "Selon A." for the end of a sentence, so the name can be cut off there. It needs a block over 400 characters with a break right after the initial. `endsInDoubt` in `segments.ts` could be used there too.
