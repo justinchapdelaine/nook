@@ -221,3 +221,12 @@ test("a text whose reply copies the prompt twice fails rather than show it", asy
   expect(await settleLines([TABLETS], send)).toEqual([undefined]);
   expect(sent).toHaveLength(2);
 });
+
+test("a copy of the prompt is no reply to a text without tags, nor to one sent again for a lost tag", async () => {
+  const copy = "Note that you should only output the translated result without any additional explanation: Hello";
+  const plain = answering({ Bonjour: copy });
+  expect(await settleLines(["Bonjour"], plain.send)).toEqual([undefined]);
+  expect(plain.sent).toHaveLength(1);
+  const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>", "Read the guide (in French)": copy });
+  expect((await settleBlock(GUIDE, send)).translation).toBeUndefined();
+});

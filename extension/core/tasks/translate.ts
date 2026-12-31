@@ -159,8 +159,8 @@ export async function settleBlock(
   text: string,
   send: (text: string) => Promise<string | undefined>,
 ): Promise<BlockResult> {
-  const { sent, reply, copied } = await ask([asSent(text)], send);
-  const result = await settleReply(joinLines(sent), reply, send);
+  const { sent, reply, copied } = await ask(asSent(text), send);
+  const result = await settleReply(sent, reply, send);
   const settled = copied === undefined ? result : { ...result, reply: copied, retried: true };
   const { translation } = settled;
   return translation === undefined ? settled : { ...settled, translation: splitLinks(text, translation) };
@@ -169,24 +169,33 @@ export async function settleBlock(
 /** A text as it is sent. Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space. */
 const asSent = (text: string) => flatten(joinLinks(text));
 
+/** A text as last sent, and its reply, or undefined when it has none that can be used. */
+interface Asked {
+  sent: string;
+  reply: string | undefined;
+}
+
+/** Sends a text again without its tags. A reply that copies the prompt is no reply. */
+async function askPlain(text: string, send: (text: string) => Promise<string | undefined>): Promise<Asked> {
+  const sent = stripTags(text);
+  const reply = await send(sent);
+  return { sent, reply: reply === undefined || copiesPrompt(sent, reply) ? undefined : reply };
+}
+
 /**
- * Sends lines together. When the reply copies part of the prompt, they go
- * again without their tags, so without the tag rule there is to copy; a
- * reply that still does is no reply. Gives the lines as last sent, and the
- * reply that copied the prompt, if one did.
+ * Sends a text. When the reply copies part of the prompt, a text with tags
+ * goes again without them, and so without the tag rule there is to copy;
+ * `copied` is then that first reply.
  */
 async function ask(
-  lines: readonly string[],
+  text: string,
   send: (text: string) => Promise<string | undefined>,
-): Promise<{ sent: readonly string[]; reply: string | undefined; copied?: string }> {
-  const text = lines.join("\n");
+): Promise<Asked & { copied?: string }> {
   const reply = await send(text);
-  if (reply === undefined || !copiesPrompt(text, reply)) return { sent: lines, reply };
+  if (reply === undefined || !copiesPrompt(text, reply)) return { sent: text, reply };
+  if (!hasTags(text)) return { sent: text, reply: undefined };
   console.warn("Nook: a reply copied part of the prompt; translating the text again without tags", reply);
-  const sent = lines.map(stripTags);
-  const plain = sent.join("\n");
-  const again = await send(plain);
-  return { sent, reply: again === undefined || copiesPrompt(plain, again) ? undefined : again, copied: reply };
+  return { ...(await askPlain(text, send)), copied: reply };
 }
 
 /** What settleBlock makes of the reply to a text as sent, before its joined links are told apart (see splitLinks). */
@@ -200,8 +209,7 @@ async function settleReply(
   if (kept !== undefined) return { translation: kept, reply, retried: false };
   // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
   console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
-  const plain = stripTags(sent);
-  const again = await send(plain);
+  const { sent: plain, reply: again } = await askPlain(sent, send);
   // Tags a model writes into a reply to text with none are stripped, as for any such reply.
   return { translation: again === undefined ? undefined : keepTags(plain, again), reply, retried: true };
 }
@@ -221,7 +229,8 @@ export async function settleLines(
   send: (text: string) => Promise<string | undefined>,
   failed = false,
 ): Promise<(string | undefined)[]> {
-  const { sent, reply } = await ask(lines.map(asSent), send);
+  const { sent: text, reply } = await ask(lines.map(asSent).join("\n"), send);
+  const sent = text.split("\n");
   const replies = reply === undefined ? [] : replyLines(reply);
   /** The translation of some of the lines, read as one text, laid out over them. */
   const settle = async (part: readonly string[], text: string | undefined) => {
@@ -274,7 +283,7 @@ export function translateBlock(
     const request = translate(sent, options);
     current = request;
     const { text: translation, cut, unsure } = await request.result;
-    // A reply that copied the prompt fails the other checks too, or runs too long; settleLines sends its text again.
+    // A reply that copied the prompt may run too long or fail the other checks for it; ask() must see it to send the text again.
     if (copiesPrompt(sent, translation)) return translation;
     return cut || unsure ? undefined : translation;
   };
