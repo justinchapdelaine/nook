@@ -76,8 +76,8 @@ interface Entry {
 /** Whether some of an entry's text couldn't be translated, and stays as it was. */
 const misses = ({ pieces }: Entry) => pieces.some((p) => p.translations?.some((each) => each === undefined));
 
-/** The nodes a block's translation takes up besides the block's own: those Nook added, and the page's spaces it emptied. */
-const takenUp = ({ added, emptied }: Block): Text[] => [...added, ...emptied.keys()];
+/** The nodes that belong to a block only while its translation is in: those Nook added, and the page's spaces it emptied. */
+const translationNodes = ({ added, emptied }: Block): Text[] => [...added, ...emptied.keys()];
 
 let session: PageSession | undefined;
 /** The indicator on the page, which a new session replaces rather than stacking another on it. */
@@ -507,9 +507,9 @@ class PageSession {
     for (const entry of changed) this.writeTranslation(entry);
   }
 
-  /** Lets go of the nodes only a block's translation took up, before it is written again or taken out. */
+  /** Forgets a translation's own nodes (see translationNodes), before it is written again or taken out. */
   private disown(block: Block): void {
-    for (const node of takenUp(block)) this.owner.delete(node);
+    for (const node of translationNodes(block)) this.owner.delete(node);
   }
 
   /** Writes a block's translation from its pieces in the page. */
@@ -520,7 +520,7 @@ class PageSession {
       this.disown(entry.block);
       setTranslation(entry.block, lines);
     });
-    for (const node of takenUp(entry.block)) this.owner.set(node, entry);
+    for (const node of translationNodes(entry.block)) this.owner.set(node, entry);
   }
 
   /** Puts a block's translation in once every piece is answered. */

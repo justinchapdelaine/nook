@@ -80,7 +80,7 @@ export interface Line {
   apart: boolean;
   parts: Part[];
   /** The spaces between its parts that are nodes of their own. */
-  spaces: Space[];
+  spaces: Text[];
   /** The nodes that hold the line breaks before and after it, when it has them. */
   start: Node | undefined;
   end: Node | undefined;
@@ -128,7 +128,7 @@ interface Token {
   part?: Part;
   breaks?: number;
   /** The node, when it is a space that shows (see Space). */
-  space?: Text;
+  space?: Text | undefined;
 }
 
 function skipped(element: Element): boolean {
@@ -303,7 +303,7 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     let run = open.get(element);
     const breaks = (space: string) => (showsNewlines.has(parent) ? space.split("\n").length - 1 : 0);
     if (!node.data.trim()) {
-      run?.tokens.push({ node, breaks: breaks(node.data), ...(!unseen.has(parent) && { space: node }) });
+      run?.tokens.push({ node, breaks: breaks(node.data), space: unseen.has(parent) ? undefined : node });
       return;
     }
     if (unseen.has(parent)) return;
@@ -406,7 +406,7 @@ function linesOf(
       line.findIndex((t) => t.part),
       line.findLastIndex((t) => t.part),
     );
-    const spaces = between.flatMap((t) => (t.part ? [] : { space: t.space }));
+    const spaces = between.flatMap((t) => t.space ?? []);
     lines.push({ source: format?.tagged ?? text, format: format?.root, apart, parts, spaces, start, end });
     apart = false;
   };
@@ -647,7 +647,7 @@ function writesFor(block: Block, line: Line, translation: string): Write[] {
   return [[added, text], ...parts.map((part): Write => [part, ""])];
 }
 
-/** Puts an empty text node in the page, listed in the block so that restoreOriginal removes it. */
+/** Puts an empty text node in the page, listed in the block so that takeBack removes it. */
 function addNode(block: Block, parent: Element, before: Node | null): Text {
   const added = document.createTextNode("");
   parent.insertBefore(added, before);
@@ -659,18 +659,20 @@ function addNode(block: Block, parent: Element, before: Node | null): Text {
 const WIDE = /\u00a0\s*\u00a0/;
 
 /**
- * Empties the page's spaces in a run, listed in the block so that takeBack
+ * Empties some of the page's spaces, listed in the block so that takeBack
  * puts them back. One that holds a width (see WIDE), or that the page has
  * since moved or written words in, stays.
  */
-function empty(block: Block, run: Gap): void {
-  for (const each of run) {
-    const node = isText(each) ? undefined : each.space;
-    if (!node || node.data.trim() || WIDE.test(node.data) || !block.element.contains(node)) continue;
+function empty(block: Block, spaces: readonly Text[]): void {
+  for (const node of spaces) {
+    if (node.data.trim() || WIDE.test(node.data) || !block.element.contains(node)) continue;
     block.emptied.set(node, node.data);
     node.data = "";
   }
 }
+
+/** The spaces in a gap that show. */
+const spacesIn = (gap: Gap) => gap.flatMap((each) => (isText(each) ? [] : (each.space ?? [])));
 
 /** Takes out the nodes Nook added, and puts back the spaces it emptied, but for those in `except`. */
 function takeBack(block: Block, except: ReadonlySet<Text> = new Set()): void {
@@ -702,35 +704,22 @@ function childHolding(parent: Node, node: Node | undefined): Node | null {
 }
 
 /**
- * Settles a run of the page's spaces: keeps the first or none, and empties
- * the rest, since no-break spaces don't collapse and would pile up. Returns
- * whether it kept one, which then stands for the translation's own.
- *
- * One stays where the translation has a space there (`written`), and where a
- * model may have lost it: between two tags with words, or two words.
- * `before` and `after` are the texts on either side, undefined at an end of
- * the slot, where all the page's spaces stay: they may indent a line.
+ * Settles a run of the page's spaces: keeps the first when one is `needed`,
+ * and empties the rest, since no-break spaces don't collapse and would pile
+ * up. At an end of the slot all of them stay, as they may indent a line.
+ * Returns whether any was kept, which then stands for the translation's own.
  */
-function settleSpaces(
-  block: Block,
-  run: Gap,
-  written: boolean,
-  betweenTags: boolean,
-  before: string | undefined,
-  after: string | undefined,
-): boolean {
-  const spaces = run.filter((each) => !isText(each) && each.space);
-  if (before === undefined || after === undefined) return spaces.length > 0;
-  const lost = betweenTags ? before.trim() !== "" && after.trim() !== "" : sameWord(before.at(-1), after[0]);
-  const keep = spaces.length > 0 && (written || lost);
-  empty(block, keep ? spaces.slice(1) : spaces);
-  return keep;
+function settleSpaces(block: Block, run: Gap, atEnd: boolean, needed: boolean): boolean {
+  const spaces = spacesIn(run);
+  if (!atEnd) empty(block, needed ? spaces.slice(1) : spaces);
+  return spaces.length > 0 && (atEnd || needed);
 }
 
 /**
  * Matches a slot with its part of the translation, which checkTags found to
  * have the same tags in the same order, and lists what each text node gets,
- * in document order.
+ * in document order. The nodes it adds, and the page's spaces it empties
+ * (see settleSpaces), change at once.
  */
 function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNode): Write[] {
   const gaps: Gap[] = [[]];
@@ -752,7 +741,8 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
       texts.push("");
     }
   }
-  const plain = tags.map(plainOf);
+  /** Each tag's words. */
+  const inTags = tags.map(plainOf);
   const writes: Write[] = [];
   gaps.forEach((gap, i) => {
     const child = slots[i];
@@ -776,11 +766,15 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
     const words = text.trim() !== "";
     const at = words && !child ? 0 : gap.length;
     const [from, to] = words && parts.length > 0 ? [gap.findIndex(isText), gap.findLastIndex(isText)] : [at, at];
-    const [left, right] = [plain[i - 1], plain[i]];
-    if (settleSpaces(block, gap.slice(0, from), /^\s/.test(text), !words, left, words ? text : right))
-      text = text.trimStart();
-    empty(block, gap.slice(from, to));
-    if (settleSpaces(block, gap.slice(to), /\s$/.test(text), false, text, right)) text = text.trimEnd();
+    const [left, right] = [inTags[i - 1], inTags[i]];
+    // One space is needed where the translation has one, and where a model may have lost it: between two words, or two
+    // tags with words. Next to an empty tag, the text is as the model wrote it.
+    const lost = words ? sameWord(left?.at(-1), text[0]) : left?.trim() && right?.trim();
+    const atEnd = left === undefined || (!words && right === undefined);
+    if (settleSpaces(block, gap.slice(0, from), atEnd, /^\s/.test(text) || !!lost)) text = text.trimStart();
+    empty(block, spacesIn(gap.slice(from, to)));
+    const lostAfter = sameWord(text.at(-1), right?.[0]);
+    if (settleSpaces(block, gap.slice(to), right === undefined, /\s$/.test(text) || lostAfter)) text = text.trimEnd();
     const previous = slots[i - 1];
     const last = writes.at(-1);
     if (first) {
@@ -805,13 +799,15 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
 }
 
 /**
- * Puts the original text back in the block's own nodes and removes the
- * nodes Nook added. `except` holds nodes the page has since rewritten
- * itself, whose text stays as the page wrote it, in the page. One that held
+ * Puts the original text back in the block's own nodes and the spaces Nook
+ * emptied, and removes the nodes it added. `except` holds nodes the page has
+ * since rewritten itself, whose text stays as the page wrote it, in the page. One that held
  * a whole line stands for that line, whose own text then stays empty.
  */
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
-  const emptied = [...block.whole].flatMap(([node, line]) => (except.has(node) && node.isConnected ? line.parts : []));
-  write(block, new Map(emptied.map((part) => [part, ""])), except);
+  const stayEmpty = [...block.whole].flatMap(([node, line]) =>
+    except.has(node) && node.isConnected ? line.parts : [],
+  );
+  write(block, new Map(stayEmpty.map((part) => [part, ""])), except);
   takeBack(block, except);
 }
