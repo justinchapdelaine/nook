@@ -392,6 +392,21 @@ describe("setTranslation and restoreOriginal", () => {
         "See <a1>Install</a1> is <a2>here</a2>",
         "See Install npm is here",
       ],
+      [
+        `<b>Lancez</b> <code>npm</code><br style="display:none"> puis <a href="#">ici</a>`,
+        "<b1>Run</b1> then <a2>here</a2>",
+        "Run npm then here",
+      ],
+      [
+        `<a href="#">Un</a> ou <code>x</code> ou <a href="#">Deux</a> ici`,
+        "<a1>One</a1> <a2>Two</a2> here",
+        "One xTwo here",
+      ],
+      [
+        `<b>Nom</b><span style="position: relative">\u00a0</span>: <a href="#">Sargon</a> dort`,
+        "<b1>Name</b1>: <a2>Sargon</a2> sleeps",
+        "Name: Sargon sleeps",
+      ],
       [`Lancez <b>npm</b> <code>install</code> <i>maintenant</i>`, "Run npm now", "Run npm now install "],
       [
         `Le <a href="#">roi</a>\u00a0<style></style>\u00a0<a href="#">Sargon</a> dort`,
@@ -411,6 +426,11 @@ describe("setTranslation and restoreOriginal", () => {
   test("code or a picture between two links doesn't change what is sent", () => {
     const [block] = page(`<p>Le <a href="#">roi</a><img alt=""><a href="#">Sargon</a> et<code>x</code> lui</p>`);
     expect(block?.lines[0]?.source).toBe("Le <a1>roi</a1><a2>Sargon</a2> et lui");
+  });
+
+  test("a picture on a line of its own still ends the text before it", () => {
+    const blocks = page(`<div>Texte avant <img alt="" style="display: block"> texte après</div>`);
+    expect(blocks.map((b) => b.text)).toEqual(["Texte avant", "texte après"]);
   });
 
   test("a page's space after a full stop or before a bracket stays when the translation lost it", () => {
@@ -434,6 +454,24 @@ describe("setTranslation and restoreOriginal", () => {
       restoreOriginal(block as Block, new Set([space as Text]));
       expect(document.body.innerHTML).toBe(html);
     }
+    // Two in a row, which normalize() takes out together.
+    page(`<p>Le <a href="#">roi</a><b>Sargon</b> dort</p>`);
+    document.querySelector("a")?.after(" ", "\u00a0");
+    const [row] = collectBlocks(document.body);
+    setTranslation(row as Block, "The <a1>king</a1>, <b2>Sargon</b2> sleeps");
+    const spaces = [...(row?.emptied.keys() ?? [])];
+    document.querySelector("p")?.normalize();
+    restoreOriginal(row as Block, new Set(spaces));
+    expect(document.querySelector("p")?.textContent).toBe("Le roi \u00a0Sargon dort");
+    // One next to a node Nook added.
+    const plain = `<p>Le <a href="#">roi</a> <span>dort</span><span> bien</span></p>`;
+    const [beside] = page(plain);
+    setTranslation(beside as Block, "The <a1>king</a1>, asleep");
+    expect(beside?.added).toHaveLength(1);
+    const [gone] = beside?.emptied.keys() ?? [];
+    (gone as Text).remove();
+    restoreOriginal(beside as Block, new Set([gone as Text]));
+    expect(document.body.innerHTML).toBe(plain);
     // The page also changed what stood next to it: the text comes back, but the page keeps its place.
     const [block] = page(html);
     setTranslation(block as Block, "The <a1>king</a1>, great <b2>Sargon</b2> sleeps");

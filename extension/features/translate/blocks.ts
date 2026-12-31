@@ -214,14 +214,23 @@ const OWN_LOOK = {
   position: "static",
 } as const;
 
-/** Whether an element shows something of its own besides its text, such as a background or a border. */
-const hasOwnLook = (style: CSSStyleDeclaration) =>
-  Object.entries(OWN_LOOK).some(([name, none]) => style.getPropertyValue(name) !== none);
+/** Those that show even on a space. */
+const DRAWN = [
+  "background-color",
+  "background-image",
+  "text-decoration-line",
+  "border-inline-width",
+  "border-block-width",
+  "box-shadow",
+  "outline-style",
+] as const;
 
-/** Whether a space in `parent` is all there is in a link or an element with a look of its own, such as a colour swatch. */
+/** Whether a space in `parent` is all there is in a link, or in an element that draws something, such as a colour swatch. */
 function isDrawn(parent: Element, block: Element): boolean {
-  for (let e: Element | null = parent; e && e !== block && !e.textContent.trim(); e = e.parentElement)
-    if (e.tagName === "A" || hasOwnLook(getComputedStyle(e))) return true;
+  for (let e: Element | null = parent; e && e !== block && e.childNodes.length === 1; e = e.parentElement) {
+    const style = getComputedStyle(e);
+    if (e.tagName === "A" || DRAWN.some((name) => style.getPropertyValue(name) !== OWN_LOOK[name])) return true;
+  }
   return false;
 }
 
@@ -248,7 +257,7 @@ function looksPlain(element: Element, style: CSSStyleDeclaration, around: readon
   const numberAlone = (text: string) => /\p{N}/u.test(text) && !hasLetters(text);
   return (
     LOOK.every((name, i) => style.getPropertyValue(name) === around[i]) &&
-    !hasOwnLook(style) &&
+    Object.entries(OWN_LOOK).every(([name, none]) => style.getPropertyValue(name) === none) &&
     !numberAlone(element.textContent) &&
     ["::before", "::after"].every((pseudo) => /^(none|normal)$/.test(getComputedStyle(element, pseudo).content))
   );
@@ -372,6 +381,11 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
       start += text.length;
     }
   };
+  /** Notes code, a picture and the like within a line (see Fixed). */
+  const stays = (element: Element) => {
+    const parent = element.parentElement;
+    if (parent) open.get(nearestBlock(parent))?.tokens.push({ node: element, fixed: "" });
+  };
   /**
    * An element the walk reaches. Code, a picture and the like are noted, as
    * the spaces around them stay. A <br> ends a line of its block's run,
@@ -386,13 +400,13 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     if (element.tagName === "BR") {
       const run = parent && open.get(nearestBlock(parent));
       run?.tokens.push({ node: element, breaks: getComputedStyle(element).display === "none" ? 0 : 1 });
-    } else if (element.tagName === "IMG" || leftOut.has(element)) {
-      const run = parent && open.get(nearestBlock(parent));
-      if (run && !NOT_SHOWN.has(element.tagName) && getComputedStyle(element).display !== "none")
-        run.tokens.push({ node: element, fixed: "" });
+    } else if (leftOut.has(element)) {
+      if (!NOT_SHOWN.has(element.tagName) && getComputedStyle(element).display !== "none") stays(element);
     } else if (nearestBlock(element) === element) {
       if (breaksLine.has(element)) open.clear();
       else if (parent) open.delete(nearestBlock(parent));
+    } else if (element.tagName === "IMG") {
+      stays(element);
     }
   };
 
@@ -729,7 +743,12 @@ function addNode(block: Block, parent: Element, before: Node | null): Text {
 function empty(block: Block, spaces: readonly Text[]): void {
   for (const node of spaces) {
     if (node.data.trim() || !block.element.contains(node)) continue;
-    const { data: text, parentNode: parent, previousSibling: previous, nextSibling: next } = node;
+    const { data: text, parentNode: parent } = node;
+    // Nodes Nook added are gone by the time it goes back.
+    const isAdded = (each: Node | null) => each instanceof Text && block.added.includes(each);
+    let { previousSibling: previous, nextSibling: next } = node;
+    while (isAdded(previous)) previous = previous?.previousSibling ?? null;
+    while (isAdded(next)) next = next?.nextSibling ?? null;
     block.emptied.set(node, { text, parent, previous, next });
     node.data = "";
   }
@@ -752,10 +771,12 @@ function looseSpaces(gap: Gap): Text[] {
  * which search highlighters call, takes empty text nodes out of the page:
  * the space goes back in when the nodes it stood between still touch.
  */
-function putBack(node: Text, { text, parent, previous, next }: Emptied): void {
+function putBack(node: Text, { text, parent, previous, next }: Emptied, emptied: Block["emptied"]): void {
   if (node.data !== "") return;
   node.data = text;
   if (node.parentNode || !parent) return;
+  // The spaces after it may be out of the page too, and go back after it.
+  while (next instanceof Text && !next.parentNode && emptied.has(next)) next = emptied.get(next)?.next ?? null;
   const after = previous ? previous.nextSibling : parent.firstChild;
   if ((!previous || previous.parentNode === parent) && after === next) parent.insertBefore(node, next);
 }
@@ -763,7 +784,7 @@ function putBack(node: Text, { text, parent, previous, next }: Emptied): void {
 /** Takes out the nodes Nook added, but for those in `except`, and puts back the spaces it emptied. */
 function takeBack(block: Block, except: ReadonlySet<Text> = new Set()): void {
   for (const node of block.added) if (!except.has(node)) node.remove();
-  for (const [node, emptied] of block.emptied) putBack(node, emptied);
+  for (const [node, was] of block.emptied) putBack(node, was, block.emptied);
   block.added = [];
   block.emptied.clear();
   block.whole.clear();
@@ -799,8 +820,8 @@ function childHolding(parent: Node, node: Node | undefined): Node | null {
  */
 function settleSpaces(block: Block, run: Gap, beside: 0 | -1, atEnd: boolean, needed: boolean): boolean {
   if (run.some(isFixed)) {
-    const nearest = run.at(beside);
-    return !!nearest && !("fixed" in nearest && nearest.fixed === "");
+    const nearest = run.filter((each) => isFixed(each) || ("space" in each && each.space)).at(beside);
+    return !!nearest && !(isFixed(nearest) && nearest.fixed === "");
   }
   const spaces = looseSpaces(run);
   if (!atEnd) empty(block, needed ? spaces.slice(1) : spaces);
@@ -869,7 +890,7 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
     if (settleSpaces(block, gap.slice(to), 0, right === undefined, /\s$/.test(text) || lostAfter))
       text = text.trimEnd();
     // Code or a picture between two tags keeps the page's own spaces, whichever side they are on.
-    if (!words && gap.some(isFixed)) text = "";
+    if (!words && parts.length === 0 && gap.some(isFixed)) text = "";
     const previous = slots[i - 1];
     const last = writes.at(-1);
     if (first) {
