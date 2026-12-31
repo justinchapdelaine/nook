@@ -20,7 +20,8 @@
 //
 // Tags marking inline formatting (<a id=1>…</a> as sent) stay as they are, as a good
 // reply keeps them, unless the text contains "droptags", whose reply leaves them out,
-// or "dropwords", whose reply leaves out its last tag and the words inside it.
+// or "dropwords", whose reply leaves out its last tag and the words inside it, or
+// "leak", whose reply starts with the prompt's rule about tags, as Hy-MT3's sometimes does.
 //
 // A summary request (its system prompt starts "Summarize" or "The user sends notes")
 // gets "Summary: " and the first five words of the text, upper-cased, or of its
@@ -137,7 +138,8 @@ export function createEngine(): Engine {
       const drifts = /\blost\b/i.test(text) || (/\bstray\b/i.test(text) && request.temperature === 0);
       const echoes = /\becho\b/i.test(text) && request.temperature === 0;
       const translated = echoes ? text : (drifts ? "猫" : "") + merged;
-      const reply = summary ?? (/\bmarkdown\b/i.test(text) ? `*${translated}*` : translated);
+      const rule = /\bleak\b/i.test(text) ? (user.split("Translate the following ")[0] ?? "") : "";
+      const reply = summary ?? rule + (/\bmarkdown\b/i.test(text) ? `*${translated}*` : translated);
       for (let i = 0; looping || i < reply.length; i += 3) {
         if (signal.aborted) return { finishReason: "abort" };
         if (i / 3 >= request.maxTokens) return { finishReason: "length" };

@@ -218,11 +218,11 @@ export interface BatchSender {
 export interface BatchResult {
   /** Each text's translation as it goes in the page (see keepTags), or undefined when it failed. */
   translations: (string | undefined)[];
-  /** Each text's first usable reply as the model wrote it, tags and all, even when the text was sent again; undefined when there was none. */
+  /** Each text's first reply as the model wrote it, tags and all, even when the text was sent again; undefined when there was none. */
   replies: (string | undefined)[];
   /** Whether the batch reply was turned down and the texts sent one by one. */
   redone: boolean;
-  /** How many texts with tags were sent again without them, because a tag took words with it (see droppedWords). */
+  /** How many texts with tags were sent again without them (see BlockResult.retried). */
   retried: number;
 }
 

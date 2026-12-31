@@ -10,7 +10,7 @@ import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
 import { languageName, translated } from "./language";
 import { areItems, joinLines, middle, replyLines, runsOn, spread } from "./lines";
-import { hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire } from "./tags";
+import { fromWire, hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire, wireable } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
@@ -41,6 +41,39 @@ export const TAG_RULE_ALONE =
  */
 export const TAG_RULE = `${TAG_RULE_ALONE} For example, in "<a id=1>New York</a> is a <b id=2>big city</b>", <a id=1> stays around the name and <b id=2> goes around the translation of "big city".`;
 
+/** The end of the maker's own prompt. */
+const REPLY_RULE = "Note that you should only output the translated result without any additional explanation";
+
+/** Shorter pieces of the tag rule, such as its example's "New York", could be a real translation. */
+const MIN_MARK_CHARS = 20;
+
+/**
+ * What gives away a reply that copied the tag rule: the rule's words, cut
+ * at its tags and sentence ends, since a copy can be of any part of it, and
+ * the tags it shows with "…" inside, as replyTagsFor reads them, which stay
+ * the same if the rule comes back translated.
+ */
+const RULE_MARKS = [
+  ...TAG_RULE.split(/<[^>]*>|(?<=\.) /)
+    .map((piece) => piece.trim())
+    .filter((piece) => piece.length >= MIN_MARK_CHARS),
+  ...(fromWire(TAG_RULE).match(/<([ab]\d)>…<\/\1>/g) ?? []),
+];
+
+/**
+ * Whether a reply holds part of the prompt that `source` doesn't: now and
+ * then the model translates or copies it along with the text. The tag rule
+ * counts only for a text with tags, whose prompt has it: a page about HTML
+ * may well have a sentence of it as its own translation. Dots count as "…",
+ * as a translation may write a link of them.
+ */
+export function copiesPrompt(source: string, reply: string): boolean {
+  const own = source.replace(/\.{3,}|…+/g, "…");
+  return [REPLY_RULE, ...(hasTags(source) ? RULE_MARKS : [])].some(
+    (mark) => reply.includes(mark) && !own.includes(mark),
+  );
+}
+
 /**
  * The translation model's own prompt, as its maker words it: one user
  * message, no system message, and one text a request. Naming the source
@@ -55,7 +88,7 @@ export function translatePrompt(text: string, from: string | undefined, to: stri
   return [
     {
       role: "user",
-      content: `${rule}Translate the following ${source}text into ${languageName(to)}. Note that you should only output the translated result without any additional explanation:\n\n${toWire(text)}`,
+      content: `${rule}Translate the following ${source}text into ${languageName(to)}. ${REPLY_RULE}:\n\n${toWire(text)}`,
     },
   ];
 }
@@ -65,6 +98,12 @@ export interface TranslateOptions {
   /** Source language, when known. */
   from?: string;
   to: string;
+  /**
+   * Whether a reply that copied the prompt comes back at once, rather than
+   * be asked for again the same way: for a caller that sends the text again
+   * without tags (see ask).
+   */
+  passCopies?: boolean;
   /** Called with the whole translation so far, each time it grows. */
   onText?(text: string): void;
   /** Called while the model loads, with a fraction from 0 to 1, or undefined while the request waits for a download. */
@@ -100,15 +139,19 @@ export function translate(text: string, options: TranslateOptions): PendingReque
     text,
     {
       clean: cleanerFor(text),
-      checksOut: (reply) => checksOut(reply, text, from, to),
+      checksOut: (reply) => (options.passCopies && copiesPrompt(text, reply)) || checksOut(reply, text, from, to),
       onText: options.onText,
       onLoading: options.onLoading,
     },
   );
 }
 
-/** Whether a translation of `text` is usable and, when the source language is known, not still in it. Tags don't count. */
+/**
+ * Whether a translation of `text` is usable and, when the source language is
+ * known, not still in it. Tags don't count.
+ */
 async function checksOut(reply: string, text: string, from: string | undefined, to: string): Promise<boolean> {
+  if (copiesPrompt(text, reply)) return false;
   // Both checks read the words, not the tags around them.
   const [translation, source] = [stripTags(reply), stripTags(text)];
   // Line breaks the source had don't make the reply a list of names (see inWrongScript).
@@ -117,15 +160,15 @@ async function checksOut(reply: string, text: string, from: string | undefined, 
 }
 
 /** As for translate(), for text put in the page once it's whole. */
-type BlockOptions = Omit<TranslateOptions, "onText">;
+type BlockOptions = Omit<TranslateOptions, "onText" | "passCopies">;
 
 /** What settleBlock makes of a text. */
 export interface BlockResult {
   /** The translation as it goes in the page (see keepTags), or undefined when it failed. */
   translation?: string;
-  /** The first usable reply as the model wrote it, tags and all, even when the text was sent again. */
+  /** The first reply as the model wrote it, tags and all, even when the text was sent again. */
   reply?: string;
-  /** Whether the text was sent again without its tags, because a tag took words with it (see droppedWords). */
+  /** Whether the text was sent again without its tags, because a tag took words with it (see droppedWords) or the reply copied the prompt (see copiesPrompt). */
   retried: boolean;
 }
 
@@ -139,14 +182,36 @@ export async function settleBlock(
   text: string,
   send: (text: string) => Promise<string | undefined>,
 ): Promise<BlockResult> {
-  const sent = asSent(text);
-  const settled = await settleReply(sent, await send(sent), send);
+  const { sent, reply, copied } = await ask(asSent(text), send);
+  const result = await settleReply(sent, reply, send);
+  const settled = copied === undefined ? result : { ...result, reply: copied, retried: true };
   const { translation } = settled;
   return translation === undefined ? settled : { ...settled, translation: splitLinks(text, translation) };
 }
 
 /** A text as it is sent. Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space. */
 const asSent = (text: string) => flatten(joinLinks(text));
+
+/** Whether a text has tags, and Nook put them there: they can be taken out to ask again. */
+const marked = (text: string) => hasTags(text) && wireable(text);
+
+/**
+ * Sends a text, and gives it as last sent with its reply, if it has one that
+ * can be used. When the reply copies part of the prompt, a text with tags
+ * goes again without them, and so without the tag rule there is to copy;
+ * `copied` is then that first reply. A copy in the reply to a text without
+ * tags, or with tags the page wrote itself, which must stay, is no reply.
+ */
+async function ask(
+  text: string,
+  send: (text: string) => Promise<string | undefined>,
+): Promise<{ sent: string; reply: string | undefined; copied?: string }> {
+  const reply = await send(text);
+  if (reply === undefined || !copiesPrompt(text, reply)) return { sent: text, reply };
+  if (!marked(text)) return { sent: text, reply: undefined };
+  console.warn("Nook: a reply copied part of the prompt; translating the text again without tags", reply);
+  return { ...(await ask(stripTags(text), send)), copied: reply };
+}
 
 /** What settleBlock makes of the reply to a text as sent, before its joined links are told apart (see splitLinks). */
 async function settleReply(
@@ -159,8 +224,7 @@ async function settleReply(
   if (kept !== undefined) return { translation: kept, reply, retried: false };
   // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
   console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
-  const plain = stripTags(sent);
-  const again = await send(plain);
+  const { sent: plain, reply: again } = await ask(stripTags(sent), send);
   // Tags a model writes into a reply to text with none are stripped, as for any such reply.
   return { translation: again === undefined ? undefined : keepTags(plain, again), reply, retried: true };
 }
@@ -180,8 +244,8 @@ export async function settleLines(
   send: (text: string) => Promise<string | undefined>,
   failed = false,
 ): Promise<(string | undefined)[]> {
-  const sent = lines.map(asSent);
-  const reply = await send(sent.join("\n"));
+  const { sent: text, reply } = await ask(lines.map(asSent).join("\n"), send);
+  const sent = text.split("\n");
   const replies = reply === undefined ? [] : replyLines(reply);
   /** The translation of some of the lines, read as one text, laid out over them. */
   const settle = async (part: readonly string[], text: string | undefined) => {
@@ -220,8 +284,8 @@ export async function settleLines(
  * A text with tags (see tags.ts) gets its translation with the same tags,
  * or, when the reply dropped or moved some that repairTags can't put back,
  * with none: the translation then goes in as plain text. When a dropped tag
- * may have taken its words with it, the text is translated again without
- * tags.
+ * may have taken its words with it, or the reply copied part of the prompt,
+ * the text is translated again without tags.
  */
 export function translateBlock(
   lines: readonly string[],
@@ -231,9 +295,11 @@ export function translateBlock(
   let current: PendingRequest<unknown> | undefined;
   const send = async (sent: string): Promise<string | undefined> => {
     if (cancelled) throw new TaskError("Cancelled", "cancelled");
-    const request = translate(sent, options);
+    const request = translate(sent, { ...options, passCopies: marked(sent) });
     current = request;
     const { text: translation, cut, unsure } = await request.result;
+    // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.
+    if (copiesPrompt(sent, translation)) return translation;
     return cut || unsure ? undefined : translation;
   };
   return {

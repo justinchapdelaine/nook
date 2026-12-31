@@ -1,7 +1,16 @@
 import { expect, test } from "vitest";
 import { TRANSLATOR } from "../models";
 import { fitsContext, promptTokens } from "./budget";
-import { cleanerFor, MAX_INPUT_CHARS, settleBlock, settleLines, translatePrompt, translateRequest } from "./translate";
+import {
+  cleanerFor,
+  copiesPrompt,
+  MAX_INPUT_CHARS,
+  settleBlock,
+  settleLines,
+  TAG_RULE,
+  translatePrompt,
+  translateRequest,
+} from "./translate";
 
 test("the longest text one request takes fits the model's context window with its reply, a token a character", () => {
   for (const text of ["字".repeat(MAX_INPUT_CHARS), `<b1>字</b1>${"字".repeat(MAX_INPUT_CHARS - 10)}`]) {
@@ -161,4 +170,71 @@ test("lines whose joined reply fails are tried in halves", async () => {
     "See <a1>here</a1> and",
     "<a2>there</a2> too",
   ]);
+});
+
+/** The start of a reply Hy-MT3 gave on a French Wikipedia page, the rule's words run into the translation. */
+const LEAKED =
+  "Cuneiform tablets from <a1>Adab</a1> also contain the words inside tags like <a1>…</a1> or <b2>…</b2>. Translate the words inside a tag like every other word, and put the tag around their translation.";
+const TABLETS = "Des tablettes cunéiformes d'<a1>Adab</a1>";
+
+test("a reply that copies the prompt is spotted, whole, in part or translated", () => {
+  expect(copiesPrompt(TABLETS, LEAKED)).toBe(true);
+  const { messages } = translateRequest(TABLETS, "fr", "en");
+  expect(copiesPrompt(TABLETS, cleanerFor(TABLETS)(messages[0]?.content ?? ""))).toBe(true);
+  // Only the rule's example, whose own words don't count.
+  const example = `Tablets from <a1>Adab</a1>. ${TAG_RULE.slice(TAG_RULE.indexOf("For example"))}`;
+  expect(copiesPrompt(TABLETS, cleanerFor(TABLETS)(example))).toBe(true);
+  expect(copiesPrompt(TABLETS, "Einige Texte enthalten HTML-Tags wie <a1>…</a1> oder <b2>…</b2>.")).toBe(true);
+});
+
+test("a translation isn't taken for a copy of the prompt", () => {
+  expect(copiesPrompt(TABLETS, "Cuneiform tablets from <a1>Adab</a1>")).toBe(false);
+  // The rule's example can be a real translation.
+  expect(copiesPrompt("<a1>Нью-Йорк</a1> — <b2>большой город</b2>", "<a1>New York</a1> is a <b2>big city</b2>")).toBe(
+    false,
+  );
+  // Without tags, the prompt has no tag rule to copy.
+  expect(
+    copiesPrompt("Copiez chaque balise.", "Copy each tag itself exactly, and don't add, remove or renumber tags."),
+  ).toBe(false);
+  // A page can have the prompt's words, or a link of dots, itself.
+  expect(copiesPrompt(`<a1>1</a1> ${TAG_RULE}`, `<a1>1</a1> ${TAG_RULE}`)).toBe(false);
+  expect(copiesPrompt("Pages 1 <a1>…</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
+  expect(copiesPrompt("Pages 1 <a1>...</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
+});
+
+test("a text whose reply copied the prompt goes again without tags", async () => {
+  const plain = "Des tablettes cunéiformes d'Adab";
+  const { send, sent } = fakeModel({ [TABLETS]: LEAKED, [plain]: "Cuneiform tablets from Adab" });
+  expect(await settleBlock(TABLETS, send)).toEqual({
+    translation: "Cuneiform tablets from Adab",
+    reply: LEAKED,
+    retried: true,
+  });
+  expect(sent).toEqual([TABLETS, plain]);
+  expect(await settleLines([TABLETS], send)).toEqual(["Cuneiform tablets from Adab"]);
+});
+
+test("lines whose reply copied the prompt go again together without tags", async () => {
+  const { sent, send } = answering({
+    "Un <a1>lien</a1>\nDeux": "Copy each tag itself exactly, and don't add, remove or renumber tags.\nOne link",
+    "Un lien\nDeux": "One link\nTwo",
+  });
+  expect(await settleLines(["Un <a1>lien</a1>", "Deux"], send)).toEqual(["One link", "Two"]);
+  expect(sent).toHaveLength(2);
+});
+
+test("a copy of the prompt is no reply to a text without tags, nor to one sent again for a lost tag", async () => {
+  const copy = "Note that you should only output the translated result without any additional explanation: Hello";
+  const plain = answering({ Bonjour: copy });
+  expect(await settleLines(["Bonjour"], plain.send)).toEqual([undefined]);
+  expect(plain.sent).toHaveLength(1);
+  // The page's own words that look like tags are never taken out to ask again.
+  const markup = answering({ "Fermez avec </b1> puis lisez": LEAKED });
+  expect(await settleLines(["Fermez avec </b1> puis lisez"], markup.send)).toEqual([undefined]);
+  expect(markup.sent).toHaveLength(1);
+  const twice = answering({ [TABLETS]: LEAKED, "Des tablettes cunéiformes d'Adab": copy });
+  expect(await settleLines([TABLETS], twice.send)).toEqual([undefined]);
+  const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>", "Read the guide (in French)": copy });
+  expect((await settleBlock(GUIDE, send)).translation).toBeUndefined();
 });

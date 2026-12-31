@@ -428,6 +428,22 @@ test("a translation that loses a tag with its words is translated again without 
   await expect.poll(() => page.locator("#formatted a").textContent()).toBe("LE VÉTÉRINAIRE");
 });
 
+test("a translation that copies Nook's prompt is made again without tags, and the prompt never shows", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => document.querySelector("#formatted")?.append(" leak"));
+  await pickTranslatePage(serviceWorker, page.url());
+  // The copied prompt streams until the reply's length limit, which takes a few seconds.
+  await expect.poll(() => finished(page), { timeout: 20_000 }).toBe("Translated from French.");
+  expect(await text(page, "#formatted")).toBe("LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. LEAK");
+  // Its link then comes back, found in that translation.
+  await expect.poll(() => page.locator("#formatted a").textContent()).toBe("LE VÉTÉRINAIRE");
+});
+
 test("a translation that drifts into another language's script is asked for once more", async ({
   page,
   extensionId,

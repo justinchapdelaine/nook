@@ -103,7 +103,7 @@ export const toWire = (text: string) =>
     : text;
 
 /** Whether a text's tags are Nook's own, whole and well nested; page text that only looks like tags (rare: a page about markup) goes as written. */
-const wireable = (text: string) => !("problem" in parseTags(text));
+export const wireable = (text: string) => !("problem" in parseTags(text));
 
 /**
  * A reply written with toWire's tags, in Nook's own: a closing tag closes
