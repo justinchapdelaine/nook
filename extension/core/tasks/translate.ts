@@ -44,15 +44,19 @@ export const TAG_RULE = `${TAG_RULE_ALONE} For example, in "<a id=1>New York</a>
 /** The end of the maker's own prompt. */
 const REPLY_RULE = "Note that you should only output the translated result without any additional explanation";
 
+/** Shorter pieces of the tag rule, such as its example's "New York", could be a real translation. */
+const MIN_MARK_CHARS = 20;
+
 /**
- * What gives away a reply that copied the prompt: its sentences that hold no
- * tags, word for word, and the tags the tag rule shows with "…" inside, as
- * replyTagsFor reads them, which stay the same if the rule comes back
- * translated. The words of the rule's example can be a real translation
- * ("New York"), so they don't count.
+ * What gives away a reply that copied the prompt: the tag rule's words, cut
+ * at its tags and sentence ends, since a copy can be of any part of it, and
+ * the tags it shows with "…" inside, as replyTagsFor reads them, which stay
+ * the same if the rule comes back translated.
  */
 const PROMPT_MARKS = [
-  ...TAG_RULE.split(/(?<=\.) /).filter((sentence) => !sentence.includes("<")),
+  ...TAG_RULE.split(/<[^>]*>|(?<=\.) /)
+    .map((piece) => piece.trim())
+    .filter((piece) => piece.length >= MIN_MARK_CHARS),
   ...(fromWire(TAG_RULE).match(/<([ab]\d)>…<\/\1>/g) ?? []),
   REPLY_RULE,
 ];
@@ -127,8 +131,10 @@ export function translate(text: string, options: TranslateOptions): PendingReque
   );
 }
 
-/** Whether a translation of `text` is usable and, when the source language is known, not still in it. Tags don't count. */
+/** Whether a translation of `text` is usable, with no part of the prompt in it, and, when the source language is known, not still in it. Tags don't count. */
 async function checksOut(reply: string, text: string, from: string | undefined, to: string): Promise<boolean> {
+  // Asking for a text with tags the same way may copy the prompt again: ask() sends it without them at once.
+  if (copiesPrompt(text, reply)) return hasTags(text);
   // Both checks read the words, not the tags around them.
   const [translation, source] = [stripTags(reply), stripTags(text)];
   // Line breaks the source had don't make the reply a list of names (see inWrongScript).
@@ -283,7 +289,7 @@ export function translateBlock(
     const request = translate(sent, options);
     current = request;
     const { text: translation, cut, unsure } = await request.result;
-    // A reply that copied the prompt may run too long or fail the other checks for it; ask() must see it to send the text again.
+    // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.
     if (copiesPrompt(sent, translation)) return translation;
     return cut || unsure ? undefined : translation;
   };

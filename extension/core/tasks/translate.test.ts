@@ -181,6 +181,9 @@ test("a reply that copies the prompt is spotted, whole, in part or translated", 
   expect(copiesPrompt(TABLETS, LEAKED)).toBe(true);
   const { messages } = translateRequest(TABLETS, "fr", "en");
   expect(copiesPrompt(TABLETS, cleanerFor(TABLETS)(messages[0]?.content ?? ""))).toBe(true);
+  // Only the rule's example, whose own words don't count.
+  const example = `Tablets from <a1>Adab</a1>. ${TAG_RULE.slice(TAG_RULE.indexOf("For example"))}`;
+  expect(copiesPrompt(TABLETS, cleanerFor(TABLETS)(example))).toBe(true);
   expect(copiesPrompt(TABLETS, "Einige Texte enthalten HTML-Tags wie <a1>…</a1> oder <b2>…</b2>.")).toBe(true);
 });
 
