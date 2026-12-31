@@ -14,7 +14,7 @@ import {
   hasWords,
   looksLikeTags,
   plainOf,
-  sameWord,
+  spaceBetween,
   stripTags,
   wrap,
 } from "../../core/tasks/tags";
@@ -43,6 +43,9 @@ const SKIP = new Set([
   "math",
 ]);
 
+/** Those of them that show nothing. */
+const NOT_SHOWN = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+
 export interface Block {
   element: Element;
   /** The block's own text nodes, in document order. */
@@ -55,10 +58,18 @@ export interface Block {
   lines: Line[];
   /** Text nodes Nook added to the block (see setTranslation). */
   added: Text[];
-  /** Text nodes of the page's that hold only a space, emptied while the translation is in, with their text (see settleSpaces). */
-  emptied: Map<Text, string>;
+  /** Text nodes of the page's that hold only a space, emptied while the translation is in (see settleSpaces). */
+  emptied: Map<Text, Emptied>;
   /** The lines whose translation went whole in a node Nook added, by that node, with their own text emptied. */
   whole: Map<Text, Line>;
+}
+
+/** What an emptied space held and where it stood, to put it back. */
+interface Emptied {
+  text: string;
+  parent: Node | null;
+  previous: Node | null;
+  next: Node | null;
 }
 
 /**
@@ -79,7 +90,7 @@ export interface Line {
   /** Whether a blank line, or one with no words, comes between it and the line before. */
   apart: boolean;
   parts: Part[];
-  /** The spaces between its parts that are nodes of their own. */
+  /** The spaces between its parts that are nodes of their own and may be emptied (see looseSpaces). */
   spaces: Text[];
   /** The nodes that hold the line breaks before and after it, when it has them. */
   start: Node | undefined;
@@ -100,6 +111,15 @@ interface Space {
 }
 
 /**
+ * Something between texts that stays as it is, along with the spaces around
+ * it: code, a picture, or a space that is more than one between words (see
+ * isWide and isDrawn). `fixed` is the text it counts as.
+ */
+interface Fixed {
+  fixed: "" | " ";
+}
+
+/**
  * A formatted element in a block, or the block itself, whose text goes
  * between the tags. Elements that only wrap one other (a link around a
  * span) are one slot, and so one tag.
@@ -115,7 +135,7 @@ interface Slot {
   /** In order: gaps of text between its tags, and the slots inside it. */
   children: (Gap | Slot)[];
 }
-type Gap = (Part | Space)[];
+type Gap = (Part | Space | Fixed)[];
 
 /** Newlines in text whose CSS shows them, with the spaces around them, such as a list's indents. */
 const NEWLINES = /(\s*\n\s*)/;
@@ -129,6 +149,8 @@ interface Token {
   breaks?: number;
   /** The node, when it is a space that shows (see Space). */
   space?: Text | undefined;
+  /** Set when it stays as it is (see Fixed). */
+  fixed?: Fixed["fixed"] | undefined;
 }
 
 function skipped(element: Element): boolean {
@@ -192,6 +214,21 @@ const OWN_LOOK = {
   position: "static",
 } as const;
 
+/** Whether an element shows something of its own besides its text, such as a background or a border. */
+const hasOwnLook = (style: CSSStyleDeclaration) =>
+  Object.entries(OWN_LOOK).some(([name, none]) => style.getPropertyValue(name) !== none);
+
+/** Whether a space in `parent` is all there is in a link or an element with a look of its own, such as a colour swatch. */
+function isDrawn(parent: Element, block: Element): boolean {
+  for (let e: Element | null = parent; e && e !== block && !e.textContent.trim(); e = e.parentElement)
+    if (e.tagName === "A" || hasOwnLook(getComputedStyle(e))) return true;
+  return false;
+}
+
+/** Whether a space is a width the page wants, such as a blank to fill in: several spaces that don't collapse. */
+const isWide = (space: string, keepsSpaces: boolean) =>
+  /\u00a0\s*\u00a0/.test(space) || (keepsSpaces && /\s\s|\t/.test(space));
+
 /**
  * Whether a span shows no difference from the text around it (`around`, the
  * parent's LOOK values), as sites' templates and editors leave in many
@@ -211,7 +248,7 @@ function looksPlain(element: Element, style: CSSStyleDeclaration, around: readon
   const numberAlone = (text: string) => /\p{N}/u.test(text) && !hasLetters(text);
   return (
     LOOK.every((name, i) => style.getPropertyValue(name) === around[i]) &&
-    Object.entries(OWN_LOOK).every(([name, none]) => style.getPropertyValue(name) === none) &&
+    !hasOwnLook(style) &&
     !numberAlone(element.textContent) &&
     ["::before", "::after"].every((pseudo) => /^(none|normal)$/.test(getComputedStyle(element, pseudo).content))
   );
@@ -260,6 +297,10 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   const unseen = new Set<Element>();
   /** Elements whose CSS shows the newlines in their text as line breaks. */
   const showsNewlines = new Set<Element>();
+  /** Those whose CSS keeps every space too. */
+  const keepsSpaces = new Set<Element>();
+  /** Skipped elements the walk came across. */
+  const leftOut = new Set<Element>();
   /** Each parent's LOOK values, read once for all its spans. */
   const looks = new Map<Element, string[]>();
   const lookOf = (element: Element): string[] => {
@@ -277,7 +318,9 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     const style = getComputedStyle(element);
     const { display, fontSize } = style;
     if (fontSize === "0px") unseen.add(element);
-    if (SHOWS_NEWLINES.has(style.getPropertyValue("white-space-collapse"))) showsNewlines.add(element);
+    const collapse = style.getPropertyValue("white-space-collapse");
+    if (SHOWS_NEWLINES.has(collapse)) showsNewlines.add(element);
+    if (SHOWS_NEWLINES.has(collapse) && collapse !== "preserve-breaks") keepsSpaces.add(element);
     if (!display.startsWith("inline") && !INLINE.has(display)) breaksLine.add(element);
     const inline = parent && element !== document.body && INLINE.has(display) && !ownText(element);
     if (inline && element.tagName === "SPAN" && looksPlain(element, style, lookOf(parent))) plain.add(element);
@@ -303,7 +346,14 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     let run = open.get(element);
     const breaks = (space: string) => (showsNewlines.has(parent) ? space.split("\n").length - 1 : 0);
     if (!node.data.trim()) {
-      run?.tokens.push({ node, breaks: breaks(node.data), space: unseen.has(parent) ? undefined : node });
+      const shows = !unseen.has(parent);
+      const fixed = shows && (isWide(node.data, keepsSpaces.has(parent)) || isDrawn(parent, element));
+      run?.tokens.push({
+        node,
+        breaks: breaks(node.data),
+        space: shows ? node : undefined,
+        fixed: fixed ? " " : undefined,
+      });
       return;
     }
     if (unseen.has(parent)) return;
@@ -323,7 +373,8 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     }
   };
   /**
-   * An element the walk reaches: a <br> ends a line of its block's run,
+   * An element the walk reaches. Code, a picture and the like are noted, as
+   * the spaces around them stay. A <br> ends a line of its block's run,
    * unless the page hides it (as many do on wide or narrow screens). A
    * block on its own line ends the runs open around it; one within a line
    * (an inline-block, a list item or a separated item laid out inline) ends
@@ -335,6 +386,10 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     if (element.tagName === "BR") {
       const run = parent && open.get(nearestBlock(parent));
       run?.tokens.push({ node: element, breaks: getComputedStyle(element).display === "none" ? 0 : 1 });
+    } else if (element.tagName === "IMG" || leftOut.has(element)) {
+      const run = parent && open.get(nearestBlock(parent));
+      if (run && !NOT_SHOWN.has(element.tagName) && getComputedStyle(element).display !== "none")
+        run.tokens.push({ node: element, fixed: "" });
     } else if (nearestBlock(element) === element) {
       if (breaksLine.has(element)) open.clear();
       else if (parent) open.delete(nearestBlock(parent));
@@ -346,13 +401,18 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   if (root instanceof Text) {
     take(root);
   } else if (root instanceof Element) {
+    const nodes: Node[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode: (node) =>
-        node instanceof Element && skipped(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+      acceptNode: (node) => {
+        if (!(node instanceof Element && skipped(node))) return NodeFilter.FILTER_ACCEPT;
+        // Listed without what is inside it.
+        nodes.push(node);
+        leftOut.add(node);
+        return NodeFilter.FILTER_REJECT;
+      },
     });
     // The tree is listed first, in one go, and the slow part (reading each element's style) is
     // spread out after: a page that changes its DOM during a break can't send the walk astray.
-    const nodes: Node[] = [];
     for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
     let deadline = performance.now() + STEP_MS;
     for (const node of nodes) {
@@ -376,8 +436,8 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
   return blocks;
 }
 
-/** The text of some of a block's tokens, with a space for whatever else stands between them. */
-const textOf = (tokens: readonly Token[]) => flatten(tokens.map((t) => t.part?.text ?? " ").join(""));
+/** The text of some of a block's tokens, with a space for whatever else stands between them, but for code and pictures. */
+const textOf = (tokens: readonly Token[]) => flatten(tokens.map((t) => t.part?.text ?? t.fixed ?? " ").join(""));
 
 /** A block's lines with words to translate, from its tokens. */
 function linesOf(
@@ -406,7 +466,7 @@ function linesOf(
       line.findIndex((t) => t.part),
       line.findLastIndex((t) => t.part),
     );
-    const spaces = between.flatMap((t) => t.space ?? []);
+    const spaces = looseSpaces(between.map(pieceOf));
     lines.push({ source: format?.tagged ?? text, format: format?.root, apart, parts, spaces, start, end });
     apart = false;
   };
@@ -426,6 +486,9 @@ function linesOf(
 
 const isSlot = (child: Gap | Slot): child is Slot => !Array.isArray(child);
 const isText = (each: Gap[number]): each is Part => "text" in each;
+const isFixed = (each: Gap[number]): each is Fixed => "fixed" in each;
+/** What a token is in a gap. */
+const pieceOf = ({ part, space, fixed }: Token): Gap[number] => part ?? (fixed === undefined ? { space } : { fixed });
 const hasText = (slot: Slot): boolean => slot.children.some((c) => (isSlot(c) ? hasText(c) : c.some(isText)));
 
 /** Adds a child to a slot's children: a gap after another gap joins it. */
@@ -524,7 +587,8 @@ function formattingOf(
   // Most lines have all their text directly in the block element: nothing to mark.
   if (tokens.every((t) => t.node.parentElement === element)) return undefined;
   let root: Slot = { outer: element, inner: element, kind: "b", plain: false, children: [] };
-  for (const { node, part, space } of tokens) {
+  for (const token of tokens) {
+    const { node, part } = token;
     if (part && looksLikeTags(part.text)) return undefined;
     const path: Element[] = [];
     for (let e = node.parentElement; e && e !== element; e = e.parentElement) path.push(e);
@@ -546,7 +610,7 @@ function formattingOf(
         slot = child;
       }
     }
-    append(slot.children, [part ?? { space }]);
+    append(slot.children, [pieceOf(token)]);
   }
   tidy(root);
   const { inner } = root;
@@ -559,8 +623,10 @@ function formattingOf(
   const serialize = (slot: Slot): string =>
     slot.children
       .map((c, i) => {
-        if (!isSlot(c) && !c.some(isText) && areApart(slot.children[i - 1], slot.children[i + 1])) return APART;
-        if (!isSlot(c)) return c.map((n) => (isText(n) ? n.text : " ")).join("");
+        if (!isSlot(c)) {
+          const text = c.map((n) => (isText(n) ? n.text : isFixed(n) ? n.fixed : " ")).join("");
+          return text && !c.some(isText) && areApart(slot.children[i - 1], slot.children[i + 1]) ? APART : text;
+        }
         const id = nextId++;
         return wrap({ kind: c.kind, id }, serialize(c));
       })
@@ -655,29 +721,49 @@ function addNode(block: Block, parent: Element, before: Node | null): Text {
   return added;
 }
 
-/** More than one no-break space in a node is a width the page wants, such as a blank to fill in, not a space between words. */
-const WIDE = /\u00a0\s*\u00a0/;
-
 /**
  * Empties some of the page's spaces, listed in the block so that takeBack
- * puts them back. One that holds a width (see WIDE), or that the page has
- * since moved or written words in, stays.
+ * puts them back. One that the page has since moved or written words in
+ * stays.
  */
 function empty(block: Block, spaces: readonly Text[]): void {
   for (const node of spaces) {
-    if (node.data.trim() || WIDE.test(node.data) || !block.element.contains(node)) continue;
-    block.emptied.set(node, node.data);
+    if (node.data.trim() || !block.element.contains(node)) continue;
+    const { data: text, parentNode: parent, previousSibling: previous, nextSibling: next } = node;
+    block.emptied.set(node, { text, parent, previous, next });
     node.data = "";
   }
 }
 
-/** The spaces in a gap that show. */
-const spacesIn = (gap: Gap) => gap.flatMap((each) => (isText(each) ? [] : (each.space ?? [])));
+/** The spaces in a gap that show and may be emptied: all but those with something that stays (see Fixed) between the same two texts. */
+function looseSpaces(gap: Gap): Text[] {
+  const runs: Gap[] = [[]];
+  for (const each of gap) {
+    if (isText(each)) runs.push([]);
+    else runs.at(-1)?.push(each);
+  }
+  return runs.flatMap((run) =>
+    run.some(isFixed) ? [] : run.flatMap((each) => ("space" in each ? (each.space ?? []) : [])),
+  );
+}
 
-/** Takes out the nodes Nook added, and puts back the spaces it emptied, but for those in `except`. */
+/**
+ * Puts a space Nook emptied back, unless the page wrote in it. normalize(),
+ * which search highlighters call, takes empty text nodes out of the page:
+ * the space goes back in when the nodes it stood between still touch.
+ */
+function putBack(node: Text, { text, parent, previous, next }: Emptied): void {
+  if (node.data !== "") return;
+  node.data = text;
+  if (node.parentNode || !parent) return;
+  const after = previous ? previous.nextSibling : parent.firstChild;
+  if ((!previous || previous.parentNode === parent) && after === next) parent.insertBefore(node, next);
+}
+
+/** Takes out the nodes Nook added, but for those in `except`, and puts back the spaces it emptied. */
 function takeBack(block: Block, except: ReadonlySet<Text> = new Set()): void {
   for (const node of block.added) if (!except.has(node)) node.remove();
-  for (const [node, text] of block.emptied) if (!except.has(node)) node.data = text;
+  for (const [node, emptied] of block.emptied) putBack(node, emptied);
   block.added = [];
   block.emptied.clear();
   block.whole.clear();
@@ -706,11 +792,17 @@ function childHolding(parent: Node, node: Node | undefined): Node | null {
 /**
  * Settles a run of the page's spaces: keeps the first when one is `needed`,
  * and empties the rest, since no-break spaces don't collapse and would pile
- * up. At an end of the slot all of them stay, as they may indent a line.
- * Returns whether any was kept, which then stands for the translation's own.
+ * up. At an end of the slot all of them stay, as they may indent a line, and
+ * so do those around something that stays (see Fixed). Returns whether one
+ * was kept next to the words (`beside` is its place in the run), which then
+ * stands for the translation's own.
  */
-function settleSpaces(block: Block, run: Gap, atEnd: boolean, needed: boolean): boolean {
-  const spaces = spacesIn(run);
+function settleSpaces(block: Block, run: Gap, beside: 0 | -1, atEnd: boolean, needed: boolean): boolean {
+  if (run.some(isFixed)) {
+    const nearest = run.at(beside);
+    return !!nearest && !("fixed" in nearest && nearest.fixed === "");
+  }
+  const spaces = looseSpaces(run);
   if (!atEnd) empty(block, needed ? spaces.slice(1) : spaces);
   return spaces.length > 0 && (atEnd || needed);
 }
@@ -765,16 +857,19 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
     // in the last gap, which has no tag after it to go before. Without words they are one run.
     const words = text.trim() !== "";
     const at = words && !child ? 0 : gap.length;
-    const [from, to] = words && parts.length > 0 ? [gap.findIndex(isText), gap.findLastIndex(isText)] : [at, at];
+    const [from, to] = words && parts.length > 0 ? [gap.findIndex(isText), gap.findLastIndex(isText) + 1] : [at, at];
     const [left, right] = [inTags[i - 1], inTags[i]];
-    // One space is needed where the translation has one, and where a model may have lost it: between two words, or two
-    // tags with words. Next to an empty tag, the text is as the model wrote it.
-    const lost = words ? sameWord(left?.at(-1), text[0]) : left?.trim() && right?.trim();
+    // One space is needed where the translation has one, and where a model may have lost it (see spaceBetween), or between
+    // two tags with words. Next to an empty tag, the text is as the model wrote it.
+    const lost = words ? spaceBetween(left?.at(-1), text[0]) : left?.trim() && right?.trim();
     const atEnd = left === undefined || (!words && right === undefined);
-    if (settleSpaces(block, gap.slice(0, from), atEnd, /^\s/.test(text) || !!lost)) text = text.trimStart();
-    empty(block, spacesIn(gap.slice(from, to)));
-    const lostAfter = sameWord(text.at(-1), right?.[0]);
-    if (settleSpaces(block, gap.slice(to), right === undefined, /\s$/.test(text) || lostAfter)) text = text.trimEnd();
+    if (settleSpaces(block, gap.slice(0, from), -1, atEnd, /^\s/.test(text) || !!lost)) text = text.trimStart();
+    empty(block, looseSpaces(gap.slice(from, to)));
+    const lostAfter = spaceBetween(text.at(-1), right?.[0]);
+    if (settleSpaces(block, gap.slice(to), 0, right === undefined, /\s$/.test(text) || lostAfter))
+      text = text.trimEnd();
+    // Code or a picture between two tags keeps the page's own spaces, whichever side they are on.
+    if (!words && gap.some(isFixed)) text = "";
     const previous = slots[i - 1];
     const last = writes.at(-1);
     if (first) {
@@ -801,8 +896,9 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
 /**
  * Puts the original text back in the block's own nodes and the spaces Nook
  * emptied, and removes the nodes it added. `except` holds nodes the page has
- * since rewritten itself, whose text stays as the page wrote it, in the page. One that held
- * a whole line stands for that line, whose own text then stays empty.
+ * since rewritten itself, whose text stays as the page wrote it, in the
+ * page. One that held a whole line stands for that line, whose own text then
+ * stays empty.
  */
 export function restoreOriginal(block: Block, except: ReadonlySet<Text> = new Set()): void {
   const stayEmpty = [...block.whole].flatMap(([node, line]) =>

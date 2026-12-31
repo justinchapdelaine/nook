@@ -346,7 +346,7 @@ describe("setTranslation and restoreOriginal", () => {
       [
         `<b>Nom :</b> <u>${s}${s}${s}</u> <b>Prénom :</b> ici`,
         "<b1>Name:</b1> <b2>First name:</b2> here",
-        `Name: ${s}${s}${s}First name: here`,
+        `Name: ${s}${s}${s} First name: here`,
       ],
       [
         `Liste :<br><span>${s}</span><span>${s}</span><b>Un</b> chat`,
@@ -358,11 +358,91 @@ describe("setTranslation and restoreOriginal", () => {
         "<b1>A</b1> <b2>word</b2> here",
         `A${s} word here`,
       ],
+      [
+        `<span style="white-space: pre-wrap"><b>Nom :</b> <u>     </u> <b>Prénom :</b> ici</span>`,
+        "<b1>Name:</b1> <b2>First name:</b2> here",
+        "Name:       First name: here",
+      ],
+      [
+        `<a href="#">Rouge</a> <span style="background: red">${s}</span> <a href="#">Bleu</a> ici`,
+        "<a1>Red</a1> <a2>Blue</a2> here",
+        `Red ${s} Blue here`,
+      ],
     ] as const) {
       const [block] = page(`<p>${html}</p>`);
       setTranslation(block as Block, reply);
       expect(document.querySelector("p")?.textContent).toBe(shown);
     }
+  });
+
+  test("spaces next to code or a picture stay, so it isn't stuck to the words around it", () => {
+    for (const [html, reply, shown] of [
+      [
+        `Voir <a href="#">Installer</a> <code>npm</code> <a href="#">ici</a> donc`,
+        "See <a1>Install</a1> <a2>here</a2> so",
+        "See Install npm here so",
+      ],
+      [
+        `Voir <a href="#">Installer</a> <code>npm</code>: voir <a href="#">ici</a>`,
+        "See <a1>Install</a1>: see <a2>here</a2>",
+        "See Install npm: see here",
+      ],
+      [
+        `Voir <a href="#">Installer</a> <code>npm</code> est <a href="#">ici</a>`,
+        "See <a1>Install</a1> is <a2>here</a2>",
+        "See Install npm is here",
+      ],
+      [`Lancez <b>npm</b> <code>install</code> <i>maintenant</i>`, "Run npm now", "Run npm now install "],
+      [
+        `Le <a href="#">roi</a>\u00a0<style></style>\u00a0<a href="#">Sargon</a> dort`,
+        "The <a1>king</a1> <a2>Sargon</a2> sleeps",
+        "The king\u00a0Sargon sleeps",
+      ],
+    ] as const) {
+      const [block] = page(`<p>${html}</p>`);
+      const before = document.body.innerHTML;
+      setTranslation(block as Block, reply);
+      expect(document.querySelector("p")?.textContent).toBe(shown);
+      restoreOriginal(block as Block);
+      expect(document.body.innerHTML).toBe(before);
+    }
+  });
+
+  test("code or a picture between two links doesn't change what is sent", () => {
+    const [block] = page(`<p>Le <a href="#">roi</a><img alt=""><a href="#">Sargon</a> et<code>x</code> lui</p>`);
+    expect(block?.lines[0]?.source).toBe("Le <a1>roi</a1><a2>Sargon</a2> et lui");
+  });
+
+  test("a page's space after a full stop or before a bracket stays when the translation lost it", () => {
+    const [block] = page(`<p><b>Attention !</b> <span>Le chat</span> <a href="#">dort</a></p>`);
+    setTranslation(block as Block, "<b1>Warning!</b1>The cat <a2>sleeps</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("Warning! The cat sleeps");
+    setTranslation(block as Block, "<b1>Warning</b1>(the cat)<a2>sleeps</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("Warning (the cat) sleeps");
+    setTranslation(block as Block, "<b1>Warning</b1>: the cat <a2>sleeps</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("Warning: the cat sleeps");
+  });
+
+  test("a space the page took out while it was emptied gets its text back", () => {
+    const html = `<p>Le <a href="#">roi</a> <span>grand</span> <b>Sargon</b> dort</p>`;
+    for (const takeOut of [(_: Text) => document.querySelector("p")?.normalize(), (space: Text) => space.remove()]) {
+      const [block] = page(html);
+      setTranslation(block as Block, "The <a1>king</a1>, great <b2>Sargon</b2> sleeps");
+      const [space] = block?.emptied.keys() ?? [];
+      takeOut(space as Text);
+      expect((space as Text).isConnected).toBe(false);
+      restoreOriginal(block as Block, new Set([space as Text]));
+      expect(document.body.innerHTML).toBe(html);
+    }
+    // The page also changed what stood next to it: the text comes back, but the page keeps its place.
+    const [block] = page(html);
+    setTranslation(block as Block, "The <a1>king</a1>, great <b2>Sargon</b2> sleeps");
+    const [space] = block?.emptied.keys() ?? [];
+    (space as Text).remove();
+    document.querySelector("span")?.remove();
+    restoreOriginal(block as Block, new Set([space as Text]));
+    expect((space as Text).data).toBe(" ");
+    expect((space as Text).isConnected).toBe(false);
   });
 
   test("a page writing into a space Nook emptied keeps what it wrote", () => {

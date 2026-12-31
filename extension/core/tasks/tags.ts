@@ -219,12 +219,19 @@ export function checkTags(source: string, translation: string, { allowEmpty = fa
   return { ok: true, tree };
 }
 
+/** Chinese and Japanese characters, written without spaces between words. */
+const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u;
+
+/** Whether two neighbouring characters belong to one word: letters or digits both, outside Chinese and Japanese. */
+const sameWord = (a = "", b = "") => /^[\p{L}\p{N}]{2}$/u.test(a + b) && !UNSPACED.test(a + b);
+
 /**
- * Whether two neighbouring characters belong to one word: letters or digits
- * both, outside Chinese and Japanese, which write words without spaces.
+ * Whether a space usually stands between two characters: after a word or
+ * the punctuation that ends one, and before a word or an opening bracket.
+ * Quotes don't count, since many both open and close.
  */
-export const sameWord = (a = "", b = "") =>
-  /^[\p{L}\p{N}]{2}$/u.test(a + b) && !/[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u.test(a + b);
+export const spaceBetween = (a = "", b = "") =>
+  /[\p{L}\p{N}.,;:!?…)\]}%]/u.test(a) && /[\p{L}\p{N}([{¿¡]/u.test(b) && !UNSPACED.test(a + b);
 
 /** Where `needle` occurs in `text` as whole words, outside any tag, if it occurs exactly once. */
 function onlyPlace(text: string, needle: string): number | undefined {
