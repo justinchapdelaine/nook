@@ -449,4 +449,4 @@ Run 2026-12-29, outside the bench, with Tencent's own 4-bit file (Q4_K_M) of Hy-
 - **Lines read together also translate better:** "対応予定" became "planned support", against "Scheduled" for the line alone.
 - **On a shop page** whose description is lists in plain newlines, run through Nook's own code, every line came back in its place: 12 requests, none sent twice.
 
-Small numbers, read by eye. How Nook uses it is in [architecture.md](architecture.md#translate-page).
+Small numbers, read by eye. How Nook uses it is in [translate-page.md](translate-page.md#lines-go-together).

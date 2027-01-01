@@ -1,20 +1,24 @@
 # Translate page
 
-How Nook translates a whole page in place and puts it back. This is the current design, kept up to date like [architecture.md](architecture.md), which covers the rest of Nook. The measurements behind it are in [bench-results.md](bench-results.md), and known gaps are in [backlog.md](backlog.md#translation-quality).
+How Nook translates a whole page in place and puts it back. This is the current design, kept up to date like [architecture.md](architecture.md), which covers the rest of Nook. The measurements behind it are in [bench-results.md](bench-results.md), and known gaps are in [backlog.md](backlog.md), mostly under [Translation quality](backlog.md#translation-quality).
 
 | Step | Code |
 | --- | --- |
 | Run a translation: the queue, requests, the page's changes, Show original | `extension/features/translate/page.ts` |
-| Read the page's text as blocks and lines | `extension/features/translate/blocks.ts` |
+| Read the page's text as blocks and lines, and choose what gets a tag | `extension/features/translate/blocks.ts` |
+| Detect the language | `extension/features/translate/detect-language.ts`, with `extension/core/tasks/language.ts` |
 | Cut blocks into the texts to send, and join them again | `extension/features/translate/segments.ts` |
-| Ask the model and check its reply | `extension/core/tasks/translate.ts`, `lines.ts` and `scripts.ts` |
-| Mark links and formatting with tags | `extension/core/tasks/tags.ts` |
+| Ask the model, and settle a reply of several lines | `extension/core/tasks/translate.ts`, with `lines.ts` |
+| Check a reply, and ask once more | `extension/core/tasks/checked.ts`, `scripts.ts` and `language.ts` |
+| Write, read and check the tags | `extension/core/tasks/tags.ts` |
 | Put back tags a reply lost | `extension/core/tasks/keep-tags.ts` |
 | Send neighbouring links as one | `extension/core/tasks/link-phrases.ts` |
 | Put a translation in the page and take it out | `extension/features/translate/write-blocks.ts` |
 | Show progress | `extension/features/translate/indicator.ts` |
 
-Two rules hold throughout: the page's elements never move and are never rebuilt, only the text in them changes; and model output only ever goes into text nodes.
+The prompt, the token limit and the repetition guard are shared with Translate selection, and described [there](architecture.md#translate-selection).
+
+Two rules hold throughout: the page's elements never move and are never rebuilt, only the text in them changes; and model output only ever goes into text nodes: its tags are read with a pattern, never parsed as HTML.
 
 ## Starting it
 
@@ -27,7 +31,7 @@ Two rules hold throughout: the page's elements never move and are never rebuilt,
 
 ### Blocks
 
-A block is any element that lays out as a block (a paragraph, heading, list item, cell, or a `div` with text of its own), with the text nodes that belong to it directly, through inline elements such as bold or links but not into a block inside it.
+A block is any element that lays out as a block (a paragraph, heading, list item, cell, or a `div` with text of its own), together with the text directly in it. That includes text in inline elements such as bold or links, but not text in a block inside it.
 
 - **Items on one line.** A list item, or an element whose CSS draws separators around it (a `::before` or `::after` string with punctuation, as horizontal lists of links use for " · "), is a block even when laid out inline. Taken with its parent, the items would run together in what is sent, and the emptied items would leave their separators behind.
 - **A block inside a block.** Text on either side of it (text, a paragraph, more text) makes two blocks, so each translation stays in its place. So does text on either side of an inline-block or other inline block within a line.
@@ -57,11 +61,11 @@ At the start the page is walked once: its nodes are listed in one go, then their
 
 ## Order
 
-The translator keeps its own queue rather than handing the host everything, so the order follows the user's scrolling.
+The translator keeps its own queue rather than handing everything to the model host (the offscreen document that runs the models, see [Hosting](architecture.md#hosting)), so the order follows the user's scrolling.
 
 - Each request takes a text of the waiting block nearest the viewport, hidden ones last. The order is measured again only after scrolling, resizing or new blocks.
-- It is `user` work when that block is on screen, so blocks the user is looking at go ahead of, and stop, background work.
-- Two requests are out at once, so the GPU doesn't sit idle between them.
+- A request for a block on screen is sent as `user` work, which goes ahead of background work and stops it. Any other is sent as `background` work.
+- Two requests are with the host at once, so the GPU doesn't sit idle between them.
 
 Translations are kept in memory for the page (the 5,000 most recent), so repeated text, such as menu items, and translating again cost nothing.
 
@@ -71,7 +75,9 @@ Each request takes one text, which is what the translation model is made for, so
 
 ### Lines go together
 
-A sentence may run over a line break, and comes out wrong when each line is sent alone. So the lines of a block go together, up to a blank line or 400 characters (then ending where a sentence does; running text goes on, up to 1,200, rather than be cut inside one). The number of lines in the reply says which it was (`settleLines`):
+A sentence may run over a line break, and comes out wrong when each line is sent alone. So the lines of a block go together, up to a blank line or 400 characters. Past 400, the request ends after the last line that ends a sentence. Running text with no such line goes on, up to 1,200 characters, rather than be cut inside a sentence.
+
+The number of lines in the reply says how to put it back (`settleLines`):
 
 - **As many as were sent:** they are put in line for line.
 - **A single one:** a sentence that ran on. Its words are laid out over the same lines, each getting its share (`spread` in `lines.ts`). So is a reply with a line for each sentence of running text.
@@ -85,18 +91,18 @@ A line over 400 characters is cut at sentence boundaries (`Intl.Segmenter`) into
 
 `Intl.Segmenter` also ends a sentence after an initial, a short form or a day's number ("Selon A. | Westenholz", "16. | März"), and the model may then drop the name. So an end after a word of up to four letters, or a number of one or two digits, is in doubt (`endsInDoubt`). The cut goes to the last sure end within 400 characters, else the next one within 800, else one in doubt.
 
-A single sentence longer than that stays whole, up to the 1,200 characters a request takes. Past that, a text without tags is cut wherever it must be, and one with tags is sent without them (see [Fewer tags go astray](#fewer-tags-go-astray)).
+A single sentence over 400 characters stays whole, up to the 1,200 a request takes. Past 1,200, a text without tags is cut wherever it must be, and one with tags is sent without them (see [Fewer tags go astray](#fewer-tags-go-astray)).
 
 ## Checking a reply
 
-A reply checks out when it isn't empty, isn't in the wrong writing system, and was translated. One that doesn't is asked for once more, a little less strictly, as for a selection. When that one fails too, or a reply was cut short (at the length limit, or by the repetition guard), the text counts as failed and keeps its original, rather than losing the rest of it.
+A reply checks out when it isn't empty, isn't in the wrong writing system, and was translated. One that doesn't is asked for once more, as [for a selection](architecture.md#translate-selection), at a slightly higher temperature, since the same request would get the same reply. The checks are the same. When that one fails too, or a reply was cut short (at the length limit, or by the repetition guard), the text counts as failed and keeps its original, rather than losing the rest of it.
 
 - **Was it translated?** It fails when most of its words are the source's as written and it is still reliably in the source language. Names, the same in every language, aren't reliably in any.
 - **Writing system** (`scripts.ts`). This catches small models drifting into a language they saw a lot in training. A translation may use the target language's script, scripts already in the source, and Latin; a letter from any other script fails it. Where Japanese or Korean was asked for, 20 or more Chinese characters with no kana or Hangul fail it too, unless the reply is a list (items set apart by 、, a middle dot or line breaks, with no sentence punctuation), as Japanese can write a list of names in kanji alone.
 
 Both checks read the reply's words without the tags.
 
-**A copied prompt** (`copiesPrompt` in `translate.ts`). Hy-MT3 now and then copies part of the prompt with a short text full of links. Nook looks for the prompt's own words, and for the tags its rule shows with "…" inside (or "...", as a model may write it), which stay even if the rule comes back translated. The text is then sent again without tags, and so with no tag rule to copy. If the second reply has them too, the text counts as failed.
+**A copied prompt** (`copiesPrompt` in `translate.ts`). Hy-MT3 now and then copies part of the prompt with a short text full of links. Nook looks for the prompt's own words. It also looks for the sample tags in the prompt's tag rule, which have "…" inside (or "...", as a model may write it) and stay the same even if the model translates the rule. The text is then sent again without tags, and so with no tag rule to copy. If the second reply has them too, the text counts as failed.
 
 ## Links and formatting
 
@@ -111,9 +117,11 @@ The prompt has the tag rule only when a text has tags. It asks the model to tran
 ### Fewer tags go astray
 
 - An element that only wraps another (a link around a span) is one tag.
-- One formatted element around all of a block's text is no tag at all, nor around all of one line's, unless it is a link the other lines aren't in. The translation still goes inside it, so a link split by a line break stays a link.
-- A `span` that looks like the text around it (same font, colour, spacing and so on, with no tooltip, role, focus, action or icon) gets no tag, as site templates leave them around single brackets and apostrophes. Its text goes with the text around it, and their translation goes in a node outside it. It keeps its tag when anything, even a space or a line break, comes between it and the text next to it, or when it holds only a number, since a page's script may read a count back from it.
-- A long block is never cut inside a tag. One whose formatting can't be cut around (a piece over 1,200 characters) is sent without its tags.
+- One formatted element around all of a block's text gets no tag. Nor does one around all of a line's text, except a link that the other lines aren't in. The translation still goes inside the element, so a link split by a line break stays a link.
+- A `span` that looks like the text around it (same font, colour, spacing and so on, with no tooltip, role, focus, action or icon) gets no tag, as site templates leave them around single brackets and apostrophes. Its text goes with the text around it, and their translation goes in a node outside it. Two kinds keep their tag:
+  - a span with anything, even a space or a line break, between it and the text next to it;
+  - a span that holds only a number, since a page's script may read a count back from it.
+- A long block is never cut inside a tag. One whose formatting can't be cut around (a piece longer than one request takes) is sent without its tags.
 - A text whose own words look like tags, in Nook's spelling or as the model sees them, is sent without any. Other HTML written out as text (`<b>`, `<a href=…>`) doesn't count, so a page about HTML keeps its links.
 
 ### Neighbouring links
@@ -135,14 +143,14 @@ A translation keeps its tags only when they are all there, each once, in the sam
 
 Tags the model wrote in another case, with spaces or with quotes (`<A id="1">`) count as Nook's. A closing tag closes the latest open tag of its name, as in HTML, and one with nothing to close stays as text.
 
-### When a reply loses some
+### When it can't keep them
 
-The first of these that fits:
+The first of these that fits. The first one applies even to a reply that kept every tag:
 
 1. **Sent again without tags, for a broken tag:** a reply with more `<` or `>` outside its tags than the source, the rest of a mangled tag (`strayBrackets`), so no tag fragment shows on the page.
 2. **Put back at once** (`repairTags`): a dropped tag whose words came through unchanged (a name or a number, occurring once as whole words) goes back around them. So does a footnote's number (see below).
 3. **Sent again without tags, for lost words:** a reply that kept some tags but left out both ends of another with words in it, or left one empty, may have dropped those words with the tag (`droppedWords`).
-4. **Stripped:** any other. A reply with no tags at all, or a tag left unclosed, most likely kept its words, so the translation goes in as plain text.
+4. **Stripped:** any other, such as one that swapped two tags. A reply with no tags at all, or a tag left unclosed, most likely kept its words, so the translation goes in as plain text.
 
 A text sent again counts as failed if its second reply fails too.
 
@@ -152,11 +160,11 @@ A text sent again counts as failed if its second reply fails too.
 
 A translation that went in without its tags gets them put back where it can, as Wikipedia's Content Translation does (`placeTags`):
 
-- Once no page text waits or is out, the words of each lost tag go to the model on their own, in background requests. One is out at a time, so a slot stays free for new page text.
+- Once all the page's text has been translated, the words of each lost tag go to the model on their own, in background requests. They go one at a time, which leaves room for a second request if the page adds text.
 - Each tag goes around its words' translation (or the words as they were, for a name) where that occurs exactly once as whole words, keeping as many as come in the tags' order. A footnote's number is found as above, and so is the word right before it.
 - A tag that can't be placed stays empty, so the translation's text never changes. The block is written again with the tags that came back.
 
-Until that work is done the indicator says "Formatting…" with its own progress, since closing it stops that work.
+Until this is done the indicator says "Formatting…" with its own progress. Closing the indicator stops it.
 
 ## Writing the translation
 
@@ -171,11 +179,11 @@ Each line of a block is put in on its own, so one that lost its tags doesn't cos
 
 Between its words, a page can have spaces that are text nodes of their own; French Wikipedia puts a no-break space in most quotes and before most colons. Left in place among emptied text they would pile up in front of the next link, since no-break spaces don't collapse.
 
-So one stays only where the translation has a space in that spot, or where the model seems to have lost it (between two tags, two words, or a full stop and a word), and the others are emptied until Show original (`settleSpaces`). These are left alone:
+So such a space stays only where the translation has a space in that spot, or where the model seems to have lost it (between two tags, two words, or a full stop and a word). The others are emptied until Show original (`settleSpaces`). These are always left alone:
 
 - spaces at the ends of a line or of a formatted element, which may indent it;
-- spaces that are more than one between words: several that don't collapse, as in a blank to fill in, or one alone in a link or in an element with a background or border;
-- all those next to one of these, to code or to a picture.
+- spaces that do more than part two words: several in a row that don't collapse, as in a blank to fill in, or one alone in a link or in an element with a background or border;
+- every space next to one of those, to code or to a picture.
 
 ## Show original
 
