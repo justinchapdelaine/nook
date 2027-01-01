@@ -67,6 +67,87 @@ test("repairTags puts back a dropped tag around words that came through unchange
   expect(repairTags(source, "Lisez le guide complet et <b3>ceci</b3>.")).toBeUndefined();
 });
 
+test("repairTags puts a note's number back right after the word it follows", () => {
+  const cities = "d'<a1>Adab</a1>, d'<a2>Umma</a2> et de Nippur<a3>18</a3>.";
+  // Every link, or only the note's, left out.
+  const kept = "from <a1>Adab</a1>, <a2>Umma</a2>, and Nippur<a3>18</a3>.";
+  expect(repairTags(cities, "from Adab, Umma, and Nippur18.")).toBe(kept);
+  expect(repairTags(cities, "from <a1>Adab</a1>, <a2>Umma</a2>, and Nippur18.")).toBe(kept);
+  // A name right before a note's number is a whole word too.
+  expect(repairTags("en <a1>Iran</a1><a2>9</a2>.", "in Iran9.")).toBe("in <a1>Iran</a1><a2>9</a2>.");
+  expect(repairTags("En <a1>1990</a1><a2>3</a2>, le roi", "In 19903, le roi")).toBe(
+    "In <a1>1990</a1><a2>3</a2>, le roi",
+  );
+  // Two notes in a row, one of which kept its tag.
+  expect(repairTags("mot<a1>3</a1><a2>28</a2>", "word328")).toBe("word<a1>3</a1><a2>28</a2>");
+  expect(repairTags("mot<a1>3</a1><a2>28</a2>", "word3<a2>28</a2>")).toBe("word<a1>3</a1><a2>28</a2>");
+});
+
+test("a note's number isn't taken for another number in the text", () => {
+  const note = (source: string, reply: string) => placeTags(source, reply, new Map());
+  expect(note("18 villes, dont Nippur<a1>18</a1>", "Nippur18 and 18 cities")).toBe("Nippur<a1>18</a1> and 18 cities");
+  // Right after a year.
+  expect(note("en 2009<a1>18</a1>, puis 2018", "in 200918, then 2018")).toBe("in 2009<a1>18</a1>, then 2018");
+  // The same note twice: each keeps its place, unless the reply left one out.
+  const twice = "roi<a1>29</a1> puis dieu<a2>29</a2>";
+  expect(note(twice, "king29 then god29")).toBe("king<a1>29</a1> then god<a2>29</a2>");
+  expect(note(twice, "king then god29")).toBeUndefined();
+  expect(note("en 2009.<a1>18</a1> Il a 18 ans", "died.18 He is 18")).toBe("died.<a1>18</a1> He is 18");
+  // Nor for part of a number, in the page or only in the reply.
+  expect(note("à 3,5 km<a1>5</a1>", "3.5 km5 away")).toBe("3.5 km<a1>5</a1> away");
+  expect(note("1 200 villes, dont Nippur<a1>200</a1>", "1,200 cities, Nippur200 too")).toBe(
+    "1,200 cities, Nippur<a1>200</a1> too",
+  );
+  expect(note("Ur<a1>5</a1>, deux millions et demi", "Ur5, 2.5 million")).toBe("Ur<a1>5</a1>, 2.5 million");
+  // With a unit's exponent the same, either could be the note, and no other number is.
+  expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés par 2 rois", "Nippur2, 5 km2 by 2 kings")).toBeUndefined();
+  expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés", "5 km2 excavated at Nippur2")).toBeUndefined();
+  expect(note("5 km<b1>2</b1>, dit Paul<a2>2</a2>", "Paul2 says 5 km2")).toBeUndefined();
+  // Nor when the translation has a unit the page spelled out, and sets the note apart.
+  expect(note("Nippur<a1>2</a1> couvre 5 mètres carrés", "Nippur 2 covers 5 m2")).toBeUndefined();
+  expect(note("Nippur<a1>2</a1> a deux rois", "Nippur2 has 2 kings")).toBeUndefined();
+  // A number that stands apart in the page is no note.
+  expect(note("le <a1>18</a1> mai", "May18")).toBeUndefined();
+});
+
+test("placeTags finds a note's number inside other formatting, and the words before it", () => {
+  const source = "<b1>La ville de <a2>Nippur</a2><a3>18</a3></b1> est grande";
+  const alone = new Map([["La ville de Nippur18", "The city of Nippur18"]]);
+  expect(placeTags(source, "So the city of Nippur18 is big", alone)).toBe(
+    "So <b1>the city of <a2>Nippur</a2><a3>18</a3></b1> is big",
+  );
+});
+
+test("a note's number doesn't cost other tags their place", () => {
+  const place = (source: string, reply: string, alone: [string, string][] = []) =>
+    placeTags(source, reply, new Map(alone));
+  // The note went after the links that follow it in the page.
+  expect(
+    place("Selon Dupont<a1>1</a1>, <a2>Paris</a2> et <a3>Ur</a3> sont grandes", "Paris and Ur are big, says Dupont1"),
+  ).toBe("<a1></a1><a2>Paris</a2> and <a3>Ur</a3> are big, says Dupont1");
+  expect(place("Selon Dupont<a1>1</a1>, <a2>Paris</a2> a 1 fleuve", "Paris has 1 river, says Dupont1")).toBe(
+    "Paris has 1 river, says Dupont<a1>1</a1><a2></a2>",
+  );
+  expect(
+    place("Selon Dupont<a1>1</a1>, <a2>Paris</a2> dépasse <a3>Ur</a3>", "Ur, says Dupont1, is smaller than Paris"),
+  ).toBe("Ur, says Dupont<a1>1</a1>, is smaller than <a2>Paris</a2><a3></a3>");
+  // A linked name comes again with a note, or only the one with a note is linked.
+  const kings = "Nippur is a city. The kings of Nippur18";
+  expect(place("Nippur est une ville. Les rois de <a1>Nippur</a1><a2>18</a2>", kings)).toBe(
+    "Nippur is a city. The kings of <a1>Nippur</a1><a2>18</a2>",
+  );
+  expect(place("Paul<a1>1</a1> est roi, dit <a2>Paul</a2>", "Paul1 is king, he says")).toBe(
+    "Paul<a1>1</a1><a2></a2> is king, he says",
+  );
+  expect(
+    place("<a1>Nippur</a1> est une ville. Les rois de Nippur<a2>18</a2>", "Nippur is a city. The kings of Nippur18"),
+  ).toBe("<a1>Nippur</a1> is a city. The kings of Nippur<a2>18</a2>");
+  // The words translated alone lost the note that is inside the tag.
+  expect(place("<b1>Nippur<a2>18</a2></b1> est grande", "So Nippur18 is big", [["Nippur18", "Nippur"]])).toBe(
+    "So <b1>Nippur<a2>18</a2></b1> is big",
+  );
+});
+
 test("keepTags keeps good tags, repairs what it can and otherwise strips them", () => {
   expect(keepTags("A <b1>B</b1>", "a <b1>b</b1>")).toBe("a <b1>b</b1>");
   expect(keepTags("<a1>Nook</a1> works", "Nook marche")).toBe("<a1>Nook</a1> marche");
