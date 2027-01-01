@@ -330,6 +330,31 @@ test("a page taking out the node that holds a plain-text translation gets the bl
   expect(await text(page, "#formatted")).toBe(original);
 });
 
+test("spaces emptied in a translated block come back when the page writes into one, and on Show original", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  // Two no-break spaces in nodes of their own, which the plain-text translation doesn't need.
+  await page.evaluate(() => {
+    const formatted = document.querySelector("#formatted") as HTMLElement;
+    formatted.innerHTML = "Le <b>chat</b>&nbsp;<i>noir</i>&nbsp;<u>dort</u> droptags sur le canapé du salon";
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await page.evaluate(() => {
+    (document.querySelector("#formatted b")?.nextSibling as Text).data = " gris et ";
+  });
+  await expect
+    .poll(() => text(page, "#formatted"))
+    .toMatch(/^LE CHAT GRIS ET NOIR\sDORT DROPTAGS SUR LE CANAPÉ DU SALON$/);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe("Le chat gris et noir\u00a0dort droptags sur le canapé du salon");
+});
+
 test("a block with many links gets them all back", async ({ page, extensionId, serviceWorker }) => {
   await download(page, extensionId);
   await page.goto("http://example.com/article");

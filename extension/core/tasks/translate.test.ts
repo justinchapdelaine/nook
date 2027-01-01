@@ -185,6 +185,9 @@ test("a reply that copies the prompt is spotted, whole, in part or translated", 
   const example = `Tablets from <a1>Adab</a1>. ${TAG_RULE.slice(TAG_RULE.indexOf("For example"))}`;
   expect(copiesPrompt(TABLETS, cleanerFor(TABLETS)(example))).toBe(true);
   expect(copiesPrompt(TABLETS, "Einige Texte enthalten HTML-Tags wie <a1>…</a1> oder <b2>…</b2>.")).toBe(true);
+  // The same with the dots typed out.
+  const typed = "Einige Texte enthalten HTML-Tags wie <a id=1>...</a> oder <b id=2>...</b>.";
+  expect(copiesPrompt(TABLETS, cleanerFor(TABLETS)(typed))).toBe(true);
 });
 
 test("a translation isn't taken for a copy of the prompt", () => {
@@ -201,6 +204,7 @@ test("a translation isn't taken for a copy of the prompt", () => {
   expect(copiesPrompt(`<a1>1</a1> ${TAG_RULE}`, `<a1>1</a1> ${TAG_RULE}`)).toBe(false);
   expect(copiesPrompt("Pages 1 <a1>…</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
   expect(copiesPrompt("Pages 1 <a1>...</a1> 9", "Pages 1 <a1>…</a1> 9")).toBe(false);
+  expect(copiesPrompt("Pages 1 <a1>…</a1> 9", "Pages 1 <a1>...</a1> 9")).toBe(false);
 });
 
 test("a text whose reply copied the prompt goes again without tags", async () => {

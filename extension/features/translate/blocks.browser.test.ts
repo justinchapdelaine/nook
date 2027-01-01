@@ -287,16 +287,13 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.body.innerHTML).toBe(html);
   });
 
-  test("a space the page keeps at a gap's edge isn't doubled by the translation's own", () => {
+  test("a page's space at a gap's edge stays where the translation has one too, not doubled, or before a colon without", () => {
     const html = `<p><b><a href="#">6</a> <a href="#">décembre</a></b><span>\u00a0</span>: le <a href="#">parti</a> gagne.</p>`;
     const [block] = page(html);
-    for (const reply of [
-      "<b1><a2>6</a2> <a3>December</a3></b1> : the <a4>party</a4> wins.",
-      "<b1><a2>6</a2> <a3>December</a3></b1>: the <a4>party</a4> wins.",
-    ]) {
-      setTranslation(block as Block, reply);
-      expect(document.querySelector("p")?.textContent).toBe("6 December\u00a0: the party wins.");
-    }
+    setTranslation(block as Block, "<b1><a2>6</a2> <a3>December</a3></b1> : the <a4>party</a4> wins.");
+    expect(document.querySelector("p")?.textContent).toBe("6 December\u00a0: the party wins.");
+    setTranslation(block as Block, "<b1><a2>6</a2> <a3>December</a3></b1>: the <a4>party</a4> wins.");
+    expect(document.querySelector("p")?.textContent).toBe("6 December: the party wins.");
     restoreOriginal(block as Block);
     expect(document.body.innerHTML).toBe(html.replace("\u00a0", "&nbsp;"));
   });
@@ -305,12 +302,197 @@ describe("setTranslation and restoreOriginal", () => {
     const html = `<li><a href="#">5 décembre</a><span>\u00a0</span>: en <a href="#">Gambie</a>, réélu.</li>`;
     const [block] = page(html);
     setTranslation(block as Block, "<a1></a1>5 December : in <a2>Gambia</a2>, re-elected.");
-    expect(document.querySelector("li")?.textContent).toBe("5 December : in\u00a0Gambia, re-elected.");
+    expect(document.querySelector("li")?.textContent).toBe("5 December : in Gambia, re-elected.");
     // A tag left empty after the page's space: the words that follow it don't add a second.
     setTranslation(block as Block, "<a1>5 December</a1><a2></a2> : in Gambia, re-elected.");
-    expect(document.querySelector("li")?.textContent).toBe("5 December\u00a0: in Gambia, re-elected.");
+    expect(document.querySelector("li")?.textContent).toBe("5 December : in Gambia, re-elected.");
     restoreOriginal(block as Block);
     expect(document.body.innerHTML).toBe(html.replace("\u00a0", "&nbsp;"));
+  });
+
+  test("the page's no-break spaces don't pile up where text was emptied, or stay inside quotes, and all come back", () => {
+    const s = "<span>&nbsp;</span>";
+    const html = `<p><b>Sargon</b> («${s}Roi légitime${s}»${s}; «${s}loyal${s}») fonde l'<a href="#">empire</a>, dit «${s}<a href="#">impérial</a>${s}».</p>`;
+    const [block] = page(html);
+    const text = () => document.querySelector("p")?.textContent;
+    for (const reply of [
+      '<b1>Sargon</b1> ("legitimate", "loyal") founds the <a2>empire</a2>, called "<a3>imperial</a3>".',
+      // Every tag lost, then one found again.
+      'Sargon ("legitimate", "loyal") founds the empire, called "imperial".',
+      '<b1></b1><a2></a2>Sargon ("legitimate", "loyal") founds the empire, called "<a3>imperial</a3>".',
+    ]) {
+      setTranslation(block as Block, reply);
+      expect(text()).toBe('Sargon ("legitimate", "loyal") founds the empire, called "imperial".');
+    }
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
+  test("a page's space between two words stays when the translation lost it", () => {
+    const [block] = page(`<p>Le <b>roi</b>\u00a0<a href="#">Sargon</a> règne</p>`);
+    setTranslation(block as Block, "King<b1> king</b1><a2>Sargon</a2> reigns");
+    expect(document.querySelector("p")?.textContent).toBe("King king\u00a0Sargon reigns");
+  });
+
+  test("a page's space between two links stays when the translation lost it, whatever is on either side", () => {
+    const [block] = page(`<p>Note <a href="#">Bonjour.</a> <a href="#">Salut !</a> <i>Fin</i> ici</p>`);
+    setTranslation(block as Block, "Note <a1>Hello.</a1><a2>こんにちは</a2><b3>終わり</b3> here");
+    expect(document.querySelector("p")?.textContent).toBe("Note Hello. こんにちは 終わり here");
+  });
+
+  test("a blank to fill in and a line's indent keep their width, and a space that doesn't show isn't the one kept", () => {
+    const s = "\u00a0";
+    for (const [html, reply, shown] of [
+      [
+        `<b>Nom :</b> <u>${s}${s}${s}</u> <b>Prénom :</b> ici`,
+        "<b1>Name:</b1> <b2>First name:</b2> here",
+        `Name: ${s}${s}${s} First name: here`,
+      ],
+      [
+        `Liste :<br><span>${s}</span><span>${s}</span><b>Un</b> chat`,
+        "List:\n<b1>One</b1> cat",
+        `List:${s}${s}One cat`,
+      ],
+      [
+        `<b>Un</b><span style="font-size: 0">${s}</span> <i>mot</i> ici`,
+        "<b1>A</b1> <b2>word</b2> here",
+        `A${s} word here`,
+      ],
+      [
+        `<span style="white-space: pre-wrap"><b>Nom :</b> <u>     </u> <b>Prénom :</b> ici</span>`,
+        "<b1>Name:</b1> <b2>First name:</b2> here",
+        "Name:       First name: here",
+      ],
+      [
+        `<a href="#">Rouge</a> <span style="background: red"><!-- -->${s}</span> <a href="#">Bleu</a> ici`,
+        "<a1>Red</a1> <a2>Blue</a2> here",
+        `Red ${s} Blue here`,
+      ],
+    ] as const) {
+      const [block] = page(`<p>${html}</p>`);
+      setTranslation(block as Block, reply);
+      expect(document.querySelector("p")?.textContent).toBe(shown);
+    }
+  });
+
+  test("spaces next to code or a picture stay, so it isn't stuck to the words around it", () => {
+    for (const [html, reply, shown] of [
+      [
+        `Voir <a href="#">Installer</a> <code>npm</code> <a href="#">ici</a> donc`,
+        "See <a1>Install</a1> <a2>here</a2> so",
+        "See Install npm here so",
+      ],
+      [
+        `Voir <a href="#">Installer</a> <code>npm</code>: voir <a href="#">ici</a>`,
+        "See <a1>Install</a1>: see <a2>here</a2>",
+        "See Install npm: see here",
+      ],
+      [
+        `Voir <a href="#">Installer</a> <code>npm</code> est <a href="#">ici</a>`,
+        "See <a1>Install</a1> is <a2>here</a2>",
+        "See Install npm is here",
+      ],
+      [
+        `<b>Lancez</b> <code>npm</code><br style="display:none"> puis <a href="#">ici</a>`,
+        "<b1>Run</b1> then <a2>here</a2>",
+        "Run npm then here",
+      ],
+      [
+        `<a href="#">Un</a> ou <code>x</code> ou <a href="#">Deux</a> ici`,
+        "<a1>One</a1> <a2>Two</a2> here",
+        "One xTwo here",
+      ],
+      [
+        `<b>Nom</b><span style="position: relative">\u00a0</span>: <a href="#">Sargon</a> dort`,
+        "<b1>Name</b1>: <a2>Sargon</a2> sleeps",
+        "Name: Sargon sleeps",
+      ],
+      [`Lancez <b>npm</b> <code>install</code> <i>maintenant</i>`, "Run npm now", "Run npm now install "],
+      [
+        `Le <a href="#">roi</a>\u00a0<style></style>\u00a0<a href="#">Sargon</a> dort`,
+        "The <a1>king</a1> <a2>Sargon</a2> sleeps",
+        "The king\u00a0Sargon sleeps",
+      ],
+    ] as const) {
+      const [block] = page(`<p>${html}</p>`);
+      const before = document.body.innerHTML;
+      setTranslation(block as Block, reply);
+      expect(document.querySelector("p")?.textContent).toBe(shown);
+      restoreOriginal(block as Block);
+      expect(document.body.innerHTML).toBe(before);
+    }
+  });
+
+  test("code or a picture between two links doesn't change what is sent", () => {
+    const [block] = page(`<p>Le <a href="#">roi</a><img alt=""><a href="#">Sargon</a> et<code>x</code> lui</p>`);
+    expect(block?.lines[0]?.source).toBe("Le <a1>roi</a1><a2>Sargon</a2> et lui");
+  });
+
+  test("a picture on a line of its own still ends the text before it", () => {
+    const blocks = page(`<div>Texte avant <img alt="" style="display: block"> texte après</div>`);
+    expect(blocks.map((b) => b.text)).toEqual(["Texte avant", "texte après"]);
+  });
+
+  test("a page's space after a full stop or before a bracket stays when the translation lost it", () => {
+    const [block] = page(`<p><b>Attention !</b> <span>Le chat</span> <a href="#">dort</a></p>`);
+    setTranslation(block as Block, "<b1>Warning!</b1>The cat <a2>sleeps</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("Warning! The cat sleeps");
+    setTranslation(block as Block, "<b1>Warning</b1>(the cat)<a2>sleeps</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("Warning (the cat) sleeps");
+    setTranslation(block as Block, "<b1>Warning</b1>: the cat <a2>sleeps</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("Warning: the cat sleeps");
+    // A word ending in a vowel sign, as many do in Hindi.
+    setTranslation(block as Block, "<b1>चेतावनी</b1>बिल्ली <a2>सोती है</a2>");
+    expect(document.querySelector("p")?.textContent).toBe("चेतावनी बिल्ली सोती है");
+  });
+
+  test("a space the page took out while it was emptied gets its text back", () => {
+    const html = `<p>Le <a href="#">roi</a> <span>grand</span> <b>Sargon</b> dort</p>`;
+    for (const takeOut of [(_: Text) => document.querySelector("p")?.normalize(), (space: Text) => space.remove()]) {
+      const [block] = page(html);
+      setTranslation(block as Block, "The <a1>king</a1>, great <b2>Sargon</b2> sleeps");
+      const [space] = block?.emptied.keys() ?? [];
+      takeOut(space as Text);
+      expect((space as Text).isConnected).toBe(false);
+      restoreOriginal(block as Block, new Set([space as Text]));
+      expect(document.body.innerHTML).toBe(html);
+    }
+    // Two in a row, which normalize() takes out together.
+    page(`<p>Le <a href="#">roi</a><b>Sargon</b> dort</p>`);
+    document.querySelector("a")?.after(" ", "\u00a0");
+    const [row] = collectBlocks(document.body);
+    setTranslation(row as Block, "The <a1>king</a1>, <b2>Sargon</b2> sleeps");
+    const spaces = [...(row?.emptied.keys() ?? [])];
+    document.querySelector("p")?.normalize();
+    restoreOriginal(row as Block, new Set(spaces));
+    expect(document.querySelector("p")?.textContent).toBe("Le roi \u00a0Sargon dort");
+    // One next to a node Nook added.
+    const plain = `<p>Le <a href="#">roi</a> <span>dort</span><span> bien</span></p>`;
+    const [beside] = page(plain);
+    setTranslation(beside as Block, "The <a1>king</a1>, asleep");
+    expect(beside?.added).toHaveLength(1);
+    const [gone] = beside?.emptied.keys() ?? [];
+    (gone as Text).remove();
+    restoreOriginal(beside as Block, new Set([gone as Text]));
+    expect(document.body.innerHTML).toBe(plain);
+    // The page also changed what stood next to it: the text comes back, but the page keeps its place.
+    const [block] = page(html);
+    setTranslation(block as Block, "The <a1>king</a1>, great <b2>Sargon</b2> sleeps");
+    const [space] = block?.emptied.keys() ?? [];
+    (space as Text).remove();
+    document.querySelector("span")?.remove();
+    restoreOriginal(block as Block, new Set([space as Text]));
+    expect((space as Text).data).toBe(" ");
+    expect((space as Text).isConnected).toBe(false);
+  });
+
+  test("a page writing into a space Nook emptied keeps what it wrote", () => {
+    const [block] = page(`<p>Un <b>deux</b> <i>trois</i></p>`);
+    setTranslation(block as Block, "One two three");
+    const [space] = block?.emptied.keys() ?? [];
+    (space as Text).data = " et ";
+    restoreOriginal(block as Block, new Set([space as Text]));
+    expect(document.body.innerHTML).toBe("<p>Un <b>deux</b> et <i>trois</i></p>");
   });
 
   test("new text after a block's last tag goes before the page's space there, with its own space kept", () => {
@@ -338,7 +520,7 @@ describe("setTranslation and restoreOriginal", () => {
     const html = `<p>Un <b>rouge</b> <a href="#">vélo</a></p>`;
     const [block] = page(html);
     setTranslation(block as Block, "A <a2>bike</a2> that is <b1>red</b1>");
-    expect(document.body.innerHTML).toBe(`<p>A bike that is red<b></b> <a href="#"></a></p>`);
+    expect(document.body.innerHTML).toBe(`<p>A bike that is red<b></b><a href="#"></a></p>`);
     restoreOriginal(block as Block);
     expect(document.body.innerHTML).toBe(html);
   });
@@ -358,10 +540,10 @@ describe("setTranslation and restoreOriginal", () => {
     const [block] = page(html);
     const bold = document.querySelector("b");
     setTranslation(block as Block, "The cat is very tired.");
-    expect(document.body.innerHTML).toBe(`<p>The cat is very tired.<b></b> <a href="#"></a></p>`);
+    expect(document.body.innerHTML).toBe(`<p>The cat is very tired.<b></b><a href="#"></a></p>`);
     // Translating again replaces the added node.
     setTranslation(block as Block, "The cat is tired.");
-    expect(document.body.innerHTML).toBe(`<p>The cat is tired.<b></b> <a href="#"></a></p>`);
+    expect(document.body.innerHTML).toBe(`<p>The cat is tired.<b></b><a href="#"></a></p>`);
     restoreOriginal(block as Block);
     expect(document.body.innerHTML).toBe(html);
     expect(document.querySelector("b")).toBe(bold);

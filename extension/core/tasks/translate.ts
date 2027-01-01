@@ -64,13 +64,14 @@ const RULE_MARKS = [
  * Whether a reply holds part of the prompt that `source` doesn't: now and
  * then the model translates or copies it along with the text. The tag rule
  * counts only for a text with tags, whose prompt has it: a page about HTML
- * may well have a sentence of it as its own translation. Dots count as "…",
- * as a translation may write a link of them.
+ * may well have a sentence of it as its own translation. Dots count as "…"
+ * in both, as a model may write either.
  */
 export function copiesPrompt(source: string, reply: string): boolean {
-  const own = source.replace(/\.{3,}|…+/g, "…");
+  const oneDots = (text: string) => text.replace(/\.{3,}|…+/g, "…");
+  const [own, copy] = [oneDots(source), oneDots(reply)];
   return [REPLY_RULE, ...(hasTags(source) ? RULE_MARKS : [])].some(
-    (mark) => reply.includes(mark) && !own.includes(mark),
+    (mark) => copy.includes(mark) && !own.includes(mark),
   );
 }
 
