@@ -16,9 +16,12 @@ How Nook translates a whole page in place and puts it back. This is the current 
 | Put a translation in the page and take it out | `extension/features/translate/write-blocks.ts` |
 | Show progress | `extension/features/translate/indicator.ts` |
 
-The prompt, the token limit and the repetition guard are shared with Translate selection, and described [there](architecture.md#translate-selection).
+The prompt, the token limit and the repetition guard are shared with Translate selection, and are described under [Translate selection](architecture.md#translate-selection).
 
-Two rules hold throughout: the page's elements never move and are never rebuilt, only the text in them changes; and model output only ever goes into text nodes: its tags are read with a pattern, never parsed as HTML.
+Two rules hold throughout:
+
+- The page's elements are never moved or rebuilt. Only the text in them changes.
+- Model output only ever goes into text nodes. Its tags are read with a pattern, never parsed as HTML.
 
 ## Starting it
 
@@ -54,9 +57,9 @@ At the start the page is walked once: its nodes are listed in one go, then their
 
 ## Language
 
-- **The page's** is detected on a sample of its blocks (2,000 characters), with the `lang` attribute as the fallback. An attribute naming the target isn't taken as the source.
+- **The page's language** is detected on a sample of its blocks (2,000 characters), with the `lang` attribute as the fallback. An attribute naming the target isn't taken as the source.
 - **A page already in the target language** says so in the indicator and stops, when its sample is reliably in that language. The `lang` attribute alone never stops it, since many sites set it whatever they say.
-- **Each block's** is detected again when it is first in line: one reliably in the target language is skipped, and one reliably in another language is translated from that. Short text often isn't reliable, so it counts as the page's language rather than being skipped.
+- **Each block's language** is detected again when its turn comes: a block reliably in the target language is skipped, and one reliably in another language is translated from that. Short text often isn't reliable, so it counts as the page's language rather than being skipped.
 - Each distinct text is detected once, so repeated text such as menu items costs one detection.
 
 ## Order
@@ -80,8 +83,8 @@ A sentence may run over a line break, and comes out wrong when each line is sent
 The number of lines in the reply says how to put it back (`settleLines`):
 
 - **As many as were sent:** they are put in line for line.
-- **A single one,** unless the lines are bulleted or numbered items: a sentence that ran on. Its words are laid out over the same lines, each getting its share (`spread` in `lines.ts`). So is a reply with a line for each sentence of running text.
-- **Any other number:** the lines are halved and each half is sent on its own.
+- **Only one:** the lines were a sentence that ran on. The reply's words are laid out over the same lines, each getting its share (`spread` in `lines.ts`). A reply with a line for each sentence of running text is laid out the same way.
+- **Any other number,** or only one for a list with bullets or numbers: the lines are halved and each half is sent on its own.
 
 Lines that fail together are halved once, and what fails again keeps its original.
 
@@ -89,13 +92,13 @@ Lines that fail together are halved once, and what fails again keeps its origina
 
 A line over 400 characters is cut at sentence boundaries (`Intl.Segmenter`) into pieces of up to 400 where it can be, sent one by one and joined again (with no spaces in Japanese and Chinese).
 
-`Intl.Segmenter` also ends a sentence after an initial, a short form or a day's number ("Selon A. | Westenholz", "16. | März"), and the model may then drop the name. So an end after a word of up to four letters, or a number of one or two digits, is in doubt (`endsInDoubt`). The cut goes to the last sure end within 400 characters, else the next one within 800, else one in doubt.
+`Intl.Segmenter` also ends a sentence after an initial, a short form or a day's number ("Selon A. | Westenholz", "16. | März"), and the model may then drop the name. So Nook doubts an end that follows a word of up to four letters or a number of one or two digits (`endsInDoubt`). It cuts at the last sure end within 400 characters, or else at the next sure one within 800. Failing both, it cuts at a doubtful one.
 
 A single sentence over 400 characters stays whole, up to the 1,200 a request takes. Past 1,200, a text without tags is cut wherever it must be, and one with tags is sent without them (see [Fewer tags go astray](#fewer-tags-go-astray)).
 
 ## Checking a reply
 
-A reply checks out when it isn't empty, isn't in the wrong writing system, and was translated. One that doesn't is asked for once more, as [for a selection](architecture.md#translate-selection), at a slightly higher temperature, since the same request would get the same reply. The checks are the same. When that one fails too, or a reply was cut short (at the length limit, or by the repetition guard), the text counts as failed and keeps its original, rather than losing the rest of it.
+A reply checks out when it isn't empty, isn't in the wrong writing system, and was translated. If a reply fails, the text is sent once more, as [for a selection](architecture.md#translate-selection), at a slightly higher temperature, since the same request would get the same reply. The second reply gets the same checks. When it fails too, or a reply was cut short (at the length limit, or by the repetition guard), the text counts as failed and keeps its original, rather than losing the rest of it.
 
 - **Was it translated?** It fails when most of its words are the source's as written and it is still reliably in the source language. Names, the same in every language, aren't reliably in any.
 - **Writing system** (`scripts.ts`). This catches small models drifting into a language they saw a lot in training. A translation may use the target language's script, scripts already in the source, and Latin; a letter from any other script fails it. Where Japanese or Korean was asked for, 20 or more Chinese characters with no kana or Hangul fail it too, unless the reply is a list (items set apart by 、, a middle dot or line breaks, with no sentence punctuation), as Japanese can write a list of names in kanji alone.
@@ -129,7 +132,7 @@ The prompt has the tag rule only when a text has tags. It asks the model to tran
 
 The model keeps tags, and so the words in them, in the page's order: "physicien" and "allemand" as two links came back as "physicist German". So two or three neighbouring links with only a space between them, each after the first starting with a small letter, are sent as one link (`joinLinks`).
 
-These are lists or menus, or can't be told from one, so their links stay apart:
+Some neighbouring links are a list or a menu, or can't be told from one, so these stay apart:
 
 - longer runs, and links on separate lines;
 - links with code, a picture or a footnote between them, or with other formatting inside one of them;
@@ -146,11 +149,11 @@ Tags the model wrote in another case, with spaces or with quotes (`<A id="1">`) 
 
 ### When it can't keep them
 
-The first of these that fits. The first one applies even to a reply that kept every tag:
+Nook does the first of these that fits. The first one applies even to a reply that kept every tag:
 
-1. **Sent again without tags, for a broken tag:** a reply with more `<` or `>` outside its tags than the source, the rest of a mangled tag (`strayBrackets`), so no tag fragment shows on the page.
+1. **Sent again without tags, for a broken tag:** when the reply has more `<` or `>` outside its tags than the source (`strayBrackets`). The extra ones are left from a mangled tag, and would show on the page.
 2. **Put back at once** (`repairTags`): a dropped tag whose words came through unchanged (a name or a number, occurring once as whole words) goes back around them. So does a footnote's number (see below).
-3. **Sent again without tags, for lost words:** a reply that kept some tags but left out both ends of another with words in it, or left one empty, may have dropped those words with the tag (`droppedWords`).
+3. **Sent again without tags, for lost words:** when the reply kept some tags but left out both ends of another with words in it, or left one empty. It may have dropped those words with the tag (`droppedWords`).
 4. **Stripped:** any other, such as one that swapped two tags. A reply with no tags at all, or a tag left unclosed, most likely kept its words, so the translation goes in as plain text.
 
 A text sent again counts as failed if its second reply fails too.
@@ -186,7 +189,7 @@ So such a space stays only where the translation has a space in that spot, or wh
 - spaces that do more than part two words: several in a row that don't collapse, as in a blank to fill in, or one alone in a link or in an element with a background or border;
 - every space next to one of those, to code or to a picture.
 
-A line whose translation goes in without its tags has one text of its own, with its own spaces. So there all the page's spaces between the line's words are emptied, apart from the last two kinds above.
+A translation without its tags goes in as one piece that already has its spaces. So all the page's spaces between that line's words are emptied, apart from the last two kinds above.
 
 ## Show original
 
