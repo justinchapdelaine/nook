@@ -4,7 +4,8 @@
 // so the number of lines in its reply says which it was, for any language
 // and any site. Pure functions, so they run in Node.
 import { flatten } from "./budget";
-import { allTags, CJK, parseTags, SPACELESS, stripTags, TAG } from "./tags";
+import { allTags, parseTags, stripTags, TAG } from "./tags";
+import { CJK, SPACELESS } from "./text";
 
 /** A reply's lines, without blank ones. */
 export const replyLines = (text: string) => text.split("\n").map(flatten).filter(Boolean);
