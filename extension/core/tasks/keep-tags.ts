@@ -12,12 +12,12 @@ import {
   looksLikeTags,
   parseTags,
   plainOf,
+  stripAllTags,
   stripTags,
   subtags,
   TAG,
   tag,
   tidyTags,
-  WIRE_TAG,
   wrap,
 } from "./tags";
 import { sameWord } from "./text";
@@ -194,8 +194,7 @@ export function droppedWords(source: string, translation: string): boolean {
  */
 export function keepTags(source: string, translation: string): string | undefined {
   // Text that looks like tags in a source sent without any is the page's own, and stays.
-  // Stripped too: a closing tag the reply wrote with nothing to close, left as written by fromWire.
-  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripTags(translation).replace(WIRE_TAG, "");
+  if (!hasTags(source)) return looksLikeTags(source) ? translation : stripAllTags(translation);
   const tidied = tidyTags(translation);
   const check = checkTags(source, tidied);
   if (!check.ok && check.problem === "source") return translation;

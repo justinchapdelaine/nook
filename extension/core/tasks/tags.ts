@@ -21,7 +21,7 @@ export const wrap = ({ kind, id }: { kind: TagKind; id: number }, text: string) 
 /**
  * A space in a tagged text between links that don't sit next to each other in
  * the page, such as those on either side of a picture, which are never one
- * phrase (see onePhrase). It is whitespace, sent as a plain space (see settleBlock), and
+ * phrase (see onePhrase in link-phrases.ts). It is whitespace, sent as a plain space (see settleBlock), and
  * not "\n", where Intl.Segmenter would end a sentence.
  */
 export const APART = "\v";
@@ -43,7 +43,7 @@ export function openTags(text: string): number {
 const LOOSE_TAG = /<\s*(\/?)\s*([ab])\s*([1-9]\d*)\s*>/gi;
 
 /** A tag as the model writes it back (see toWire), in any case and spacing, with or without quotes around the id. */
-export const WIRE_TAG = /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi;
+const WIRE_TAG = /<\s*([ab])\s+id\s*=\s*["']?([1-9]\d*)["']?\s*>|<\s*\/\s*([ab])\s*>/gi;
 
 /**
  * Whether text has anything a reply's tags could be read as, in Nook's
@@ -55,6 +55,9 @@ export const looksLikeTags = (text: string) => text.search(LOOSE_TAG) >= 0 || te
 
 /** The text with every tag taken out, however the model spelled it. */
 export const stripTags = (text: string) => text.replace(LOOSE_TAG, "");
+
+/** The same for a reply to a text sent without tags: a closing tag with nothing to close, which fromWire leaves as written, goes too. */
+export const stripAllTags = (text: string) => stripTags(text).replace(WIRE_TAG, "");
 
 /** A reply with its tags spelled as Nook sent them. */
 export const tidyTags = (text: string) =>
@@ -85,7 +88,7 @@ export const wireable = (text: string) => !("problem" in parseTags(text));
  * A reply written with toWire's tags, in Nook's own: a closing tag closes
  * the latest open tag of its name, as in HTML. A closing tag with nothing to
  * close stays as written, so its brackets send the text again without tags
- * (see strayBrackets). Tags already in Nook's spelling pass through.
+ * (see strayBrackets in keep-tags.ts). Tags already in Nook's spelling pass through.
  */
 export function fromWire(reply: string): string {
   const open: { kind: TagKind; id: number }[] = [];

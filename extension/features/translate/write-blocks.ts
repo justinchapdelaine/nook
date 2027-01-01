@@ -154,7 +154,7 @@ function inPlace(slot: Slot): boolean {
  * Settles a run of the page's spaces: keeps the first when one is `needed`,
  * and empties the rest, since no-break spaces don't collapse and would pile
  * up. At an end of the slot all of them stay, as they may indent a line, and
- * so do those around something that stays (see Fixed). Returns whether one
+ * so do those around something that stays (see Fixed in blocks.ts). Returns whether one
  * was kept next to the words (`beside` is its place in the run), which then
  * stands for the translation's own.
  */
@@ -203,7 +203,7 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
     let text = texts[i] ?? "";
     let held = "";
     const parts = gap.filter(isText);
-    // Text for several nodes goes in one directly in the slot, not in a plain span among them (see looksPlain): one that
+    // Text for several nodes goes in one directly in the slot, not in a plain span among them (see looksPlain in blocks.ts): one that
     // keeps its few words on one line would then hold them all. With none, a node is added before them.
     let first: Part | Text | undefined =
       parts.length > 1 ? parts.find((p) => p.node.parentNode === slot.inner) : parts[0];

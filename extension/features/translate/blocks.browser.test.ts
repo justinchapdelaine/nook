@@ -12,7 +12,7 @@ const page = (html: string) => {
   return collectBlocks(document.body);
 };
 
-/** A block's text to translate and its translation, with "\n" between its lines. */
+/** A block's text to translate, with "\n" between its lines. */
 const sourceOf = (block: Block) => block.lines.map((line) => line.source).join("\n");
 
 describe("collectBlocks", () => {

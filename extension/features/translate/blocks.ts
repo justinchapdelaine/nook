@@ -103,7 +103,7 @@ interface Space {
  * it: code, a picture, or a space that is more than one between words (see
  * isWide and isDrawn). `fixed` is the text it counts as.
  */
-export interface Fixed {
+interface Fixed {
   fixed: "" | " ";
 }
 
