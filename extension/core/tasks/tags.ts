@@ -255,7 +255,7 @@ const numbersIn = (text: string): NumberIn[] =>
   });
 
 /** A tag around a number alone, and the closing tags right before it. */
-const NUMBER_TAG = /((?:<\/[ab]\d+>)*)<[ab]([1-9]\d*)>(\p{Nd}+)(?=\s*<\/)/gu;
+const NUMBER_TAG = /((?:<\/[ab]\d+>)*)<([ab])([1-9]\d*)>(\p{Nd}+)(?=\s*<\/)/gu;
 
 /** Where the numbers that stand right against the text before them went in a reply, as a footnote's does. */
 interface Notes {
@@ -269,33 +269,39 @@ interface Notes {
  * Finds the notes of `source` in `reply`, a reply without its tags. Nothing
  * sets a note's number apart there ("Nippur18"), so it is known only from
  * how it stood in the source: the reply must have that number right against
- * text as many times, and only as notes, whose order then doesn't matter
- * (not "km2"). Digits that touch are one number, such as the year and the
- * note in "200918", or two notes in a row. A note not found that way is left
- * to be looked for as other words are, if its number is the only such one.
+ * text as many times, and only as notes of one kind, whose order then
+ * doesn't matter (not "km2"). Digits that touch are one number, such as the
+ * year and the note in "200918", or two notes in a row. A note not found that
+ * way is left to be looked for as other words are, if it can't be mixed up
+ * with another number.
  */
 function findNotes(source: string, reply: string): Notes {
   const [inSource, inReply] = [numbersIn(stripTags(source)), numbersIn(reply)];
-  const notes = [...source.matchAll(NUMBER_TAG)].flatMap(({ index, 1: closing = "", 2: id, 3: number = "" }) => {
-    const before = stripTags(source.slice(0, index));
-    if (!AFTER_TEXT.test(before)) return [];
-    // The whole number the note is in, which starts earlier when the text before ends in digits.
-    const own = inSource.findLast((each) => each.index <= before.length) as NumberIn;
-    return [{ id: Number(id), number, closing, own, offset: before.length - own.index }];
-  });
-  const noted = new Set(notes.map(({ own }) => own));
+  const notes = [...source.matchAll(NUMBER_TAG)].flatMap(
+    ({ index, 1: closing = "", 2: kind, 3: id, 4: number = "" }) => {
+      const before = stripTags(source.slice(0, index));
+      if (!AFTER_TEXT.test(before)) return [];
+      // The whole number the note is in, which starts earlier when the text before ends in digits.
+      const own = inSource.findLast((each) => each.index <= before.length) as NumberIn;
+      return [{ id: Number(id), kind, number, closing, own, offset: before.length - own.index }];
+    },
+  );
   const found: Notes = { places: new Map(), next: new Map() };
-  for (const { id, number, closing, own, offset } of notes) {
+  for (const { id, kind, number, closing, own, offset } of notes) {
     // A note after a year and a full stop, or after another note and a comma, may follow a word in the reply.
     const alike = ({ digits, after }: NumberIn) =>
       digits === own.digits && (after === own.after || (own.after === "number" && after === "text"));
     const [was, now] = [inSource.filter(alike), inReply.filter(alike)];
     const match = now[was.indexOf(own)];
-    if (match && was.length === now.length && was.every((each) => noted.has(each))) {
+    const areNotes = was.every((each) => notes.some((note) => note.own === each && note.kind === kind));
+    // One more that stands apart may be the note, and the one against text new ("5 m2" for "5 mètres carrés").
+    const apart = (numbers: NumberIn[]) =>
+      numbers.filter((n) => n.digits === own.digits && n.after === "nothing").length;
+    if (match && was.length === now.length && areNotes && apart(inReply) <= apart(inSource)) {
       const place = match.index + offset;
       found.places.set(id, place);
       for (const [, , , before] of closing.matchAll(TAG)) found.next.set(Number(before), place);
-    } else if (now.length > was.length || inSource.some((each) => each !== own && each.digits === number)) {
+    } else if (match || inSource.some((each) => each !== own && each.digits === number)) {
       found.places.set(id, undefined);
     }
   }

@@ -102,6 +102,10 @@ test("a note's number isn't taken for another number in the text", () => {
   // With a unit's exponent the same, either could be the note, and no other number is.
   expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés par 2 rois", "Nippur2, 5 km2 by 2 kings")).toBeUndefined();
   expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés", "5 km2 excavated at Nippur2")).toBeUndefined();
+  expect(note("5 km<b1>2</b1>, dit Paul<a2>2</a2>", "Paul2 says 5 km2")).toBeUndefined();
+  // Nor when the translation has a unit the page spelled out, and sets the note apart.
+  expect(note("Nippur<a1>2</a1> couvre 5 mètres carrés", "Nippur 2 covers 5 m2")).toBeUndefined();
+  expect(note("Nippur<a1>2</a1> a deux rois", "Nippur2 has 2 kings")).toBeUndefined();
   // A number that stands apart in the page is no note.
   expect(note("le <a1>18</a1> mai", "May18")).toBeUndefined();
 });
