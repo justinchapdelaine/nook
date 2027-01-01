@@ -275,25 +275,23 @@ interface Notes {
  * to be looked for as other words are, if its number is the only such one.
  */
 function findNotes(source: string, reply: string): Notes {
-  const original = stripTags(source);
+  const [inSource, inReply] = [numbersIn(stripTags(source)), numbersIn(reply)];
   const notes = [...source.matchAll(NUMBER_TAG)].flatMap(({ index, 1: closing = "", 2: id, 3: number = "" }) => {
     const before = stripTags(source.slice(0, index));
-    // The whole number starts earlier when the text before ends in digits.
-    const start = before.search(/\p{Nd}*$/u);
-    return AFTER_TEXT.test(before) ? [{ id: Number(id), number, closing, start, offset: before.length - start }] : [];
+    if (!AFTER_TEXT.test(before)) return [];
+    // The whole number the note is in, which starts earlier when the text before ends in digits.
+    const own = inSource.findLast((each) => each.index <= before.length) as NumberIn;
+    return [{ id: Number(id), number, closing, own, offset: before.length - own.index }];
   });
-  const starts = new Set(notes.map(({ start }) => start));
-  const [inSource, inReply] = [numbersIn(original), numbersIn(reply)];
+  const noted = new Set(notes.map(({ own }) => own));
   const found: Notes = { places: new Map(), next: new Map() };
-  for (const { id, number, closing, start, offset } of notes) {
-    // A note's number is in the source, so this finds one.
-    const own = inSource.find(({ index }) => index === start) as NumberIn;
+  for (const { id, number, closing, own, offset } of notes) {
     // A note after a year and a full stop, or after another note and a comma, may follow a word in the reply.
     const alike = ({ digits, after }: NumberIn) =>
       digits === own.digits && (after === own.after || (own.after === "number" && after === "text"));
     const [was, now] = [inSource.filter(alike), inReply.filter(alike)];
     const match = now[was.indexOf(own)];
-    if (match && was.length === now.length && was.every(({ index }) => starts.has(index))) {
+    if (match && was.length === now.length && was.every((each) => noted.has(each))) {
       const place = match.index + offset;
       found.places.set(id, place);
       for (const [, , , before] of closing.matchAll(TAG)) found.next.set(Number(before), place);
@@ -312,16 +310,18 @@ function placeWithTags(text: string, place: number | undefined): number | undefi
   return at;
 }
 
+/** Where `needle` stands in `text` right before a note's place (see Notes), when there is a note and it does. */
+function placeBefore(text: string, needle: string, note: number | undefined): number | undefined {
+  if (note === undefined || !text.endsWith(needle, note)) return undefined;
+  const at = note - needle.length;
+  return sameWord(text[at - 1], needle[0]) ? undefined : at;
+}
+
 /**
  * Where `needle` occurs in `text` as whole words, outside any tag, if it
- * occurs exactly once. Words with a note right after them in the source are
- * first looked for right before it (`note`, see Notes).
+ * occurs exactly once.
  */
-function onlyPlace(text: string, needle: string, note?: number): number | undefined {
-  if (note !== undefined && text.slice(0, note).endsWith(needle)) {
-    const at = note - needle.length;
-    if (!sameWord(text[at - 1], needle[0])) return at;
-  }
+function onlyPlace(text: string, needle: string): number | undefined {
   const tagSpans = [...text.matchAll(TAG)].map((m) => [m.index, m.index + m[0].length] as const);
   const places: number[] = [];
   for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
@@ -354,7 +354,7 @@ export function repairTags(source: string, translation: string): string | undefi
     if (!words || subtags(node).length > 0) return undefined;
     const at = notes.places.has(node.id)
       ? placeWithTags(repaired, notes.places.get(node.id))
-      : onlyPlace(repaired, words, placeWithTags(repaired, notes.next.get(node.id)));
+      : (placeBefore(repaired, words, placeWithTags(repaired, notes.next.get(node.id))) ?? onlyPlace(repaired, words));
     if (at === undefined) return undefined;
     const end = at + words.length;
     repaired = `${repaired.slice(0, at)}${wrap(node, words)}${repaired.slice(end)}`;
@@ -441,11 +441,6 @@ const lower = (text: string) =>
     return l.length === c.length ? l : c;
   });
 
-/** Where `needle` occurs in `text` as whole words, ignoring case, if it occurs exactly once. */
-function uniquePlace(text: string, needle: string, note?: number): number | undefined {
-  return needle ? onlyPlace(lower(text), lower(needle), note) : undefined;
-}
-
 /** Punctuation that ends a sentence, as a model may add it to a phrase translated on its own. */
 const ENDING = /[\s.。!?！？…]+$/u;
 
@@ -455,27 +450,21 @@ const emptied = (node: TagNode): string => wrap(node, subtags(node).map(emptied)
 /** Where words start and end in a text. */
 type Span = [start: number, end: number];
 
-/** The places found for neighbouring tags, with only the most that come in the tags' order kept: the first of them when several ways keep as many. */
-function inOrder(found: readonly (Span | undefined)[]): (Span | undefined)[] {
-  /** How many places can be kept from each one on. */
-  const counts = found.map(() => 0);
-  const follows = (span: Span | undefined, end: number) => span !== undefined && span[0] >= end;
-  for (const [i, span] of [...found.entries()].toReversed())
-    if (span) counts[i] = 1 + Math.max(0, ...counts.filter((_, j) => j > i && follows(found[j], span[1])));
-  let left = Math.max(0, ...counts);
-  let end = 0;
-  return found.map((span, i) => {
-    if (!span || !follows(span, end) || counts[i] !== left) return undefined;
-    left--;
-    end = span[1];
-    return span;
-  });
+/** Which of the places found for neighbouring tags to keep: the most that come in the tags' order, the first of them when several ways keep as many. */
+function inOrder(found: readonly (Span | undefined)[]): ReadonlySet<Span> {
+  /** The most places that can be kept from each one on, the last tag's first. */
+  const runs: [Span, ...Span[]][] = [];
+  const longest = (from: number) =>
+    runs.filter(([[start]]) => start >= from).reduce<Span[]>((a, b) => (b.length >= a.length ? b : a), []);
+  for (const span of found.toReversed()) if (span) runs.push([span, ...longest(span[1])]);
+  return new Set(longest(0));
 }
 
 /**
  * Where a tag's words went in `text`: their translation on its own
  * (`alone`), or the words as they are, such as a name, where either occurs
- * exactly once as whole words. Undefined when neither does from `from` on.
+ * exactly once as whole words, ignoring case, or right before the note that
+ * follows the tag (`note`, see Notes). Undefined when neither does from `from` on.
  */
 function findWords(
   text: string,
@@ -486,9 +475,11 @@ function findWords(
 ): Span | undefined {
   // A model adds a full stop to a lone phrase now and then; one the words had themselves stays.
   const own = alone.get(words)?.trim();
+  const lowered = lower(text);
   for (const candidate of new Set([ENDING.test(words) ? own : own?.replace(ENDING, ""), flatten(words)])) {
     if (!candidate) continue;
-    const at = uniquePlace(text, candidate, note);
+    const needle = lower(candidate);
+    const at = placeBefore(lowered, needle, note) ?? onlyPlace(lowered, needle);
     if (at !== undefined && at >= from) return [at, at + candidate.length];
   }
   return undefined;
@@ -525,9 +516,10 @@ export function placeTags(source: string, translation: string, alone: ReadonlyMa
     });
     let out = "";
     let cursor = 0;
-    for (const [i, span] of inOrder(found).entries()) {
-      const node = nodes[i] as TagNode;
-      if (!span) {
+    const kept = inOrder(found);
+    for (const [i, node] of nodes.entries()) {
+      const span = found[i];
+      if (!span || !kept.has(span)) {
         out += emptied(node);
         continue;
       }
