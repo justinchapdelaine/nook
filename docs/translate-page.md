@@ -75,12 +75,12 @@ Each request takes one text, which is what the translation model is made for, so
 
 ### Lines go together
 
-A sentence may run over a line break, and comes out wrong when each line is sent alone. So the lines of a block go together, up to a blank line or 400 characters. Past 400, the request ends after the last line that ends a sentence. Running text with no such line goes on, up to 1,200 characters, rather than be cut inside a sentence.
+A sentence may run over a line break, and comes out wrong when each line is sent alone. So the lines of a block go together, up to a blank line or 400 characters. Past 400, the request ends after the last line that ends a sentence. Running text with no such line goes on, up to 1,200 characters, rather than be cut inside a sentence. Any other lines, such as a long list with no punctuation, are cut between two lines at 400.
 
 The number of lines in the reply says how to put it back (`settleLines`):
 
 - **As many as were sent:** they are put in line for line.
-- **A single one:** a sentence that ran on. Its words are laid out over the same lines, each getting its share (`spread` in `lines.ts`). So is a reply with a line for each sentence of running text.
+- **A single one,** unless the lines are bulleted or numbered items: a sentence that ran on. Its words are laid out over the same lines, each getting its share (`spread` in `lines.ts`). So is a reply with a line for each sentence of running text.
 - **Any other number:** the lines are halved and each half is sent on its own.
 
 Lines that fail together are halved once, and what fails again keeps its original.
@@ -118,7 +118,8 @@ The prompt has the tag rule only when a text has tags. It asks the model to tran
 
 - An element that only wraps another (a link around a span) is one tag.
 - One formatted element around all of a block's text gets no tag. Nor does one around all of a line's text, except a link that the other lines aren't in. The translation still goes inside the element, so a link split by a line break stays a link.
-- A `span` that looks like the text around it (same font, colour, spacing and so on, with no tooltip, role, focus, action or icon) gets no tag, as site templates leave them around single brackets and apostrophes. Its text goes with the text around it, and their translation goes in a node outside it. Two kinds keep their tag:
+- A `span` that looks like the text around it (same font, colour, spacing and so on, with no tooltip, role, focus, action or icon) gets no tag, as site templates leave them around single brackets and apostrophes. Its text goes with the text around it, and their translation goes in a node outside it. Three kinds keep their tag:
+  - a span that holds anything besides text, such as a link or a line break;
   - a span with anything, even a space or a line break, between it and the text next to it;
   - a span that holds only a number, since a page's script may read a count back from it.
 - A long block is never cut inside a tag. One whose formatting can't be cut around (a piece longer than one request takes) is sent without its tags.
@@ -131,7 +132,7 @@ The model keeps tags, and so the words in them, in the page's order: "physicien"
 These are lists or menus, or can't be told from one, so their links stay apart:
 
 - longer runs, and links on separate lines;
-- links with code, a picture or a footnote between them;
+- links with code, a picture or a footnote between them, or with other formatting inside one of them;
 - links right after a colon, and texts of links alone;
 - links in scripts without capitals.
 
@@ -179,11 +180,13 @@ Each line of a block is put in on its own, so one that lost its tags doesn't cos
 
 Between its words, a page can have spaces that are text nodes of their own; French Wikipedia puts a no-break space in most quotes and before most colons. Left in place among emptied text they would pile up in front of the next link, since no-break spaces don't collapse.
 
-So such a space stays only where the translation has a space in that spot, or where the model seems to have lost it (between two tags, two words, or a full stop and a word). The others are emptied until Show original (`settleSpaces`). These are always left alone:
+So such a space stays only where the translation has a space in that spot, or where the model seems to have lost it (between two tags, two words, or a full stop and a word). The others are emptied until Show original (`settleSpaces`). These are left alone:
 
 - spaces at the ends of a line or of a formatted element, which may indent it;
 - spaces that do more than part two words: several in a row that don't collapse, as in a blank to fill in, or one alone in a link or in an element with a background or border;
 - every space next to one of those, to code or to a picture.
+
+A line whose translation goes in without its tags has one text of its own, with its own spaces. So there all the page's spaces between the line's words are emptied, apart from the last two kinds above.
 
 ## Show original
 
@@ -204,7 +207,7 @@ A `MutationObserver` picks up text the page adds while it is translated, and tra
 
 **The indicator** is a small popover in the page's corner, in a closed shadow root like the bubble (both are built on `extension/core/panels/panel.ts`). It shows a progress bar and offers Cancel while translating, and Show original after.
 
-- **Status.** The line changes only when loading the model, translating, formatting, or done. Each change is announced to screen readers with `ariaNotify` (a live region made with its first text often isn't announced), followed by "Actions available" when its button shows. While the model loads, the status says so and the bar shows the loading.
+- **Status.** The line changes only when the work does: waiting for a download, loading the model, translating, formatting, done, or stopped. Each change is announced to screen readers with `ariaNotify` (a live region made with its first text often isn't announced), followed by "Actions available" when its button shows. While the model loads, the status says so and the bar shows the loading.
 - **Focus.** When the indicator or bubble closes, focus goes back to where it was before it moved into the panel. When the indicator's button hides while focused, focus moves to its close button.
 - **Cancel and close.** Cancel keeps what is translated so far. Closing the indicator while translating stops translating too; once done, closing it leaves the translation, which the menu still restores. Picking Translate page again replaces the indicator rather than stacking another.
 - **A missing model** opens the setup page, as for a selection.
