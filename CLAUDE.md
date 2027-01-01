@@ -7,7 +7,7 @@ Nook is a Chromium extension (Helium first) that adds AI features running only o
 ## Where things live
 
 - **CLAUDE.md** (this file): rules and locked decisions. Short, and always current. When a decision changes, update it here in the same PR.
-- **[docs/architecture.md](docs/architecture.md)**: the current design, file layout and module boundaries. Update it when the design changes.
+- **[docs/architecture.md](docs/architecture.md)**: the current design, file layout and module boundaries. Update it when the design changes. **[docs/translate-page.md](docs/translate-page.md)** is the same for page translation, the largest part.
 - **[docs/discovery-brief.md](docs/discovery-brief.md)**: the starting brief, a snapshot from 2026-11-26. Not kept up to date; use it for background and reasoning only.
 - **[docs/discovery.md](docs/discovery.md)** and **[docs/bench-results.md](docs/bench-results.md)**: what discovery and Nook Bench found, with the reasoning behind the stack and the model. Records; add to them when a new bench round runs.
 - **[docs/plan.md](docs/plan.md)**: the implementation plan, all six phases built. A record of how and why, not kept up to date.
