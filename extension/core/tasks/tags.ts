@@ -237,53 +237,71 @@ export const spaceBetween = (a = "", b = "") =>
 /** What a footnote's number comes right after: a word, a number or closing punctuation, but not an opening bracket or quote, a sign or a dash. */
 const AFTER_TEXT = /[^\s\p{Ps}\p{Pi}\p{S}\p{Pd}]$/u;
 
-/** What a number comes right after: text, as in "Nippur18", a number and its comma or dot, as in "3,5", or neither, as in "18 cities". */
-const standsAfter = (before: string) =>
-  /\p{Nd}[.,]$/u.test(before) ? "number" : AFTER_TEXT.test(before) ? "text" : "nothing";
+/** A whole number in a text, and whether it stands right against text, as in "Nippur18", or not, as in "18 cities". */
+interface NumberIn {
+  index: number;
+  digits: string;
+  afterText: boolean;
+}
 
-/** Where a whole number stands in `text` after the same kind of thing (see standsAfter). */
-const numberPlaces = (text: string, digits: string, after: ReturnType<typeof standsAfter>) =>
-  [...text.matchAll(/\p{Nd}+/gu)]
-    .filter((m) => m[0] === digits && standsAfter(text.slice(0, m.index)) === after)
-    .map((m) => m.index);
+const numbersIn = (text: string): NumberIn[] =>
+  [...text.matchAll(/\p{Nd}+/gu)].map(({ index, 0: digits }) => ({
+    index,
+    digits,
+    afterText: AFTER_TEXT.test(text.slice(0, index)),
+  }));
 
-/** A tag around a number alone. */
-const NUMBER_TAG = /<[ab]([1-9]\d*)>(?=\p{Nd}+\s*<\/)/gu;
+/** A tag around a number alone, and the closing tags right before it. */
+const NUMBER_TAG = /((?:<\/[ab]\d+>)*)<[ab]([1-9]\d*)>(\p{Nd}+)\s*<\//gu;
+
+/** Where the numbers that stand right against the text before them went in a reply, as a footnote's does. */
+interface Notes {
+  /** By tag id, each one's place, or undefined for one that can't be told from the other numbers: it has no place. */
+  places: Map<number, number | undefined>;
+  /** By tag id, where the note right after a tag went: the tag's words may end there. */
+  next: Map<number, number>;
+}
 
 /**
- * Where the numbers that stand right against the text before them in
- * `source`, as a footnote's does, went in `reply`, a reply without its tags,
- * by their tags' ids. Nothing sets such a number apart there ("Nippur18"), so
- * it is known only from how it stood in the source: the reply must have it
- * there as many times, and when that is more than once, all must be notes
- * with that number, which one is which then doesn't matter (not "km2").
- * Digits that touch are one number, such as the year and the note in
- * "200918", or two notes in a row.
+ * Finds the notes of `source` in `reply`, a reply without its tags. Nothing
+ * sets a note's number apart there ("Nippur18"), so it is known only from
+ * how it stood in the source: the reply must have that number right against
+ * text as many times, and only as notes, whose order then doesn't matter
+ * (not "km2"). Digits that touch are one number, such as the year and the
+ * note in "200918", or two notes in a row. A note not found that way is left
+ * to be looked for as other words are, if its number is the only such one.
  */
-function notePlaces(source: string, reply: string): Map<number, number> {
+function findNotes(source: string, reply: string): Notes {
   const original = stripTags(source);
-  const notes = [...source.matchAll(NUMBER_TAG)].flatMap(({ index, 1: id }) => {
+  const notes = [...source.matchAll(NUMBER_TAG)].flatMap(({ index, 1: closing = "", 2: id, 3: number = "" }) => {
     const before = stripTags(source.slice(0, index));
     // The whole number starts earlier when the text before ends in digits.
     const start = before.search(/\p{Nd}*$/u);
-    return AFTER_TEXT.test(before) ? [{ id: Number(id), start, offset: before.length - start }] : [];
+    return AFTER_TEXT.test(before) ? [{ id: Number(id), number, closing, start, offset: before.length - start }] : [];
   });
   const starts = new Set(notes.map(({ start }) => start));
-  const places = new Map<number, number>();
-  for (const { id, start, offset } of notes) {
-    const [digits = ""] = original.slice(start).match(/^\p{Nd}+/u) ?? [];
-    const after = standsAfter(original.slice(0, start));
-    const was = numberPlaces(original, digits, after);
-    const now = numberPlaces(reply, digits, after);
-    if (was.length !== now.length || (was.length > 1 && !was.every((place) => starts.has(place)))) continue;
-    // `start` is one of the source's places, so the reply has one too.
-    places.set(id, (now[was.indexOf(start)] as number) + offset);
+  const [inSource, inReply] = [numbersIn(original), numbersIn(reply)];
+  const found: Notes = { places: new Map(), next: new Map() };
+  for (const { id, number, closing, start, offset } of notes) {
+    // A note's number is in the source, so this finds one.
+    const own = inSource.find(({ index }) => index === start) as NumberIn;
+    const alike = (each: NumberIn) => each.digits === own.digits && each.afterText === own.afterText;
+    const [was, now] = [inSource.filter(alike), inReply.filter(alike)];
+    const match = now[was.indexOf(own)];
+    if (match && was.length === now.length && was.every(({ index }) => starts.has(index))) {
+      const place = match.index + offset;
+      found.places.set(id, place);
+      for (const [, , , before] of closing.matchAll(TAG)) found.next.set(Number(before), place);
+    } else if (inSource.some((each) => each !== own && each.digits === number)) {
+      found.places.set(id, undefined);
+    }
   }
-  return places;
+  return found;
 }
 
 /** Where a place in a text without its tags is in the text with them. */
-function placeWithTags(text: string, place: number): number {
+function placeWithTags(text: string, place: number | undefined): number | undefined {
+  if (place === undefined) return undefined;
   let at = place;
   for (const { index, 0: tag } of text.matchAll(TAG)) if (index <= at) at += tag.length;
   return at;
@@ -291,29 +309,30 @@ function placeWithTags(text: string, place: number): number {
 
 /**
  * Where `needle` occurs in `text` as whole words, outside any tag, if it
- * occurs exactly once. When it occurs nowhere so, the words may end where a
- * note's number starts (`notes`, see notePlaces).
+ * occurs exactly once. Words with a note right after them in the source are
+ * first looked for right before it (`note`, see Notes).
  */
-function onlyPlace(text: string, needle: string, notes: ReadonlySet<number> = new Set()): number | undefined {
+function onlyPlace(text: string, needle: string, note?: number): number | undefined {
+  if (note !== undefined && text.slice(0, note).endsWith(needle)) {
+    const at = note - needle.length;
+    if (!sameWord(text[at - 1], needle[0])) return at;
+  }
   const tagSpans = [...text.matchAll(TAG)].map((m) => [m.index, m.index + m[0].length] as const);
   const places: number[] = [];
-  const beforeNotes: number[] = [];
   for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
     const end = at + needle.length;
     if (tagSpans.some(([start, stop]) => at < stop && end > start)) continue;
-    if (sameWord(text[at - 1], needle[0])) continue;
-    if (!sameWord(needle.at(-1), text[end])) places.push(at);
-    else if (notes.has(end)) beforeNotes.push(at);
+    if (sameWord(text[at - 1], needle[0]) || sameWord(needle.at(-1), text[end])) continue;
+    places.push(at);
   }
-  const found = places.length > 0 ? places : beforeNotes;
-  return found.length === 1 ? found[0] : undefined;
+  return places.length === 1 ? places[0] : undefined;
 }
 
 /**
  * Puts back tags a reply left out, where the words they surrounded came
  * through unchanged: names, numbers and other words that stay the same in
  * every language. Only a tag with no tags inside it, whose text occurs once
- * in the reply, or is a note's number (see notePlaces), is put back.
+ * in the reply, or is a note's number (see findNotes), is put back.
  * Undefined when the result still doesn't keep the source's tags.
  */
 export function repairTags(source: string, translation: string): string | undefined {
@@ -322,14 +341,15 @@ export function repairTags(source: string, translation: string): string | undefi
   if ("problem" in expected || "problem" in tree) return undefined;
   const present = new Set(allTags(tree).map((n) => n.id));
   /** Places in the reply's words, which stay the same as tags go in. */
-  const notes = notePlaces(source, stripTags(translation));
+  const notes = findNotes(source, stripTags(translation));
   let repaired = translation;
   for (const node of allTags(expected)) {
     if (present.has(node.id)) continue;
     const words = plainOf(node).trim();
     if (!words || subtags(node).length > 0) return undefined;
-    const starts = new Map([...notes].map(([id, place]) => [id, placeWithTags(repaired, place)]));
-    const at = starts.get(node.id) ?? onlyPlace(repaired, words, new Set(starts.values()));
+    const at = notes.places.has(node.id)
+      ? placeWithTags(repaired, notes.places.get(node.id))
+      : onlyPlace(repaired, words, placeWithTags(repaired, notes.next.get(node.id)));
     if (at === undefined) return undefined;
     const end = at + words.length;
     repaired = `${repaired.slice(0, at)}${wrap(node, words)}${repaired.slice(end)}`;
@@ -417,8 +437,8 @@ const lower = (text: string) =>
   });
 
 /** Where `needle` occurs in `text` as whole words, ignoring case, if it occurs exactly once. */
-function uniquePlace(text: string, needle: string, notes?: ReadonlySet<number>): number | undefined {
-  return needle ? onlyPlace(lower(text), lower(needle), notes) : undefined;
+function uniquePlace(text: string, needle: string, note?: number): number | undefined {
+  return needle ? onlyPlace(lower(text), lower(needle), note) : undefined;
 }
 
 /** Punctuation that ends a sentence, as a model may add it to a phrase translated on its own. */
@@ -426,6 +446,26 @@ const ENDING = /[\s.。!?！？…]+$/u;
 
 /** A tag with everything inside it left empty. */
 const emptied = (node: TagNode): string => wrap(node, subtags(node).map(emptied).join(""));
+
+/** Where words start and end in a text. */
+type Span = [start: number, end: number];
+
+/** The places found for neighbouring tags, with only the most that come in the tags' order kept: the first of them when several ways keep as many. */
+function inOrder(found: readonly (Span | undefined)[]): (Span | undefined)[] {
+  /** How many places can be kept from each one on. */
+  const counts = found.map(() => 0);
+  const follows = (span: Span | undefined, end: number) => span !== undefined && span[0] >= end;
+  for (const [i, span] of [...found.entries()].toReversed())
+    if (span) counts[i] = 1 + Math.max(0, ...counts.filter((_, j) => j > i && follows(found[j], span[1])));
+  let left = Math.max(0, ...counts);
+  let end = 0;
+  return found.map((span, i) => {
+    if (!span || !follows(span, end) || counts[i] !== left) return undefined;
+    left--;
+    end = span[1];
+    return span;
+  });
+}
 
 /**
  * Where a tag's words went in `text`: their translation on its own
@@ -437,13 +477,13 @@ function findWords(
   words: string,
   alone: ReadonlyMap<string, string>,
   from: number,
-  notes?: ReadonlySet<number>,
-): [start: number, end: number] | undefined {
+  note?: number,
+): Span | undefined {
   // A model adds a full stop to a lone phrase now and then; one the words had themselves stays.
   const own = alone.get(words)?.trim();
   for (const candidate of new Set([ENDING.test(words) ? own : own?.replace(ENDING, ""), flatten(words)])) {
     if (!candidate) continue;
-    const at = uniquePlace(text, candidate, notes);
+    const at = uniquePlace(text, candidate, note);
     if (at !== undefined && at >= from) return [at, at + candidate.length];
   }
   return undefined;
@@ -456,7 +496,7 @@ function findWords(
  * and the tag goes around them where they occur exactly once as whole
  * words, in the tags' own order (the page's elements never move). Words
  * that stay the same in every language, such as names, are looked for as
- * they are too, and a note's number where notePlaces finds it. A tag whose
+ * they are too, and a note's number where findNotes finds it. A tag whose
  * words can't be found that way is left empty, with its words in the text
  * around it, as when tags are stripped. The translation's text never
  * changes. A tag inside one that can't be placed is left empty with it,
@@ -466,35 +506,28 @@ function findWords(
 export function placeTags(source: string, translation: string, alone: ReadonlyMap<string, string>): string | undefined {
   const tree = parseTags(source);
   if ("problem" in tree || hasTags(translation)) return undefined;
-  const notes = notePlaces(source, translation);
+  const notes = findNotes(source, translation);
   let placed = 0;
   /** Places tags in `text`, the part of the translation that starts at `offset`. */
   const place = (nodes: readonly TagNode[], text: string, offset: number): string => {
-    const inText = new Map([...notes].map(([id, at]) => [id, at - offset]));
-    /** A tag's words, which may end at any note but one inside the tag. */
-    const find = (node: TagNode, from: number) => {
-      const inside = new Set(allTags(node).map((n) => n.id));
-      const ends = new Set([...inText].flatMap(([id, at]) => (inside.has(id) ? [] : [at])));
-      return findWords(text, plainOf(node).trim(), alone, from, ends);
-    };
-    const others = nodes.map((node) => (notes.size === 0 || notes.has(node.id) ? undefined : find(node, 0)?.[0]));
+    const local = (at: number | undefined) =>
+      at !== undefined && at >= offset && at < offset + text.length ? at - offset : undefined;
+    const found = nodes.map((node): Span | undefined => {
+      const words = plainOf(node).trim();
+      if (!notes.places.has(node.id)) return findWords(text, words, alone, 0, local(notes.next.get(node.id)));
+      const at = local(notes.places.get(node.id));
+      return at === undefined ? undefined : [at, at + words.length];
+    });
     let out = "";
     let cursor = 0;
-    for (const [i, node] of nodes.entries()) {
-      const note = inText.get(node.id);
-      // A note that went after the words of later tags is left empty, rather than all of those.
-      const fits =
-        note !== undefined &&
-        note >= cursor &&
-        note < text.length &&
-        !others.slice(i + 1).some((at) => at !== undefined && at >= cursor && at < note);
-      const found = fits ? ([note, note + plainOf(node).trim().length] as const) : find(node, cursor);
-      if (!found) {
+    for (const [i, span] of inOrder(found).entries()) {
+      const node = nodes[i] as TagNode;
+      if (!span) {
         out += emptied(node);
         continue;
       }
       placed++;
-      const [start, end] = found;
+      const [start, end] = span;
       out += `${text.slice(cursor, start)}${wrap(node, place(subtags(node), text.slice(start, end), offset + start))}`;
       cursor = end;
     }
