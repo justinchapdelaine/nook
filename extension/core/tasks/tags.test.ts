@@ -67,6 +67,41 @@ test("repairTags puts back a dropped tag around words that came through unchange
   expect(repairTags(source, "Lisez le guide complet et <b3>ceci</b3>.")).toBeUndefined();
 });
 
+test("repairTags puts a note's number back right after the word it follows", () => {
+  const cities = "d'<a1>Adab</a1>, d'<a2>Umma</a2> et de Nippur<a3>18</a3>.";
+  // Every link, or only the note's, left out.
+  const kept = "from <a1>Adab</a1>, <a2>Umma</a2>, and Nippur<a3>18</a3>.";
+  expect(repairTags(cities, "from Adab, Umma, and Nippur18.")).toBe(kept);
+  expect(repairTags(cities, "from <a1>Adab</a1>, <a2>Umma</a2>, and Nippur18.")).toBe(kept);
+  // A name right before a note's number is a whole word too.
+  expect(repairTags("en <a1>Iran</a1><a2>9</a2>.", "in Iran9.")).toBe("in <a1>Iran</a1><a2>9</a2>.");
+  // Two notes in a row, one of which kept its tag.
+  expect(repairTags("mot<a1>3</a1><a2>28</a2>", "word328")).toBe("word<a1>3</a1><a2>28</a2>");
+  expect(repairTags("mot<a1>3</a1><a2>28</a2>", "word3<a2>28</a2>")).toBe("word<a1>3</a1><a2>28</a2>");
+});
+
+test("a note's number isn't taken for another number in the text", () => {
+  const note = (source: string, reply: string) => placeTags(source, reply, new Map());
+  expect(note("18 villes, dont Nippur<a1>18</a1>", "Nippur18 and 18 cities")).toBe("Nippur<a1>18</a1> and 18 cities");
+  // Right after a year, or part of a number of its own.
+  expect(note("en 2009<a1>18</a1>, puis 2018", "in 200918, then 2018")).toBe("in 2009<a1>18</a1>, then 2018");
+  expect(note("à 3,5 km<a1>5</a1>", "3.5 km5 away")).toBe("3.5 km<a1>5</a1> away");
+  // The same note twice: each keeps its place, unless the reply left one out.
+  const twice = "roi<a1>29</a1> puis dieu<a2>29</a2>";
+  expect(note(twice, "king29 then god29")).toBe("king<a1>29</a1> then god<a2>29</a2>");
+  expect(note(twice, "king then god29")).toBeUndefined();
+  // A number that stands apart in the page is no note.
+  expect(note("le <a1>18</a1> mai", "May18")).toBeUndefined();
+});
+
+test("placeTags finds a note's number inside other formatting, and the words before it", () => {
+  const source = "<b1>La ville de <a2>Nippur</a2><a3>18</a3></b1> est grande";
+  const alone = new Map([["La ville de Nippur18", "The city of Nippur18"]]);
+  expect(placeTags(source, "So the city of Nippur18 is big", alone)).toBe(
+    "So <b1>the city of <a2>Nippur</a2><a3>18</a3></b1> is big",
+  );
+});
+
 test("keepTags keeps good tags, repairs what it can and otherwise strips them", () => {
   expect(keepTags("A <b1>B</b1>", "a <b1>b</b1>")).toBe("a <b1>b</b1>");
   expect(keepTags("<a1>Nook</a1> works", "Nook marche")).toBe("<a1>Nook</a1> marche");
