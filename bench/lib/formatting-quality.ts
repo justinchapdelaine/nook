@@ -9,6 +9,7 @@
 // Nook does. Pure apart from the requests, so the
 // unit tests run it in Node.
 
+import { placeTags, repairTags, tagWords } from "../../extension/core/tasks/keep-tags";
 import type { TagTree } from "../../extension/core/tasks/tags";
 import {
   allTags,
@@ -16,11 +17,8 @@ import {
   fromWire,
   hasTags,
   parseTags,
-  placeTags,
   plainOf,
-  repairTags,
   stripTags,
-  tagWords,
   tidyTags,
 } from "../../extension/core/tasks/tags";
 import {
