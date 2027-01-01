@@ -90,6 +90,8 @@ test("a note's number isn't taken for another number in the text", () => {
   const twice = "roi<a1>29</a1> puis dieu<a2>29</a2>";
   expect(note(twice, "king29 then god29")).toBe("king<a1>29</a1> then god<a2>29</a2>");
   expect(note(twice, "king then god29")).toBeUndefined();
+  // With a unit's exponent the same, either could be the note.
+  expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés", "5 km2 excavated at Nippur2")).toBeUndefined();
   // A number that stands apart in the page is no note.
   expect(note("le <a1>18</a1> mai", "May18")).toBeUndefined();
 });
@@ -99,6 +101,23 @@ test("placeTags finds a note's number inside other formatting, and the words bef
   const alone = new Map([["La ville de Nippur18", "The city of Nippur18"]]);
   expect(placeTags(source, "So the city of Nippur18 is big", alone)).toBe(
     "So <b1>the city of <a2>Nippur</a2><a3>18</a3></b1> is big",
+  );
+});
+
+test("a note's number doesn't cost other tags their place", () => {
+  const place = (source: string, reply: string, alone: [string, string][] = []) =>
+    placeTags(source, reply, new Map(alone));
+  // The note went after the links that follow it in the page.
+  expect(
+    place("Selon Dupont<a1>1</a1>, <a2>Paris</a2> et <a3>Ur</a3> sont grandes", "Paris and Ur are big, says Dupont1"),
+  ).toBe("<a1></a1><a2>Paris</a2> and <a3>Ur</a3> are big, says Dupont1");
+  // The linked name comes again with a note.
+  expect(
+    place("<a1>Nippur</a1> est une ville. Les rois de Nippur<a2>18</a2>", "Nippur is a city. The kings of Nippur18"),
+  ).toBe("<a1>Nippur</a1> is a city. The kings of Nippur<a2>18</a2>");
+  // The words translated alone lost the note that is inside the tag.
+  expect(place("<b1>Nippur<a2>18</a2></b1> est grande", "So Nippur18 is big", [["Nippur18", "Nippur"]])).toBe(
+    "So <b1>Nippur<a2>18</a2></b1> is big",
   );
 });
 
