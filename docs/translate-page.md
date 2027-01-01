@@ -67,7 +67,7 @@ Translations are kept in memory for the page (the 5,000 most recent), so repeate
 
 ## One text a request
 
-Each block is a request of its own, which is what the translation model is made for, so texts can't be dropped, merged or slid into each other's place.
+Each request takes one text, which is what the translation model is made for, so texts can't be dropped, merged or slid into each other's place. Most blocks are one text. A long one is cut into pieces, each a request of its own, and text from two blocks never shares a request.
 
 ### Lines go together
 
@@ -81,9 +81,11 @@ Lines that fail together are halved once, and what fails again keeps its origina
 
 ### Long lines are cut
 
-A line over 400 characters is cut at sentence boundaries (`Intl.Segmenter`) into pieces of up to 400, sent one by one and joined again (with no spaces in Japanese and Chinese).
+A line over 400 characters is cut at sentence boundaries (`Intl.Segmenter`) into pieces of up to 400 where it can be, sent one by one and joined again (with no spaces in Japanese and Chinese).
 
 `Intl.Segmenter` also ends a sentence after an initial, a short form or a day's number ("Selon A. | Westenholz", "16. | März"), and the model may then drop the name. So an end after a word of up to four letters, or a number of one or two digits, is in doubt (`endsInDoubt`). The cut goes to the last sure end within 400 characters, else the next one within 800, else one in doubt.
+
+A single sentence longer than that stays whole, up to the 1,200 characters a request takes. Past that, a text without tags is cut wherever it must be, and one with tags is sent without them (see [Fewer tags go astray](#fewer-tags-go-astray)).
 
 ## Checking a reply
 

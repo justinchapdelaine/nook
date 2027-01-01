@@ -95,7 +95,7 @@ The inference runtime runs WebLLM in a dedicated worker inside an offscreen docu
 
 ## Translate page
 
-Translates the page's text in place, blocks on screen first, and puts the original back on request. It reads the page as blocks and lines, sends each block as a request of its own, with numbered tags around links and other formatting, checks the reply, and swaps the text of the page's own text nodes. Elements are never moved or rebuilt, and model output only ever goes into text nodes. The details, step by step, are in [translate-page.md](translate-page.md).
+Translates the page's text in place, blocks on screen first, and puts the original back on request. It reads the page as blocks and lines, sends one text a request (a block, or a piece of a long one), with numbered tags around links and other formatting, checks the reply, and swaps the text of the page's own text nodes. Elements are never moved or rebuilt, and model output only ever goes into text nodes. The details, step by step, are in [translate-page.md](translate-page.md).
 
 ## Summaries
 
