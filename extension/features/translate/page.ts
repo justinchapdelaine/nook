@@ -14,15 +14,16 @@ import { WAITING } from "../../core/load-advice";
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
-import { placeWords, wordsToPlace } from "../../core/tasks/tags";
+import { placeWords, wordsToPlace } from "../../core/tasks/link-phrases";
 import { translateBlock } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
-import { collectBlocksPaced, restoreOriginal, setTranslation } from "./blocks";
+import { collectBlocksPaced } from "./blocks";
 import { detectLanguage, sourceFor } from "./detect-language";
 import type { IndicatorView } from "./indicator";
 import { openIndicator } from "./indicator";
 import type { Passage } from "./segments";
 import { linesFrom, passagesOf } from "./segments";
+import { restoreOriginal, setTranslation } from "./write-blocks";
 
 const MAX_IN_FLIGHT = 2;
 /** A text node the page rewrites more often than this (a clock, a counter) is left as the page wrote it. */

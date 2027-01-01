@@ -8,9 +8,11 @@ import type { ChatMessage, Priority } from "../runtime/protocol";
 import { flatten } from "./budget";
 import { type CheckedReply, checkedRequest, usable } from "./checked";
 import { TaskError } from "./host";
+import { keepTags } from "./keep-tags";
 import { languageName, translated } from "./language";
 import { areItems, joinLines, middle, replyLines, runsOn, spread } from "./lines";
-import { fromWire, hasTags, joinLinks, keepTags, replyTagsFor, splitLinks, stripTags, toWire, wireable } from "./tags";
+import { joinLinks, splitLinks } from "./link-phrases";
+import { fromWire, hasTags, replyTagsFor, stripTags, toWire, wireable } from "./tags";
 
 /** Reply tokens per source character: a token is at least one character in every language Nook offers, and a translation rarely runs past 1.5 times the source's length. */
 const TOKENS_PER_CHAR = 1.5;
