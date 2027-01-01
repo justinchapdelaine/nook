@@ -61,7 +61,7 @@ export default defineConfig({
       version: pkg.version,
       description: "Tab tools, translation and summaries that run only on your device.",
       minimum_chrome_version: MINIMUM_CHROME,
-      // Each permission's reason is in CHROMEWEBSTORE.md.
+      // Each permission's reason is in docs/CHROMEWEBSTORE.md.
       permissions: [
         "contextMenus",
         "storage",

@@ -1,12 +1,12 @@
 # Nook privacy policy
 
-Last updated: 2026-12-28
+Last updated: 2027-01-01
 
 Nook is a browser extension with tab tools, translation and summaries that run on your own device. It does not collect, sell or share any data about you, and it has no accounts, analytics, advertising or error reporting.
 
 ## What Nook reads, and when
 
-- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Grouping by topic gives the titles and addresses, those of tabs already in a group included, to the models running on your device.
+- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Close duplicates and Undo last change also read the browser's list of recently closed tabs, so that undo brings back the tabs Nook closed and not others. Grouping by topic gives the titles and addresses, those of tabs already in a group included, to the models running on your device.
 - **The text you select, or the text of the page**, when you pick Translate selection, Translate page, Summarize selection or Summarize page, or press a shortcut, on that page. Nook translates or summarizes it on your device and shows the result on the page. Nook has no access to pages otherwise.
 
 None of this is sent anywhere.
