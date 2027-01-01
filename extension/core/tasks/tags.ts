@@ -248,8 +248,8 @@ const NUMBER_TAG = /<[ab]([1-9]\d*)>(?=\p{Nd}+\s*<\/)/gu;
 
 /**
  * Where the numbers that stand right against the text before them in
- * `source`, as a footnote's does, went in a reply, by their tags' ids. In a
- * reply that lost the tags nothing sets such a number apart ("Nippur18"), so
+ * `source`, as a footnote's does, went in `reply`, a reply without its tags,
+ * by their tags' ids. Nothing sets such a number apart there ("Nippur18"), so
  * it is known only from how it stood in the source: each of the source's
  * places for that number has one in the reply, in order, or none is taken.
  * Digits that touch are one number, such as the year and the note in
@@ -257,15 +257,6 @@ const NUMBER_TAG = /<[ab]([1-9]\d*)>(?=\p{Nd}+\s*<\/)/gu;
  */
 function notePlaces(source: string, reply: string): Map<number, number> {
   const original = stripTags(source);
-  // The reply without its tags, and where in the reply each of its characters is.
-  const at: number[] = [];
-  let cursor = 0;
-  for (const { index, 0: tag } of [...reply.matchAll(TAG), { index: reply.length, 0: "" }]) {
-    for (; cursor < index; cursor++) at.push(cursor);
-    cursor += tag.length;
-  }
-  const plain = at.map((i) => reply[i]).join("");
-
   const places = new Map<number, number>();
   for (const { index, 1: id } of source.matchAll(NUMBER_TAG)) {
     const before = stripTags(source.slice(0, index));
@@ -275,12 +266,19 @@ function notePlaces(source: string, reply: string): Map<number, number> {
     const [digits = ""] = original.slice(start).match(/^\p{Nd}+/u) ?? [];
     const afterText = AFTER_TEXT.test(original.slice(0, start));
     const was = numberPlaces(original, digits, afterText);
-    const now = numberPlaces(plain, digits, afterText);
-    const place = was.length === now.length ? now[was.indexOf(start)] : undefined;
-    const found = place === undefined ? undefined : at[place + before.length - start];
-    if (found !== undefined) places.set(Number(id), found);
+    const now = numberPlaces(reply, digits, afterText);
+    if (was.length !== now.length) continue;
+    // `start` is one of the source's places, so the reply has one too.
+    places.set(Number(id), (now[was.indexOf(start)] as number) + before.length - start);
   }
   return places;
+}
+
+/** Where a place in a text without its tags is in the text with them. */
+function placeWithTags(text: string, place: number): number {
+  let at = place;
+  for (const { index, 0: tag } of text.matchAll(TAG)) if (index <= at) at += tag.length;
+  return at;
 }
 
 /**
@@ -312,13 +310,15 @@ export function repairTags(source: string, translation: string): string | undefi
   const tree = parseTags(translation);
   if ("problem" in expected || "problem" in tree) return undefined;
   const present = new Set(allTags(tree).map((n) => n.id));
+  /** Places in the reply's words, which stay the same as tags go in. */
+  const notes = notePlaces(source, stripTags(translation));
   let repaired = translation;
   for (const node of allTags(expected)) {
     if (present.has(node.id)) continue;
     const words = plainOf(node).trim();
     if (!words || subtags(node).length > 0) return undefined;
-    const notes = notePlaces(source, repaired);
-    const at = notes.get(node.id) ?? onlyPlace(repaired, words, new Set(notes.values()));
+    const starts = new Map([...notes].map(([id, place]) => [id, placeWithTags(repaired, place)]));
+    const at = starts.get(node.id) ?? onlyPlace(repaired, words, new Set(starts.values()));
     if (at === undefined) return undefined;
     const end = at + words.length;
     repaired = `${repaired.slice(0, at)}${wrap(node, words)}${repaired.slice(end)}`;
@@ -459,14 +459,15 @@ export function placeTags(source: string, translation: string, alone: ReadonlyMa
   let placed = 0;
   /** Places tags in `text`, the part of the translation that starts at `offset`. */
   const place = (nodes: readonly TagNode[], text: string, offset: number): string => {
-    const starts = new Set([...notes.values()].map((at) => at - offset));
+    const inText = new Map([...notes].map(([id, at]) => [id, at - offset]));
+    const starts = new Set(inText.values());
     let out = "";
     let cursor = 0;
     for (const node of nodes) {
       const words = plainOf(node).trim();
-      const note = (notes.get(node.id) ?? -1) - offset;
+      const note = inText.get(node.id);
       const found: [number, number] | undefined =
-        note >= cursor && note < text.length
+        note !== undefined && note >= cursor && note < text.length
           ? [note, note + words.length]
           : findWords(text, words, alone, cursor, starts);
       if (!found) {
