@@ -237,22 +237,25 @@ export const spaceBetween = (a = "", b = "") =>
 /** What a footnote's number comes right after: a word, a number or closing punctuation, but not an opening bracket or quote, a sign or a dash. */
 const AFTER_TEXT = /[^\s\p{Ps}\p{Pi}\p{S}\p{Pd}]$/u;
 
-/** A whole number in a text, and whether it stands right against text, as in "Nippur18", or not, as in "18 cities". */
+/** A whole number in a text, and what it stands right after: text, as in "Nippur18", a number, as in "3,18", or neither, as in "18 cities". */
 interface NumberIn {
   index: number;
   digits: string;
-  afterText: boolean;
+  after: "text" | "number" | "nothing";
 }
 
 const numbersIn = (text: string): NumberIn[] =>
-  [...text.matchAll(/\p{Nd}+/gu)].map(({ index, 0: digits }) => ({
-    index,
-    digits,
-    afterText: AFTER_TEXT.test(text.slice(0, index)),
-  }));
+  [...text.matchAll(/\p{Nd}+/gu)].map(({ index, 0: digits }) => {
+    const before = text.slice(0, index);
+    return {
+      index,
+      digits,
+      after: /\p{Nd}[.,]$/u.test(before) ? "number" : AFTER_TEXT.test(before) ? "text" : "nothing",
+    };
+  });
 
 /** A tag around a number alone, and the closing tags right before it. */
-const NUMBER_TAG = /((?:<\/[ab]\d+>)*)<[ab]([1-9]\d*)>(\p{Nd}+)\s*<\//gu;
+const NUMBER_TAG = /((?:<\/[ab]\d+>)*)<[ab]([1-9]\d*)>(\p{Nd}+)(?=\s*<\/)/gu;
 
 /** Where the numbers that stand right against the text before them went in a reply, as a footnote's does. */
 interface Notes {
@@ -285,14 +288,16 @@ function findNotes(source: string, reply: string): Notes {
   for (const { id, number, closing, start, offset } of notes) {
     // A note's number is in the source, so this finds one.
     const own = inSource.find(({ index }) => index === start) as NumberIn;
-    const alike = (each: NumberIn) => each.digits === own.digits && each.afterText === own.afterText;
+    // A note after a year and a full stop, or after another note and a comma, may follow a word in the reply.
+    const alike = ({ digits, after }: NumberIn) =>
+      digits === own.digits && (after === own.after || (own.after === "number" && after === "text"));
     const [was, now] = [inSource.filter(alike), inReply.filter(alike)];
     const match = now[was.indexOf(own)];
     if (match && was.length === now.length && was.every(({ index }) => starts.has(index))) {
       const place = match.index + offset;
       found.places.set(id, place);
       for (const [, , , before] of closing.matchAll(TAG)) found.next.set(Number(before), place);
-    } else if (inSource.some((each) => each !== own && each.digits === number)) {
+    } else if (now.length > was.length || inSource.some((each) => each !== own && each.digits === number)) {
       found.places.set(id, undefined);
     }
   }

@@ -75,6 +75,9 @@ test("repairTags puts a note's number back right after the word it follows", () 
   expect(repairTags(cities, "from <a1>Adab</a1>, <a2>Umma</a2>, and Nippur18.")).toBe(kept);
   // A name right before a note's number is a whole word too.
   expect(repairTags("en <a1>Iran</a1><a2>9</a2>.", "in Iran9.")).toBe("in <a1>Iran</a1><a2>9</a2>.");
+  expect(repairTags("En <a1>1990</a1><a2>3</a2>, le roi", "In 19903, le roi")).toBe(
+    "In <a1>1990</a1><a2>3</a2>, le roi",
+  );
   // Two notes in a row, one of which kept its tag.
   expect(repairTags("mot<a1>3</a1><a2>28</a2>", "word328")).toBe("word<a1>3</a1><a2>28</a2>");
   expect(repairTags("mot<a1>3</a1><a2>28</a2>", "word3<a2>28</a2>")).toBe("word<a1>3</a1><a2>28</a2>");
@@ -90,8 +93,13 @@ test("a note's number isn't taken for another number in the text", () => {
   expect(note(twice, "king29 then god29")).toBe("king<a1>29</a1> then god<a2>29</a2>");
   expect(note(twice, "king then god29")).toBeUndefined();
   expect(note("en 2009.<a1>18</a1> Il a 18 ans", "died.18 He is 18")).toBe("died.<a1>18</a1> He is 18");
-  // With a unit's exponent or a decimal the same, either could be the note, and no other number is.
-  expect(note("à 3,5 km<a1>5</a1>", "3.5 km5 away")).toBeUndefined();
+  // Nor for part of a number, in the page or only in the reply.
+  expect(note("à 3,5 km<a1>5</a1>", "3.5 km5 away")).toBe("3.5 km<a1>5</a1> away");
+  expect(note("1 200 villes, dont Nippur<a1>200</a1>", "1,200 cities, Nippur200 too")).toBe(
+    "1,200 cities, Nippur<a1>200</a1> too",
+  );
+  expect(note("Ur<a1>5</a1>, deux millions et demi", "Ur5, 2.5 million")).toBe("Ur<a1>5</a1>, 2.5 million");
+  // With a unit's exponent the same, either could be the note, and no other number is.
   expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés par 2 rois", "Nippur2, 5 km2 by 2 kings")).toBeUndefined();
   expect(note("À Nippur<a1>2</a1>, 5 km2 fouillés", "5 km2 excavated at Nippur2")).toBeUndefined();
   // A number that stands apart in the page is no note.
