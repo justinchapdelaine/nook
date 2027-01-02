@@ -13,7 +13,7 @@ Nook is a Chromium extension (Helium first) that adds AI features running only o
 - **[docs/plan.md](docs/plan.md)**: the implementation plan, all six phases built. A record of how and why, not kept up to date.
 - **[docs/backlog.md](docs/backlog.md)**: ideas and known gaps not built yet. Add to it rather than leaving them in conversation; remove an item when it is built or dropped.
 - New findings, plans and longer decision records go in new files under `docs/`, linked from here or from the architecture page.
-- **[CHROMEWEBSTORE.md](CHROMEWEBSTORE.md)**: the store listing as it will be submitted, with a justification for every permission. A PR that adds or widens a permission updates it. **[PRIVACY.md](PRIVACY.md)** is the privacy policy the listing links to; keep both at the repo root.
+- **[docs/CHROMEWEBSTORE.md](docs/CHROMEWEBSTORE.md)**: the store listing as it will be submitted, with a justification for every permission. A PR that adds or widens a permission updates it. **[PRIVACY.md](PRIVACY.md)** is the privacy policy the listing links to. Keep the listing in `docs/`, even if a tool expects it at the repo root. Keep the policy at the root, where its public address points.
 - **[bench/](bench/README.md)**: Nook Bench, the benchmark test harness for the experiments in discovery.md. Not the extension; its code need not carry over.
 
 ## Product principles

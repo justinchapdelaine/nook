@@ -4,7 +4,7 @@ Ideas and known gaps that are not built yet, gathered from the phases in [plan.m
 
 ## Before the first store submission
 
-See [Before submitting](../CHROMEWEBSTORE.md#before-submitting) in the store listing. The screenshots should show the current look.
+See [Before submitting](CHROMEWEBSTORE.md#before-submitting) in the store listing. The screenshots should show the current look.
 
 ## Features
 

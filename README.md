@@ -13,7 +13,7 @@ Nook targets [Helium](https://helium.computer/) first and aims to work in other 
 
 ## Status
 
-All planned phases are built, and Nook is being readied for the Chrome Web Store: see [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) for the listing and what is left before submitting, and [PRIVACY.md](PRIVACY.md) for the privacy policy. The tab tools work with no model. Translate, Summarize and grouping by topic need three models, downloaded together, once, from the setup page: one that only translates, one that writes summaries and names tab groups, and a small one that finds related tabs. With them, Group tabs sorts tabs by topic and names the groups; without them, it groups by site. [Nook Bench](bench/README.md) measured on-device model hosting, speed and quality along the way, and ideas not built yet are in [docs/backlog.md](docs/backlog.md).
+All planned phases are built, and Nook is being readied for the Chrome Web Store: see [docs/CHROMEWEBSTORE.md](docs/CHROMEWEBSTORE.md) for the listing and what is left before submitting, and [PRIVACY.md](PRIVACY.md) for the privacy policy. The tab tools work with no model. Translate, Summarize and grouping by topic need three models, downloaded together, once, from the setup page: one that only translates, one that writes summaries and names tab groups, and a small one that finds related tabs. With them, Group tabs sorts tabs by topic and names the groups; without them, it groups by site. [Nook Bench](bench/README.md) measured on-device model hosting, speed and quality along the way, and ideas not built yet are in [docs/backlog.md](docs/backlog.md).
 
 ```sh
 npm run build      # fetch the packaged model libraries, then build Nook to extension/.output/chrome-mv3 (load it unpacked)
