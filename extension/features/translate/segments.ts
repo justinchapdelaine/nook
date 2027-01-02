@@ -50,7 +50,7 @@ function endsInDoubt(sentence: string, lang: string | undefined): boolean {
  * are in doubt (see endsInDoubt), a piece goes on to a sure one, up to
  * MAX_REACH_CHARS, as half a name comes out wrong or not at all. A single
  * sentence longer than that stays whole, up to MAX_INPUT_CHARS. A text with
- * Nook's tags (`tagged`, see blocks.ts) is never cut inside a tag, so each
+ * Nook's tags (`tagged`, see formatting.ts) is never cut inside a tag, so each
  * piece has whole tags; text of the page's own that looks like tags is cut
  * as usual.
  */
