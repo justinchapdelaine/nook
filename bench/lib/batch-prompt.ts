@@ -221,7 +221,7 @@ export interface BatchResult {
   replies: (string | undefined)[];
   /** Whether the batch reply was turned down and the texts sent one by one. */
   redone: boolean;
-  /** How many texts with tags were sent again without them (see settleLines). */
+  /** How many texts with tags were sent again without them (see translateBlock). */
   retried: number;
 }
 

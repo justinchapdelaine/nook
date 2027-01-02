@@ -270,11 +270,8 @@ export function translateBlock(
 ): PendingRequest<(string | undefined)[]> {
   return inSteps((step) => {
     const send = async (sent: string): Promise<string | undefined> => {
-      const {
-        text: translation,
-        cut,
-        unsure,
-      } = await step(() => translate(sent, { ...options, passCopies: marked(sent) }));
+      const request = () => translate(sent, { ...options, passCopies: marked(sent) });
+      const { text: translation, cut, unsure } = await step(request);
       // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.
       if (copiesPrompt(sent, translation)) return translation;
       return cut || unsure ? undefined : translation;

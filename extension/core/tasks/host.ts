@@ -1,6 +1,6 @@
 // What every task shares: one connection to the model host per context, one
-// way to stream a reply and to compare texts, and host failures turned into reasons a feature can
-// act on. Features see only the tasks and TaskError, never the host or its
+// way to stream a reply, to compare texts and to run several requests as one,
+// and host failures turned into reasons a feature can act on. Features see only the tasks and TaskError, never the host or its
 // protocol.
 import type { PendingRequest } from "../runtime/client";
 import { HostClient, HostRequestError } from "../runtime/client";
@@ -118,7 +118,7 @@ export function generate(request: GenerateRequest, handlers: ReplyHandlers = {})
 }
 
 /** Starts one request of a task and gives its result. Rejects without starting it when the task was cancelled. */
-export type Step = <T>(start: () => PendingRequest<T>) => Promise<T>;
+type Step = <T>(start: () => PendingRequest<T>) => Promise<T>;
 
 /**
  * A task that sends several requests, one after another, as one request:
