@@ -549,13 +549,20 @@ const textAlone = (child: Gap | Slot | undefined): Gap | undefined => {
   return only && !isSlot(only) ? only : undefined;
 };
 
+/** All of a slot's elements, the innermost first. */
+function elementsOf({ outer, inner }: Slot): Element[] {
+  const elements = [inner];
+  for (let e = inner.parentElement; e && elements.at(-1) !== outer; e = e.parentElement) elements.push(e);
+  return elements;
+}
+
 /** Whether a slot's text is raised, and not lowered or in line as in a formula. Many sites raise a <sup> by other means than its own style. */
-const isRaised = ({ outer, inner }: Slot) =>
-  [outer, inner].some((e) => e.tagName === "SUP" || getComputedStyle(e).verticalAlign === "super");
+const isRaised = (slot: Slot) =>
+  elementsOf(slot).some((e) => e.tagName === "SUP" || getComputedStyle(e).verticalAlign === "super");
 
 /** Whether a slot can be left empty: it has no tooltip or action of its own, and no padding or border, which would still show, as a badge's does. */
-const canEmpty = ({ outer, inner }: Slot) =>
-  [outer, inner].every((e) => {
+const canEmpty = (slot: Slot) =>
+  elementsOf(slot).every((e) => {
     const { paddingInline, borderInlineWidth } = getComputedStyle(e);
     return !hasOwnUse(e) && paddingInline === "0px" && borderInlineWidth === "0px";
   });

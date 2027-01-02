@@ -187,6 +187,7 @@ describe("formatting", () => {
       <p>Le <b>roi du XVII</b><sup>e</sup> siècle</p>
       <p>au <span style="background: navy; padding: 2px">XX</span><sup>e</sup> siècle</p>
       <p>e.g. 2<sup>e</sup>, in 1990<sup>e</sup> the price was $1 234<sup>e</sup> or so</p>
+      <p>the 2<sup><i style="padding: 0 9px"><b>nd</b></i></sup> floor, the 4<sup><i title="Fourth"><b>th</b></i></sup></p>
       <p>You are <span>3</span><sup>rd</sup> or <b title="20">XX</b><sup>th</sup></p>`);
     expect(blocks.map(sourceOf)).toEqual([
       "Soit 2<b1>n</b1> et 5 km<b2>2</b2> et Nippur<b3>18</b3>",
@@ -196,6 +197,7 @@ describe("formatting", () => {
       "Le <b1>roi du XVII</b1><b2>e</b2> siècle",
       "au <b1>XX</b1><b2>e</b2> siècle",
       "e.g. 2<b1>e</b1>, in 1990<b2>e</b2> the price was $1 234<b3>e</b3> or so",
+      "the 2<b1>nd</b1> floor, the 4<b2>th</b2>",
       "You are <b1>3</b1><b2>rd</b2> or <b3>XX</b3><b4>th</b4>",
     ]);
   });
