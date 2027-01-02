@@ -6,7 +6,7 @@ Nook is a browser extension with tab tools, translation and summaries that run o
 
 ## What Nook reads, and when
 
-- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Close duplicates and Undo last change also read the browser's list of recently closed tabs, so that undo brings back the tabs Nook closed and not others. Grouping by topic gives the titles and addresses, those of tabs already in a group included, to the models running on your device.
+- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Close duplicates and Undo last change also read the browser's list of recently closed tabs, so undo brings back only the tabs Nook closed. Grouping by topic gives the titles and addresses, those of tabs already in a group included, to the models running on your device.
 - **The text you select, or the text of the page**, when you pick Translate selection, Translate page, Summarize selection or Summarize page, or press a shortcut, on that page. Nook translates or summarizes it on your device and shows the result on the page. Nook has no access to pages otherwise.
 
 None of this is sent anywhere.
@@ -15,7 +15,7 @@ None of this is sent anywhere.
 
 Everything Nook keeps stays in your browser on this device:
 
-- **Settings:** the language to translate into, the model you chose for summaries, the sites where translation is off, and how long a model stays loaded.
+- **Settings:** the language for translations and summaries, the model you chose for summaries, the sites where translation is off, and how long a model stays loaded.
 - **The last tab change** (which tabs were grouped or closed, and where they were), so Undo last change can put them back. It is cleared when the browser closes.
 - **The models' files**, downloaded when you agree on the setup or settings page. You can delete them in the settings.
 
@@ -23,7 +23,7 @@ Translations are kept only while the translated page is open, and a summary only
 
 ## Network use
 
-The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), once, after you press Next on the setup page or Download on the settings page. Both show the size. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the models' program code, ships inside the extension and is never downloaded.
+The only network requests Nook makes download the models' files from Hugging Face (huggingface.co), after you press Next on the setup page or Download on the settings page. Both show the size. Each file is downloaded once, and again only if you delete the models and download them again. Like any download, the request shows Hugging Face your IP address and browser; Nook sends nothing else with it. See [Hugging Face's privacy policy](https://huggingface.co/privacy). Nook's own code, including the models' program code, ships inside the extension and is never downloaded.
 
 ## Changes
 
