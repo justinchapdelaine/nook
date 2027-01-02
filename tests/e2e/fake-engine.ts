@@ -11,7 +11,7 @@
 //   "merge"     puts the reply's paragraphs on one line, as small models do
 //   "stray"     the first try (temperature 0) drifts into Chinese, as Qwen does; the retry is fine
 //   "lost"      every try drifts into Chinese
-// The 0.8B model "downloads" over 3 s instead of 0.3 s, to test a download that outlives its page.
+// While HOLD_DOWNLOADS is in the fake cache, a download stays at its last step, to test what happens during one.
 // A test can make the next load of a model the user picks fail, as a real one can,
 // by putting a HostError's code and message, as "code|message", in the fake cache
 // under FAIL_NEXT_LOAD; "code|message|Hy" makes the translator's fail instead. A "gpu-memory" failure comes after the files are cached, as
@@ -39,7 +39,7 @@ import type { Engine } from "../../extension/core/runtime/engine";
 import { HostError } from "../../extension/core/runtime/engine";
 import type { HostErrorCode } from "../../extension/core/runtime/protocol";
 import { fromWire, TAG, toWire } from "../../extension/core/tasks/tags";
-import { CACHE, cacheKey, FAIL_NEXT_LOAD, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
+import { CACHE, cacheKey, FAIL_NEXT_LOAD, HOLD_DOWNLOADS, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -55,7 +55,7 @@ const upper = (wire: string) => {
   return toWire(/\bdropwords\b/i.test(text) ? reply.replace(/<([ab]\d+)>[^<]*<\/\1>(?!.*<[ab]\d+>)/s, "") : reply);
 };
 
-/** "Downloads" a build, unless it's cached, in three steps of `stepMs`. */
+/** "Downloads" a build, unless it's cached, in three steps of `stepMs`, and for as long as HOLD_DOWNLOADS is there. */
 async function fetchBuild(id: string, stepMs: number, onProgress: (text: string, fraction: number) => void) {
   const cache = await caches.open(CACHE);
   if (await cache.match(cacheKey(id))) return;
@@ -63,6 +63,7 @@ async function fetchBuild(id: string, stepMs: number, onProgress: (text: string,
     onProgress(`Fetching ${id}`, fraction);
     await sleep(stepMs);
   }
+  while (await cache.match(HOLD_DOWNLOADS)) await sleep(50);
   await cache.put(cacheKey(id), new Response("weights"));
 }
 
@@ -88,7 +89,7 @@ export function createEngine(): Engine {
       const fail = () => new HostError(code as HostErrorCode, message);
       // WebLLM loses the GPU only after every file is cached; other failures stop the download.
       if (code && code !== "gpu-memory") throw fail();
-      await fetchBuild(build.id, build.id.startsWith("Qwen3.5-0.8B") ? 1000 : 100, onProgress);
+      await fetchBuild(build.id, 100, onProgress);
       if (code) throw fail();
       onProgress(`Loaded ${build.id}`, 1);
     },
@@ -133,7 +134,7 @@ export function createEngine(): Engine {
           : undefined;
       if (/\bwait\b/i.test(text)) await sleep(1000);
       const looping = !summary && /\bloop\b/i.test(text);
-      const delay = /\bslow\b/i.test(text) ? 300 : 10;
+      const delay = /\bslow\b/i.test(text) ? 300 : 2;
       const merged = /\bmerge\b/i.test(text) ? upper(text).replace(/\s+/g, " ") : upper(text);
       const drifts = /\blost\b/i.test(text) || (/\bstray\b/i.test(text) && request.temperature === 0);
       const echoes = /\becho\b/i.test(text) && request.temperature === 0;

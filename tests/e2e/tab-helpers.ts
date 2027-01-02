@@ -4,12 +4,6 @@ import type { Page } from "@playwright/test";
 import type { TabAction, TabActionResult } from "../../extension/core/messages";
 import { expect } from "./fixtures";
 
-/** Opens the settings page, which serves as the test's window into the extension. */
-export async function openSettings(page: Page, extensionId: string) {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
-  await expect(page.locator("#access-button")).toBeVisible();
-}
-
 /**
  * Runs a tab action the way a page click would: the message is sent from a
  * real click, so the service worker's permission request has its user gesture.

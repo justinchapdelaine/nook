@@ -5,12 +5,14 @@ import { expect, LONG_PARAGRAPH, nookTest as test } from "./fixtures";
 import {
   bubble,
   download,
+  holdDownloads,
   indicator,
   PANEL_COLORS,
   panelColors,
   pickTranslatePage,
   pickTranslateSelection,
   pressIndicatorAction,
+  releaseDownloads,
   settings,
 } from "./translate-helpers";
 
@@ -462,7 +464,7 @@ test("a translation that copies Nook's prompt is made again without tags, and th
   await page.goto("http://example.com/article");
   await page.evaluate(() => document.querySelector("#formatted")?.append(" leak"));
   await pickTranslatePage(serviceWorker, page.url());
-  // The copied prompt streams until the reply's length limit, which takes a few seconds.
+  // The copied prompt streams until the reply's length limit, which can take a while.
   await expect.poll(() => finished(page), { timeout: 20_000 }).toBe("Translated from French.");
   expect(await text(page, "#formatted")).toBe("LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. LEAK");
   // Its link then comes back, found in that translation.
@@ -621,9 +623,11 @@ test("a page being translated waits for a download started meanwhile, then carri
   });
   await pickTranslatePage(serviceWorker, article.url());
   await expect.poll(() => finished(article)).toMatch(/^Translating/);
+  await holdDownloads(page);
   await page.getByRole("radio", { name: /Basic/ }).check();
   await page.getByRole("button", { name: "Download" }).click();
   await expect.poll(() => finished(article)).toBe("Waiting for Nook's AI model to finish downloading…");
+  await releaseDownloads(page);
   await expect.poll(() => finished(article), { timeout: 20_000 }).toBe("Translated from French.");
   expect(await text(article, "#slow1")).toBe("LE CHAT SLOW DORT ICI 1.");
 });

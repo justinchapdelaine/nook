@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { UNDO_KEY } from "../../extension/features/tabs/undo";
 import { expect, nookTest as test } from "./fixtures";
-import { badge, closeLastTab, closeTab, openSettings, openTabs, run, windowTabs } from "./tab-helpers";
+import { badge, closeLastTab, closeTab, openTabs, run, windowTabs } from "./tab-helpers";
+import { openSettings } from "./translate-helpers";
 
 test.beforeEach(async ({ context, extensionId }) => {
   // Use the first tab for the settings page, so the window holds only it and the tabs a test opens.

@@ -3,7 +3,7 @@
 // Translate page on a test page.
 import type { CDPSession, Page, Worker } from "@playwright/test";
 import type { Settings } from "../../extension/core/settings";
-import { CACHE, FAIL_NEXT_LOAD, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
+import { CACHE, FAIL_NEXT_LOAD, HOLD_DOWNLOADS, NO_WEBGPU, SLOW_NEXT_CHECK } from "./fake-engine-keys";
 import { expect } from "./fixtures";
 
 type Node = {
@@ -121,8 +121,10 @@ export async function storedSettings(serviceWorker: Worker): Promise<Partial<Set
 /** The settings page's status once the chosen model, and what comes with it, are downloaded. */
 export const READY = "The model is ready to use.";
 
+/** Opens the settings page, which the tab tests use as their window into the extension, and waits until it has filled in. */
 export async function openSettings(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await expect(page.locator("#access-button")).toBeVisible();
   await expect(page.locator("#model-status")).not.toBeEmpty();
 }
 
@@ -175,6 +177,13 @@ async function tellFakeEngine(page: Page, key: string, note = "") {
     note,
   ] as const);
 }
+
+/** Keeps the fake engine's downloads from finishing until releaseDownloads, from an extension page. */
+export const holdDownloads = (page: Page) => tellFakeEngine(page, HOLD_DOWNLOADS);
+
+/** Lets the downloads holdDownloads kept going finish, from an extension page. */
+export const releaseDownloads = (page: Page) =>
+  page.evaluate(async ([cache, key]) => (await caches.open(cache)).delete(key), [CACHE, HOLD_DOWNLOADS] as const);
 
 /** Makes the fake engine find no WebGPU, from an extension page, once the model host opens again. */
 export const noWebGPU = (page: Page) => tellFakeEngine(page, NO_WEBGPU);

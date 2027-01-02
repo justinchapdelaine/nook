@@ -7,8 +7,11 @@ import {
   bubble,
   download,
   failNextLoad,
+  holdDownloads,
   noWebGPU,
+  openSettings,
   READY,
+  releaseDownloads,
   settings,
   slowNextCheck,
   storedSettings,
@@ -36,8 +39,8 @@ test("the setup downloads the chosen model while it shows how to use Nook, then 
   extensionId,
   serviceWorker,
 }) => {
-  // The 0.8B model takes a few seconds to "download", long enough to go through the steps.
   await open(page, extensionId);
+  await holdDownloads(page);
   await expect(heading(page)).toHaveText("Choose an AI model");
   await expect(page.locator("#models label")).toContainText(["0.4 GB download", "1.1 GB download", "2.4 GB download"]);
   await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
@@ -65,6 +68,7 @@ test("the setup downloads the chosen model while it shows how to use Nook, then 
   await button(page, "Next").click();
   await expect(heading(page)).toHaveText("Group your tabs");
   await expect(status(page)).toHaveText("Still downloading. This will continue if you close the page.");
+  await releaseDownloads(page);
   await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
   await expect(page.getByRole("progressbar")).toBeHidden();
 
@@ -79,6 +83,7 @@ test("closing the setup keeps the download going, and opening it again follows i
   serviceWorker,
 }) => {
   await open(page, extensionId);
+  await holdDownloads(page);
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
   await expect(status(page)).toHaveText("Downloading…");
@@ -91,6 +96,7 @@ test("closing the setup keeps the download going, and opening it again follows i
   await open(reopened, extensionId);
   await expect(heading(reopened)).toHaveText("Translate selected text");
   await expect(status(reopened)).toHaveText("Downloading…");
+  await releaseDownloads(reopened);
   await expect(status(reopened)).toHaveText("Nook is ready to use", { timeout: 10_000 });
   await expect.poll(async () => (await bubble(article))?.status).toMatch(/^Translated/);
   // With everything downloaded, there is nothing to choose.
@@ -147,7 +153,7 @@ test("trying a failed download again keeps the model chosen in the settings mean
 });
 
 test("the settings keep saying why a download failed until it is tried again", async ({ page, extensionId }) => {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
   await button(page, "Download").click();
   const modelStatus = page.locator("#model-status");
@@ -187,7 +193,7 @@ test("without WebGPU, the setup says so and has nothing to download", async ({ p
   await expect(page.locator("#intro")).toContainText("need WebGPU");
   await expect(page.locator("#models")).toBeHidden();
   await expect(button(page, "Done")).toBeVisible();
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   await expect(page.locator("#model-status")).toContainText("need WebGPU");
   await expect(page.locator("#models")).toBeHidden();
   await expect(page.locator("#idle")).toBeHidden();
@@ -210,7 +216,7 @@ test("the settings link to the steps that show how to use Nook, without the down
   page,
   extensionId,
 }) => {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   const opened = context.waitForEvent("page");
   await page.getByRole("link", { name: "How to use Nook" }).click();
   const how = await opened;
@@ -224,7 +230,7 @@ test("the settings link to the steps that show how to use Nook, without the down
 });
 
 test("an open settings page shows the model chosen on the setup page", async ({ page, extensionId, serviceWorker }) => {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
   await settings(serviceWorker, { model: "Qwen3.5-0.8B" });
   // Headless pages always count as visible, so coming back to the tab is announced by hand.

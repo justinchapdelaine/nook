@@ -7,11 +7,13 @@ import {
   bubble,
   download,
   failNextLoad,
+  holdDownloads,
   openSettings,
   PANEL_COLORS,
   panelColors,
   pickTranslateSelection,
   READY,
+  releaseDownloads,
   settings,
   slowNextCheck,
   storedSettings,
@@ -245,6 +247,7 @@ test("a check of the model that a download overtook doesn't change what the page
   extensionId,
 }) => {
   await openSettings(page, extensionId);
+  await holdDownloads(page);
   // The check started by picking another model is slow, so the download starts before it answers.
   const checking = await slowNextCheck(page);
   await page.getByRole("radio", { name: /Qwen3\.5 0\.8B/ }).check();
@@ -257,7 +260,10 @@ test("a check of the model that a download overtook doesn't change what the page
     new MutationObserver(() => shown.push(status.textContent ?? "")).observe(status, { childList: true });
   });
   await page.getByRole("button", { name: /^Download/ }).click();
-  // The slow check answers mid-download (the 0.8B one takes 3 s here) and is dropped.
+  await expect(page.locator("#model-status")).toHaveText(/^Downloading/);
+  // The slow check answers mid-download, after 1.5 s, and is dropped.
+  await page.waitForTimeout(1500);
+  await releaseDownloads(page);
   await expect(page.locator("#model-status")).toHaveText(READY, {
     timeout: 10_000,
   });
@@ -280,14 +286,16 @@ test("a download keeps going when the settings page closes, and shows again when
 }) => {
   await settings(serviceWorker, { model: "Qwen3.5-0.8B" });
   await openSettings(page, extensionId);
+  await holdDownloads(page);
   await page.getByRole("button", { name: "Download" }).click();
   await expect(page.locator("#model-status")).toHaveText(/^Downloading/);
   await page.close();
 
   const reopened = await context.newPage();
-  await reopened.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(reopened, extensionId);
   await expect(reopened.locator("#model-status")).toHaveText(/^Downloading/);
   await expect(reopened.locator("#download-progress")).toBeVisible();
+  await releaseDownloads(reopened);
   await expect(reopened.locator("#model-status")).toHaveText(READY, {
     timeout: 10_000,
   });
@@ -304,7 +312,7 @@ test("an open settings page doesn't keep the model loaded, and a new idle time a
   await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
   // The settings page stays open in another tab while the idle time is shortened.
   const options = await context.newPage();
-  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(options, extensionId);
   await expect(options.locator("#model-status")).toHaveText(READY);
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   // Set it the way the select does, with a time short enough for a test.
