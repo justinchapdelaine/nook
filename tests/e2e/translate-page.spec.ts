@@ -285,6 +285,60 @@ test("a translation that loses its tags goes in as plain text, then gets its lin
   expect(await page.evaluate(() => document.body.innerHTML)).toBe(original);
 });
 
+test("a footnote's number gets its link back without being sent to be translated", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  const warnings: string[] = [];
+  page.on("console", (message) => warnings.push(message.text()));
+  await download(page, extensionId);
+  await page.goto("http://example.com/article");
+  await page.evaluate(() => {
+    document.body.innerHTML =
+      '<p id="note">Le chat dort <b>profondément</b> au temple<sup><a href="#n">18</a></sup> droptags.</p>';
+  });
+  await pickTranslatePage(serviceWorker, page.url());
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // The bold words are sent on their own, as they changed in the translation.
+  await expect.poll(() => text(page, "#note b")).toBe("PROFONDÉMENT");
+  expect(await text(page, "#note a")).toBe("18");
+  expect(await text(page, "#note")).toBe("LE CHAT DORT PROFONDÉMENT AU TEMPLE18 DROPTAGS.");
+  // The fake model refuses a bare number, which Nook would warn of.
+  expect(warnings.filter((text) => text.includes("Nook"))).toEqual([]);
+});
+
+test("a translated block the page removed can be freed, and one it kept goes back on Show original", async ({
+  page,
+  extensionId,
+  serviceWorker,
+}) => {
+  await download(page, extensionId);
+  await translateArticle(page, serviceWorker);
+  await expect.poll(() => finished(page)).toBe("Translated from French.");
+  // As a feed does: one block is dropped for good, the other taken out to be shown again later.
+  const blocks = await page.evaluateHandle(() => {
+    const [dropped, kept] = ["#plain", "#formatted"].map((id) => document.querySelector(id) as Element);
+    const refs = { dropped: new WeakRef(dropped as Element), kept: kept as Element };
+    dropped?.remove();
+    kept?.remove();
+    return refs;
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await expect
+    .poll(
+      async () => {
+        await cdp.send("HeapProfiler.collectGarbage");
+        return blocks.evaluate(({ dropped }) => dropped.deref() === undefined);
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  await blocks.evaluate(({ kept }) => document.body.append(kept));
+  await pickTranslatePage(serviceWorker, page.url());
+  expect(await text(page, "#formatted")).toBe("Le chat est très fatigué, dit le vétérinaire du quartier.");
+});
+
 test("a page replacing the bold text of a block that went in as plain text gets the whole block again, once", async ({
   page,
   extensionId,

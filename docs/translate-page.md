@@ -54,7 +54,7 @@ A line break the page shows ends a line of the block: a `<br>`, or a newline whe
 
 ### Without freezing the page
 
-At the start the page is walked once: its nodes are listed in one go, then their styles are read in steps of about 50 ms that give way to the page (`scheduler.yield`). Text the page adds or replaces later is collected the same way, in the background. The `MutationObserver` starts before that walk; what the page changes during it is held until the blocks are known, then handled as in [Pages that change](#pages-that-change).
+At the start the page is walked once: its nodes are listed in one go, then their styles are read and the blocks' lines put together in steps of about 50 ms that give way to the page (`scheduler.yield`). Text the page adds or replaces later is collected the same way, in the background. The `MutationObserver` starts before that walk; what the page changes during it is held until the blocks are known, then handled as in [Pages that change](#pages-that-change).
 
 ## Language
 
@@ -170,7 +170,7 @@ A text sent again counts as failed if its second reply fails too.
 
 A translation that went in without its tags gets them put back where it can, as Wikipedia's Content Translation does (`placeTags`):
 
-- Once all the page's text has been translated, the words of each lost tag go to the model on their own, in background requests. They go one at a time, which leaves room for a second request if the page adds text.
+- Once all the page's text has been translated, the words of each lost tag go to the model on their own, in background requests. They go one at a time, which leaves room for a second request if the page adds text. A number that stands in the translation as it is, such as a footnote's, isn't sent, as it would only come back the same.
 - Each tag goes around its words' translation (or the words as they were, for a name) where that occurs exactly once as whole words, keeping as many as come in the tags' order. A footnote's number is found as above, and so is the word right before it.
 - A tag that can't be placed stays empty, so the translation's text never changes. The block is written again with the tags that came back.
 

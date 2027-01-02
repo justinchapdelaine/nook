@@ -14,7 +14,7 @@ import { WAITING } from "../../core/load-advice";
 import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
-import { placeWords, wordsToPlace } from "../../core/tasks/link-phrases";
+import { needsAsking, placeWords, wordsToPlace } from "../../core/tasks/link-phrases";
 import type { TranslateOptions } from "../../core/tasks/translate";
 import { translateBlock } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
@@ -60,7 +60,7 @@ interface LinkWork {
   line: number;
   source: string;
   from: string | undefined;
-  /** The words of those tags, each with its key in the cache. */
+  /** The words of those tags that need translating on their own (see needsAsking), each with its key in the cache. */
   words: { text: string; key: string }[];
 }
 
@@ -99,7 +99,14 @@ class PageSession {
   private queue: Entry[] = [];
   /** Set when scrolling or new blocks may have changed the queue's order. */
   private stale = true;
-  private translated = new Set<Entry>();
+  /** How many blocks have a translation in, those the page has since removed included. */
+  private translated = 0;
+  /**
+   * The translated blocks, for Show original, and some since let go of. Held
+   * weakly, so a block the page removed for good, as a feed does, can be
+   * freed; one the page keeps to show again stays, through `owner`.
+   */
+  private written: WeakRef<Entry>[] = [];
   private total = 0;
   private done = 0;
   private failed = 0;
@@ -200,7 +207,10 @@ class PageSession {
     if (session === this) session = undefined;
     // Written before the observer stops, so a change the page made just now is let go of first, not written over.
     this.write(() => {
-      for (const entry of this.translated) restoreOriginal(entry.block);
+      for (const ref of this.written) {
+        const entry = ref.deref();
+        if (entry?.state === "translated") restoreOriginal(entry.block);
+      }
     });
     this.observer.disconnect();
     this.indicator?.close();
@@ -217,7 +227,7 @@ class PageSession {
     this.stopped = true;
     // While anything is translated, the observer keeps watching, so text the page rewrites
     // meanwhile is never overwritten by Show original.
-    if (this.translated.size === 0) {
+    if (this.translated === 0) {
       if (session === this) session = undefined;
       this.observer.disconnect();
     }
@@ -241,7 +251,7 @@ class PageSession {
   private showDone(status: string): void {
     this.indicator?.setProgress(0);
     this.indicator?.setAction(
-      this.translated.size > 0 ? { label: "Show original", run: () => this.showOriginal() } : undefined,
+      this.translated > 0 ? { label: "Show original", run: () => this.showOriginal() } : undefined,
     );
     this.indicator?.setStatus(status);
   }
@@ -281,7 +291,10 @@ class PageSession {
     entry.state = state;
     this.done++;
     if (state !== "skipped" && misses(entry)) this.failed++;
-    if (state === "translated") this.translated.add(entry);
+    if (state === "translated") {
+      this.translated++;
+      this.written.push(new WeakRef(entry));
+    }
     this.unpulse(entry);
   }
 
@@ -473,8 +486,12 @@ class PageSession {
     for (const [line, source] of piece.lines.entries()) {
       const translation = piece.translations?.[line];
       if (translation === undefined) continue;
-      const words = wordsToPlace(source, translation).map((text) => ({ text, key: this.wordKey(text, from) }));
-      if (words.length > 0) this.linkWork.push({ entry, piece, line, source, from, words });
+      const toPlace = wordsToPlace(source, translation);
+      if (toPlace.length === 0) continue;
+      const words = toPlace
+        .filter((text) => needsAsking(text, translation))
+        .map((text) => ({ text, key: this.wordKey(text, from) }));
+      this.linkWork.push({ entry, piece, line, source, from, words });
     }
   }
 
@@ -598,7 +615,7 @@ class PageSession {
     }
     // Blocks the page added may still be on their way (see collectChanges), which ends with an update.
     if (this.collecting) return;
-    if (this.translated.size === 0 && this.failed === 0) this.showDone("Nothing on this page needed translating.");
+    if (this.translated === 0 && this.failed === 0) this.showDone("Nothing on this page needed translating.");
     else this.showDone(`Translated${fromLabel}.${this.failedNote()}`);
   }
 
@@ -698,9 +715,11 @@ class PageSession {
   private release(entry: Entry, changed: ReadonlySet<Text>): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
     this.settle(entry, "skipped");
-    if (entry.state === "translated") this.restore(entry, changed);
+    if (entry.state === "translated") {
+      this.translated--;
+      this.restore(entry, changed);
+    }
     if (entry.state !== "skipped" && misses(entry)) this.failed--;
-    this.translated.delete(entry);
     entry.state = "skipped";
   }
 

@@ -215,6 +215,7 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     }
   };
 
+  let deadline = performance.now() + STEP_MS;
   // A root inside a skipped element (a page can add text anywhere) has nothing to collect.
   for (let e = root instanceof Element ? root : root.parentElement; e; e = e.parentElement) if (skipped(e)) return [];
   if (root instanceof Text) {
@@ -233,7 +234,6 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
     // The tree is listed first, in one go, and the slow part (reading each element's style) is
     // spread out after: a page that changes its DOM during a break can't send the walk astray.
     for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
-    let deadline = performance.now() + STEP_MS;
     for (const node of nodes) {
       if (performance.now() >= deadline) {
         yield;
@@ -246,6 +246,10 @@ function* walk(root: Node, include: (node: Text) => boolean): Generator<void, Bl
 
   const blocks: Block[] = [];
   for (const { element, nodes, originals, tokens } of runs) {
+    if (performance.now() >= deadline) {
+      yield;
+      deadline = performance.now() + STEP_MS;
+    }
     const lines = linesOf(element, nodes, tokens, plain);
     if (lines.length === 0) continue;
     const text = textOf(tokens);

@@ -108,6 +108,7 @@ export function createEngine(): Engine {
       const user = request.messages.at(-1)?.content ?? "";
       // The translator's prompt and its text come as one message (see translatePrompt).
       const text = user.replace(/^.*?Translate the following .*?:\n\n/s, "");
+      if (/^\d+$/.test(text)) throw new Error("Nook asked for a bare number, which needs no translating");
       // The schema's one required property says which task this is.
       const task = request.jsonSchema
         ? (JSON.parse(request.jsonSchema) as { required: string[] }).required[0]

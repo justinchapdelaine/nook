@@ -176,6 +176,14 @@ export function wordsToPlace(source: string, translation: string): string[] {
     .flatMap((phrase) => phrase.map((n) => plainOf(n).trim()));
 }
 
+/**
+ * Whether a tag's words need translating on their own to be found in the
+ * translation: not a number that stands there as it is, such as a
+ * footnote's, as it is looked for that way too (see findWords).
+ */
+export const needsAsking = (words: string, translation: string): boolean =>
+  !(/^\p{Nd}+$/u.test(words) && translation.includes(words));
+
 /** A translation with the tags wordsToPlace asked words for put in place, or undefined when that changes nothing. */
 export function placeWords(
   source: string,

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { joinLinks, placeWords, splitLinks, wordsToPlace } from "./link-phrases";
+import { joinLinks, needsAsking, placeWords, splitLinks, wordsToPlace } from "./link-phrases";
 import { APART, checkTags } from "./tags";
 
 const physicist = "le <a1>physicien</a1> <a2>allemand</a2> <a3>Wilhelm Röntgen</a3>";
@@ -91,4 +91,14 @@ test("splitLinks leaves links that placeTags placed as they are", () => {
     "In Berlin he met the <a1>scientist</a1><a2></a2> from Germany yesterday.",
   ])
     expect(placeWords(berlin, placed, new Map([["savant", "scholar"]]))).toBeUndefined();
+});
+
+test("only a number that stands in the translation as it is needs no translating on its own", () => {
+  expect(needsAsking("18", "in the city of Nippur18")).toBe(false);
+  // Written in other digits, or as a word, it is looked for by its translation.
+  expect(needsAsking("18", "في مدينة نيبور١٨")).toBe(true);
+  expect(needsAsking("2", "the two cities")).toBe(true);
+  // Separators differ between languages.
+  expect(needsAsking("2,5", "2,5 km")).toBe(true);
+  expect(needsAsking("Nippur", "the city of Nippur")).toBe(true);
 });
