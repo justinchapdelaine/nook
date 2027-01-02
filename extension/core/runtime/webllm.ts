@@ -62,7 +62,7 @@ export function createEngine(): Engine {
   // An engine of its own: loading a model in WebLLM unloads the others in the same engine.
   const embedder = createLoader();
   /** Whether the loaded model needs an empty think block to answer directly (see models/models.json). */
-  let emptyThinkBlock = true;
+  let emptyThinkBlock = false;
 
   return {
     async hasF16() {
@@ -73,7 +73,7 @@ export function createEngine(): Engine {
     isCached: (build) => hasModelInCache(build.id, config),
     load: (build, progress) => {
       const model = LANGUAGE_MODELS.find(({ builds }) => builds.some(({ id }) => id === build.id));
-      emptyThinkBlock = model?.emptyThinkBlock ?? true;
+      emptyThinkBlock = model?.emptyThinkBlock ?? false;
       return load(build.id, progress);
     },
     unload: () => engine.unload(),

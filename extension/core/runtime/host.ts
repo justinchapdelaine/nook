@@ -215,7 +215,7 @@ export function createHost(engine: Engine, onStateChange: (state: HostState) => 
             FAMILIES.map(async (family): Promise<ModelStatus> => {
               const build = pickBuild(family, f16);
               const downloaded = await engine.isCached(build);
-              return { family: family.id, build: build.id, downloaded, downloading: downloads.has(family.id) };
+              return { family: family.id, downloaded, downloading: downloads.has(family.id) };
             }),
           );
           return {

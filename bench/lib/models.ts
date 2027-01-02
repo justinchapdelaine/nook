@@ -24,7 +24,7 @@ export type BenchModel = Build & {
   family: string;
   manifest?: string;
   bufferBytes?: number;
-  emptyThinkBlock?: boolean;
+  emptyThinkBlock: boolean;
   /** Only translates, with one text per request and its maker's own prompt (see own-prompts.ts). */
   translationOnly?: boolean;
 };
@@ -33,7 +33,7 @@ export const MODELS: BenchModel[] = [...shared.families, translator, ...extra.fa
   family.builds.map((build) => ({
     ...build,
     family: family.id,
-    emptyThinkBlock: "emptyThinkBlock" in family ? family.emptyThinkBlock : undefined,
+    emptyThinkBlock: family.emptyThinkBlock,
     translationOnly: "translationOnly" in family,
   })),
 );

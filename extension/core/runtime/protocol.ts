@@ -32,8 +32,6 @@ export interface GenerateRequest {
 
 export interface ModelStatus {
   family: string;
-  /** The build this GPU would load. */
-  build: string;
   downloaded: boolean;
   /** A download of this family is queued or running, perhaps for a page that has since closed. */
   downloading: boolean;
