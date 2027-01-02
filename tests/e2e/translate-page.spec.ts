@@ -5,12 +5,14 @@ import { expect, LONG_PARAGRAPH, nookTest as test } from "./fixtures";
 import {
   bubble,
   download,
+  holdDownloads,
   indicator,
   PANEL_COLORS,
   panelColors,
   pickTranslatePage,
   pickTranslateSelection,
   pressIndicatorAction,
+  releaseDownloads,
   settings,
 } from "./translate-helpers";
 
@@ -621,9 +623,11 @@ test("a page being translated waits for a download started meanwhile, then carri
   });
   await pickTranslatePage(serviceWorker, article.url());
   await expect.poll(() => finished(article)).toMatch(/^Translating/);
+  await holdDownloads(page);
   await page.getByRole("radio", { name: /Basic/ }).check();
   await page.getByRole("button", { name: "Download" }).click();
   await expect.poll(() => finished(article)).toBe("Waiting for Nook's AI model to finish downloading…");
+  await releaseDownloads(page);
   await expect.poll(() => finished(article), { timeout: 20_000 }).toBe("Translated from French.");
   expect(await text(article, "#slow1")).toBe("LE CHAT SLOW DORT ICI 1.");
 });

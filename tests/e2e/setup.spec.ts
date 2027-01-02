@@ -7,9 +7,11 @@ import {
   bubble,
   download,
   failNextLoad,
+  holdDownloads,
   noWebGPU,
   openSettings,
   READY,
+  releaseDownloads,
   settings,
   slowNextCheck,
   storedSettings,
@@ -37,8 +39,8 @@ test("the setup downloads the chosen model while it shows how to use Nook, then 
   extensionId,
   serviceWorker,
 }) => {
-  // The 0.8B model takes a few seconds to "download", long enough to go through the steps.
   await open(page, extensionId);
+  await holdDownloads(page);
   await expect(heading(page)).toHaveText("Choose an AI model");
   await expect(page.locator("#models label")).toContainText(["0.4 GB download", "1.1 GB download", "2.4 GB download"]);
   await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
@@ -66,6 +68,7 @@ test("the setup downloads the chosen model while it shows how to use Nook, then 
   await button(page, "Next").click();
   await expect(heading(page)).toHaveText("Group your tabs");
   await expect(status(page)).toHaveText("Still downloading. This will continue if you close the page.");
+  await releaseDownloads(page);
   await expect(status(page)).toHaveText("Nook is ready to use", { timeout: 10_000 });
   await expect(page.getByRole("progressbar")).toBeHidden();
 
@@ -80,6 +83,7 @@ test("closing the setup keeps the download going, and opening it again follows i
   serviceWorker,
 }) => {
   await open(page, extensionId);
+  await holdDownloads(page);
   await page.getByRole("radio", { name: /Basic/ }).check();
   await button(page, "Next").click();
   await expect(status(page)).toHaveText("Downloading…");
@@ -92,6 +96,7 @@ test("closing the setup keeps the download going, and opening it again follows i
   await open(reopened, extensionId);
   await expect(heading(reopened)).toHaveText("Translate selected text");
   await expect(status(reopened)).toHaveText("Downloading…");
+  await releaseDownloads(reopened);
   await expect(status(reopened)).toHaveText("Nook is ready to use", { timeout: 10_000 });
   await expect.poll(async () => (await bubble(article))?.status).toMatch(/^Translated/);
   // With everything downloaded, there is nothing to choose.
