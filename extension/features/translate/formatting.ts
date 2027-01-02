@@ -65,7 +65,6 @@ export const pieceOf = ({ part, space, fixed }: Token): Gap[number] =>
 const hasText = (slot: Slot): boolean => slot.children.some((c) => (isSlot(c) ? hasText(c) : c.some(isText)));
 
 /** Adds a child to a slot's children: a gap after another gap joins it. */
-
 function append(children: (Gap | Slot)[], child: Gap | Slot): void {
   const last = children.at(-1);
   if (!isSlot(child) && last && !isSlot(last)) last.push(...child);

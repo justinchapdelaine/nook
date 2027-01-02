@@ -1,6 +1,6 @@
-// Questions about a single element of the page: whether its text is left out,
-// whether it starts a text of its own, and how it looks. blocks.ts and
-// formatting.ts ask them while they read the page.
+// Questions about the page's elements: whether an element's text is left
+// out, whether it starts a text of its own, how it looks, and where a node
+// sits in it. The other files here ask them as they read and write the page.
 import { hasLetters } from "../../core/tasks/text";
 
 /** Elements whose text is never translated, along with everything inside them. */
