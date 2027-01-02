@@ -93,12 +93,15 @@ test("splitLinks leaves links that placeTags placed as they are", () => {
     expect(placeWords(berlin, placed, new Map([["savant", "scholar"]]))).toBeUndefined();
 });
 
-test("only a number that stands in the translation as it is needs no translating on its own", () => {
+test("only a number or sign that stands in the translation as it is needs no translating on its own", () => {
   expect(needsAsking("18", "in the city of Nippur18")).toBe(false);
   // Written in other digits, or as a word, it is looked for by its translation.
   expect(needsAsking("18", "في مدينة نيبور١٨")).toBe(true);
   expect(needsAsking("2", "the two cities")).toBe(true);
-  // Separators differ between languages.
-  expect(needsAsking("2,5", "2,5 km")).toBe(true);
+  expect(needsAsking("2", "the two cities founded in 1200")).toBe(true);
+  expect(needsAsking("2,5", "2.5 km")).toBe(true);
+  expect(needsAsking("2,5", "2,5 km")).toBe(false);
+  expect(needsAsking("[18]", "in the city of Nippur[18].")).toBe(false);
+  expect(needsAsking("*", "in the city of Nippur*")).toBe(false);
   expect(needsAsking("Nippur", "the city of Nippur")).toBe(true);
 });

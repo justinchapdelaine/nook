@@ -162,8 +162,8 @@ export const splitLinks = (
   });
 
 /**
- * The words to translate on their own to give more of a translation's tags
- * their place (see placeWords): every tag's when it lost them all, and those
+ * The words to look for to give more of a translation's tags their place (see
+ * placeWords), most of them translated on their own first (see needsAsking): every tag's when it lost them all, and those
  * of joined links not told apart yet, whose words are all in the last one.
  */
 export function wordsToPlace(source: string, translation: string): string[] {
@@ -178,11 +178,12 @@ export function wordsToPlace(source: string, translation: string): string[] {
 
 /**
  * Whether a tag's words need translating on their own to be found in the
- * translation: not a number that stands there as it is, such as a
- * footnote's, as it is looked for that way too (see findWords).
+ * translation: not a number, or another text with no letters, that stands
+ * there as it is, such as a footnote's "18" or "[18]", as it is looked for that
+ * way too (see findWords). The "2" in "1200" doesn't count.
  */
 export const needsAsking = (words: string, translation: string): boolean =>
-  !(/^\p{Nd}+$/u.test(words) && translation.includes(words));
+  hasLetters(words) || !new RegExp(`(?<!\\p{Nd})${RegExp.escape(words)}(?!\\p{Nd})`, "u").test(translation);
 
 /** A translation with the tags wordsToPlace asked words for put in place, or undefined when that changes nothing. */
 export function placeWords(

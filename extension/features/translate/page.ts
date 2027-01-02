@@ -235,6 +235,7 @@ class PageSession {
     removeEventListener("resize", this.markStale);
     for (const request of this.requests) request.cancel();
     this.requests.clear();
+    this.queue = [];
     this.linkWork = [];
     for (const { animation } of this.pulses.values()) animation.cancel();
     this.pulses.clear();
@@ -362,6 +363,8 @@ class PageSession {
       }
       this.finishIfDone(entry);
     }
+    // Every entry has been looked at; those still pending have all their pieces out. Not kept, as the page may remove them.
+    this.queue = [];
     return this.sendLinks();
   }
 
@@ -481,7 +484,11 @@ class PageSession {
     return cacheKey(`tag words ${from ?? ""}`, this.to, [words]);
   }
 
-  /** Queues a piece for sendLinks when its translation has tags still to put in place (see wordsToPlace). */
+  /**
+   * Queues a piece for sendLinks when its translation has tags still to put in
+   * place (see wordsToPlace), or places them now when none of their words need
+   * asking, before the translation goes in.
+   */
   private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
     for (const [line, source] of piece.lines.entries()) {
       const translation = piece.translations?.[line];
@@ -491,8 +498,16 @@ class PageSession {
       const words = toPlace
         .filter((text) => needsAsking(text, translation))
         .map((text) => ({ text, key: this.wordKey(text, from) }));
-      this.linkWork.push({ entry, piece, line, source, from, words });
+      if (words.length > 0) this.linkWork.push({ entry, piece, line, source, from, words });
+      else PageSession.place(piece, line, placeWords(source, translation, new Map()));
     }
+  }
+
+  /** Sets a line's translation to the one with its tags in place, if any could be placed. */
+  private static place(piece: Piece, line: number, placed: string | undefined): boolean {
+    if (placed === undefined) return false;
+    piece.translations = piece.translations?.with(line, placed);
+    return true;
   }
 
   /**
@@ -521,8 +536,7 @@ class PageSession {
         }),
       );
       const placed = translation === undefined ? undefined : placeWords(source, translation, alone);
-      if (placed === undefined) continue;
-      piece.translations = piece.translations?.with(line, placed);
+      if (!PageSession.place(piece, line, placed)) continue;
       this.keep(piece, from);
       if (entry.state === "translated") changed.add(entry);
     }

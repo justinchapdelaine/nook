@@ -170,7 +170,7 @@ A text sent again counts as failed if its second reply fails too.
 
 A translation that went in without its tags gets them put back where it can, as Wikipedia's Content Translation does (`placeTags`):
 
-- Once all the page's text has been translated, the words of each lost tag go to the model on their own, in background requests. They go one at a time, which leaves room for a second request if the page adds text. A number that stands in the translation as it is, such as a footnote's, isn't sent, as it would only come back the same.
+- Once all the page's text has been translated, the words of each lost tag go to the model on their own, in background requests. They go one at a time, which leaves room for a second request if the page adds text. A number or sign that stands in the translation as it is, such as a footnote's, isn't sent, as it would only come back the same; a text that lost only such tags gets them back before it goes in the page.
 - Each tag goes around its words' translation (or the words as they were, for a name) where that occurs exactly once as whole words, keeping as many as come in the tags' order. A footnote's number is found as above, and so is the word right before it.
 - A tag that can't be placed stays empty, so the translation's text never changes. The block is written again with the tags that came back.
 
