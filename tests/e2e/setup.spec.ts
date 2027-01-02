@@ -8,6 +8,7 @@ import {
   download,
   failNextLoad,
   noWebGPU,
+  openSettings,
   READY,
   settings,
   slowNextCheck,
@@ -147,7 +148,7 @@ test("trying a failed download again keeps the model chosen in the settings mean
 });
 
 test("the settings keep saying why a download failed until it is tried again", async ({ page, extensionId }) => {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   await failNextLoad(page, "gpu-memory|The WebGPU device was lost");
   await button(page, "Download").click();
   const modelStatus = page.locator("#model-status");
@@ -187,7 +188,7 @@ test("without WebGPU, the setup says so and has nothing to download", async ({ p
   await expect(page.locator("#intro")).toContainText("need WebGPU");
   await expect(page.locator("#models")).toBeHidden();
   await expect(button(page, "Done")).toBeVisible();
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   await expect(page.locator("#model-status")).toContainText("need WebGPU");
   await expect(page.locator("#models")).toBeHidden();
   await expect(page.locator("#idle")).toBeHidden();
@@ -210,7 +211,7 @@ test("the settings link to the steps that show how to use Nook, without the down
   page,
   extensionId,
 }) => {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   const opened = context.waitForEvent("page");
   await page.getByRole("link", { name: "How to use Nook" }).click();
   const how = await opened;
@@ -224,7 +225,7 @@ test("the settings link to the steps that show how to use Nook, without the down
 });
 
 test("an open settings page shows the model chosen on the setup page", async ({ page, extensionId, serviceWorker }) => {
-  await page.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(page, extensionId);
   await expect(page.getByRole("radio", { name: /Recommended/ })).toBeChecked();
   await settings(serviceWorker, { model: "Qwen3.5-0.8B" });
   // Headless pages always count as visible, so coming back to the tab is announced by hand.

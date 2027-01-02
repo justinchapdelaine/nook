@@ -133,7 +133,7 @@ export function createEngine(): Engine {
           : undefined;
       if (/\bwait\b/i.test(text)) await sleep(1000);
       const looping = !summary && /\bloop\b/i.test(text);
-      const delay = /\bslow\b/i.test(text) ? 300 : 10;
+      const delay = /\bslow\b/i.test(text) ? 300 : 2;
       const merged = /\bmerge\b/i.test(text) ? upper(text).replace(/\s+/g, " ") : upper(text);
       const drifts = /\blost\b/i.test(text) || (/\bstray\b/i.test(text) && request.temperature === 0);
       const echoes = /\becho\b/i.test(text) && request.temperature === 0;
