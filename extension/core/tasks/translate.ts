@@ -7,7 +7,7 @@ import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage, Priority } from "../runtime/protocol";
 import { flatten } from "./budget";
 import { type CheckedReply, checkedRequest, usable } from "./checked";
-import { TaskError } from "./host";
+import { inSteps } from "./host";
 import { keepTags } from "./keep-tags";
 import { languageName, translated } from "./language";
 import { areItems, joinLines, middle, replyLines, runsOn, spread } from "./lines";
@@ -165,33 +165,6 @@ async function checksOut(reply: string, text: string, from: string | undefined, 
 /** As for translate(), for text put in the page once it's whole. */
 type BlockOptions = Omit<TranslateOptions, "onText" | "passCopies">;
 
-/** What settleBlock makes of a text. */
-export interface BlockResult {
-  /** The translation as it goes in the page (see keepTags), or undefined when it failed. */
-  translation?: string;
-  /** The first reply as the model wrote it, tags and all, even when the text was sent again. */
-  reply?: string;
-  /** Whether the text was sent again without its tags, because a tag took words with it (see droppedWords) or the reply copied the prompt (see copiesPrompt). */
-  retried: boolean;
-}
-
-/**
- * What settleLines does with a text of one line, for Nook Bench, which also
- * reads what the model replied and whether the text was sent again. `send`
- * gives a text's translation, tags and all, or undefined when it has none
- * that can be used.
- */
-export async function settleBlock(
-  text: string,
-  send: (text: string) => Promise<string | undefined>,
-): Promise<BlockResult> {
-  const { sent, reply, copied } = await ask(asSent(text), send);
-  const result = await settleReply(sent, reply, send);
-  const settled = copied === undefined ? result : { ...result, reply: copied, retried: true };
-  const { translation } = settled;
-  return translation === undefined ? settled : { ...settled, translation: splitLinks(text, translation) };
-}
-
 /** A text as it is sent. Links that read as one phrase go as one, so their words can change places (see joinLinks). APART goes as a space. */
 const asSent = (text: string) => flatten(joinLinks(text));
 
@@ -201,46 +174,47 @@ const marked = (text: string) => hasTags(text) && wireable(text);
 /**
  * Sends a text, and gives it as last sent with its reply, if it has one that
  * can be used. When the reply copies part of the prompt, a text with tags
- * goes again without them, and so without the tag rule there is to copy;
- * `copied` is then that first reply. A copy in the reply to a text without
- * tags, or with tags the page wrote itself, which must stay, is no reply.
+ * goes again without them, and so without the tag rule there is to copy. A
+ * copy in the reply to a text without tags, or with tags the page wrote
+ * itself, which must stay, is no reply.
  */
 async function ask(
   text: string,
   send: (text: string) => Promise<string | undefined>,
-): Promise<{ sent: string; reply: string | undefined; copied?: string }> {
+): Promise<{ sent: string; reply: string | undefined }> {
   const reply = await send(text);
   if (reply === undefined || !copiesPrompt(text, reply)) return { sent: text, reply };
   if (!marked(text)) return { sent: text, reply: undefined };
   console.warn("Nook: a reply copied part of the prompt; translating the text again without tags", reply);
-  return { ...(await ask(stripTags(text), send)), copied: reply };
+  return ask(stripTags(text), send);
 }
 
-/** What settleBlock makes of the reply to a text as sent, before its joined links are told apart (see splitLinks). */
+/** The translation from the reply to a text as sent (see keepTags), before its joined links are told apart (see splitLinks), or undefined when it failed. */
 async function settleReply(
   sent: string,
   reply: string | undefined,
   send: (text: string) => Promise<string | undefined>,
-): Promise<BlockResult> {
-  if (reply === undefined) return { retried: false };
+): Promise<string | undefined> {
+  if (reply === undefined) return undefined;
   const kept = keepTags(sent, reply);
-  if (kept !== undefined) return { translation: kept, reply, retried: false };
+  if (kept !== undefined) return kept;
   // The reply may have lost words with a tag: the text goes again without tags, and fails rather than miss words.
   console.warn("Nook: a reply left out a tag and maybe its words; translating the text again without tags", reply);
   const { sent: plain, reply: again } = await ask(stripTags(sent), send);
   // Tags a model writes into a reply to text with none are stripped, as for any such reply.
-  return { translation: again === undefined ? undefined : keepTags(plain, again), reply, retried: true };
+  return again === undefined ? undefined : keepTags(plain, again);
 }
 
 /**
- * settleBlock for the lines of a text: a translation for each, or undefined
- * for one that failed. The lines go together. A reply with as many is taken
- * line for line. One of a single line is a sentence that ran over the
- * breaks, and is laid out over the same lines (see spread); so is one with a
- * line for each sentence of running text. Any other can't be matched with
- * the lines, so each half goes on its own. So does each half of lines that
- * failed together, but only once (`failed`), so text the model can't
- * translate doesn't hold up the rest of the page.
+ * Translates the lines of a text: a translation for each, or undefined for
+ * one that failed. `send` gives a text's translation, tags and all, or
+ * undefined when it has none that can be used. The lines go together. A
+ * reply with as many is taken line for line. One of a single line is a
+ * sentence that ran over the breaks, and is laid out over the same lines
+ * (see spread); so is one with a line for each sentence of running text. Any
+ * other can't be matched with the lines, so each half goes on its own. So
+ * does each half of lines that failed together, but only once (`failed`), so
+ * text the model can't translate doesn't hold up the rest of the page.
  */
 export async function settleLines(
   lines: readonly string[],
@@ -252,7 +226,7 @@ export async function settleLines(
   const replies = reply === undefined ? [] : replyLines(reply);
   /** The translation of some of the lines, read as one text, laid out over them. */
   const settle = async (part: readonly string[], text: string | undefined) => {
-    const { translation } = await settleReply(joinLines(part), text, send);
+    const translation = await settleReply(joinLines(part), text, send);
     return translation === undefined ? part.map(() => undefined) : spread(flatten(translation), part);
   };
   const settled: (string | undefined)[] = [];
@@ -294,22 +268,17 @@ export function translateBlock(
   lines: readonly string[],
   options: BlockOptions,
 ): PendingRequest<(string | undefined)[]> {
-  let cancelled = false;
-  let current: PendingRequest<unknown> | undefined;
-  const send = async (sent: string): Promise<string | undefined> => {
-    if (cancelled) throw new TaskError("Cancelled", "cancelled");
-    const request = translate(sent, { ...options, passCopies: marked(sent) });
-    current = request;
-    const { text: translation, cut, unsure } = await request.result;
-    // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.
-    if (copiesPrompt(sent, translation)) return translation;
-    return cut || unsure ? undefined : translation;
-  };
-  return {
-    result: settleLines(lines, send),
-    cancel: () => {
-      cancelled = true;
-      current?.cancel();
-    },
-  };
+  return inSteps((step) => {
+    const send = async (sent: string): Promise<string | undefined> => {
+      const {
+        text: translation,
+        cut,
+        unsure,
+      } = await step(() => translate(sent, { ...options, passCopies: marked(sent) }));
+      // A reply that copied the prompt may be cut short for its length; ask() must see it all the same.
+      if (copiesPrompt(sent, translation)) return translation;
+      return cut || unsure ? undefined : translation;
+    };
+    return settleLines(lines, send);
+  });
 }

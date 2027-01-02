@@ -6,8 +6,7 @@ import type { GenerateRequest } from "../../extension/core/runtime/protocol";
 import { usable } from "../../extension/core/tasks/checked";
 import { languageName } from "../../extension/core/tasks/language";
 import { hasTags, stripTags, toWire } from "../../extension/core/tasks/tags";
-import type { BlockResult } from "../../extension/core/tasks/translate";
-import { cleanerFor, settleBlock, TAG_RULE } from "../../extension/core/tasks/translate";
+import { cleanerFor, settleLines, TAG_RULE } from "../../extension/core/tasks/translate";
 import type { ChatMessage } from "./protocol";
 import { MAX_OUTPUT_TOKENS } from "./window-prompt";
 
@@ -222,7 +221,7 @@ export interface BatchResult {
   replies: (string | undefined)[];
   /** Whether the batch reply was turned down and the texts sent one by one. */
   redone: boolean;
-  /** How many texts with tags were sent again without them (see BlockResult.retried). */
+  /** How many texts with tags were sent again without them (see settleLines). */
   retried: number;
 }
 
@@ -251,7 +250,7 @@ export async function batchTranslations(
       redone = true;
     }
   }
-  const results: BlockResult[] = [];
+  const result: BatchResult = { translations: [], replies: [], redone, retried: 0 };
   for (const [i, text] of texts.entries()) {
     const alone = async (sent: string) => {
       const { text: reply, cut } = await send.single(sent, i);
@@ -259,12 +258,15 @@ export async function batchTranslations(
       return ok ? reply : undefined;
     };
     // The batch's translation stands for the first reply to its text; only one sent again goes on its own.
-    results.push(await settleBlock(text, async (sent) => (sent === text && batched ? batched[i] : alone(sent))));
+    const replies: (string | undefined)[] = [];
+    const [translation] = await settleLines([text], async (sent) => {
+      const reply = sent === text && batched ? batched[i] : await alone(sent);
+      replies.push(reply);
+      return reply;
+    });
+    result.translations.push(translation);
+    result.replies.push(replies[0]);
+    if (replies.length > 1) result.retried++;
   }
-  return {
-    translations: results.map((r) => r.translation),
-    replies: results.map((r) => r.reply),
-    redone,
-    retried: results.filter((r) => r.retried).length,
-  };
+  return result;
 }
