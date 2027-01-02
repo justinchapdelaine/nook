@@ -74,12 +74,37 @@ export async function inLanguage(
 const wordsOf = (text: string) => text.match(/\p{L}+/gu) ?? [];
 
 /**
+ * Least share of names and numbers in a reference. The 50 good replies the
+ * check turned down before it knew references had 43% or more; few
+ * sentences do (docs/bench-results.md, "References").
+ */
+const REFERENCE_SHARE = 0.4;
+
+/**
+ * Whether a text reads as a reference to a book or an article: it has a
+ * number, and much of it is numbers and names (a capital, then a small
+ * letter). Single letters, such as initials and the "p." of a page, don't
+ * count. A caption full of names and dates can read as one too. Text with
+ * letters that have no capitals (Japanese, Hindi, Arabic) never does, since
+ * names can't be told there.
+ */
+function likeReference(text: string): boolean {
+  // The ª and º of "nº 2" have no capitals either.
+  if (/[\p{Lo}--[ªº]]/v.test(text)) return false;
+  const parts = text.match(/\p{L}{2,}|\p{N}+/gu) ?? [];
+  const fixed = parts.filter((part) => /^(\p{Lu}\p{Ll}|\p{N})/u.test(part));
+  return /\p{N}/u.test(text) && fixed.length > parts.length * REFERENCE_SHARE;
+}
+
+/**
  * Whether `translation` was translated at all. A small model sometimes hands
  * text back as it was, or with a word or two changed: most of its words are
  * the source's, written the same way, and it is still reliably in the
  * source language. Names, which stay the same in every language, aren't
- * reliably in any language, so they pass. `detectIn` is the detector, the
- * browser's unless a test or Nook Bench passes its own.
+ * reliably in any language, so they pass. So do references, which keep their
+ * titles and names when they are translated well: often only "dans" becomes
+ * "in". `detectIn` is the detector, the browser's unless a test or Nook
+ * Bench passes its own.
  */
 export async function translated(
   translation: string,
@@ -91,6 +116,7 @@ export async function translated(
   const words = wordsOf(translation);
   const source = new Set(wordsOf(text));
   if (words.filter((w) => source.has(w)).length <= words.length / 2) return true;
+  if (likeReference(translation)) return true;
   const lang = await detectIn(translation);
   return !lang || !sameLanguage(lang, from) || sameLanguage(lang, to);
 }
