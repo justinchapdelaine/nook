@@ -118,7 +118,7 @@ export interface Slot {
   /** The innermost, which holds its text nodes and the slots inside it. */
   inner: Element;
   kind: TagKind;
-  /** Whether all of its elements look like the text around them (see looksPlain). */
+  /** Whether it needs no tag: all of its elements look like the text around them (see looksPlain), or it is part of an ordinal (see markOrdinals). */
   plain: boolean;
   /** In order: gaps of text between its tags, and the slots inside it. */
   children: (Gap | Slot)[];
@@ -229,6 +229,12 @@ function isDrawn(parent: Element, block: Element): boolean {
 const isWide = (space: string, keepsSpaces: boolean) =>
   /\u00a0\s*\u00a0/.test(space) || (keepsSpaces && /\s\s|\t/.test(space));
 
+/** Whether an element has a tooltip, role, focus or action of its own. */
+const hasOwnUse = (element: Element) =>
+  element
+    .getAttributeNames()
+    .some((name) => /^(title|role|tabindex|aria-.+|on.+|data-.*(tooltip|toggle).*)$/.test(name));
+
 /**
  * Whether a span shows no difference from the text around it (`around`, the
  * parent's LOOK values), as sites' templates and editors leave in many
@@ -239,12 +245,7 @@ const isWide = (space: string, keepsSpaces: boolean) =>
  * likes that the page's script reads back and adds to.
  */
 function looksPlain(element: Element, style: CSSStyleDeclaration, around: readonly string[]): boolean {
-  if (
-    element
-      .getAttributeNames()
-      .some((name) => /^(title|role|tabindex|aria-.+|on.+|data-.*(tooltip|toggle).*)$/.test(name))
-  )
-    return false;
+  if (hasOwnUse(element)) return false;
   const numberAlone = (text: string) => /\p{N}/u.test(text) && !hasLetters(text);
   return (
     LOOK.every((name, i) => style.getPropertyValue(name) === around[i]) &&
@@ -527,23 +528,76 @@ function areApart(a: Gap | Slot | undefined, b: Gap | Slot | undefined): boolean
   return false;
 }
 
+/** A Roman numeral with an I, V or X, so not an initial or a title, such as the "M" of "Mᵉ" (Maître). */
+const ROMAN = /(?=[LCDM]*[IVX])[IVXLCDM]+/;
+/** A number at the end of a text that an ordinal's ending may follow. */
+const NUMBER = new RegExp(`(?<![\\p{L}\\p{N}])(?:\\d+|${ROMAN.source})$`, "u");
+/** A Roman numeral in an element of its own. One in digits may be a count that the page's script reads back (see looksPlain). */
+const ROMAN_ALONE = new RegExp(`^${ROMAN.source}$`);
+/** The raised endings of ordinals in French, English and Dutch. Not any letters, since the "n" of 2ⁿ means something else. */
+const ORDINAL_ENDING = /^(?:st|nd|rd|th|de|ste|ers?|res?|ères?|nde?s?|i?[èe]mes?|es?)$/;
+
+/** Whether two texts, if there are two, sit in neighbouring children of `parent`. */
+const touch = (parent: Element, a: Part | undefined, b: Part | undefined) =>
+  !a || !b || childHolding(parent, a.node)?.nextSibling === childHolding(parent, b.node);
+
+/** The gap in a slot that holds only a text node and isn't a link. */
+const textAlone = (child: Gap | Slot | undefined): Gap | undefined => {
+  const [only] = child && isSlot(child) && child.kind === "b" && onlyText(child.outer) ? child.children : [];
+  return only && !isSlot(only) ? only : undefined;
+};
+
+/** Whether a slot's text is raised, and not lowered or in line as in a formula. Many sites raise a <sup> by other means than its own style. */
+const isRaised = ({ outer, inner }: Slot) =>
+  [outer, inner].some((e) => e.tagName === "SUP" || getComputedStyle(e).verticalAlign === "super");
+
 /**
- * The same children, with each plain slot (see looksPlain) that holds only a
- * text node made part of the gaps next to it. The translation of a gap goes
- * in one of its nodes, so a slot joins only text it touches in the page: a
- * space, a line break, code or a picture in between would end up on the
- * wrong side of the words.
+ * Marks as plain the slots that only set the two parts of an ordinal apart,
+ * such as the small capitals and the raised "e" of "XXIe". Tagged, the model
+ * reads two words where there is one, and translates both ("21st" and
+ * "century" for "XXI" and "e", or "22nd" and "th"). Only where all of them
+ * can join the text around them (see joinPlain), since half an ordinal is no
+ * better, and none does something of its own.
+ */
+function markOrdinals(parent: Element, children: readonly (Gap | Slot)[]): void {
+  const textIn = (child: Gap | Slot | undefined) => (child && !isSlot(child) ? child : textAlone(child));
+  const lastText = (child: Gap | Slot | undefined) => textIn(child)?.findLast(isText);
+  /** The text before a child that joinPlain would join it to, past a space if a plain slot comes before that. */
+  const textBefore = (i: number) => {
+    const [beyond, before] = [children[i - 2], children[i - 1]];
+    return lastText(before) ?? (beyond && isSlot(beyond) && beyond.plain ? lastText(beyond) : undefined);
+  };
+  children.forEach((ending, i) => {
+    const end = isSlot(ending) ? textAlone(ending)?.find(isText) : undefined;
+    if (!isSlot(ending) || !end || !ORDINAL_ENDING.test(end.text) || !isRaised(ending)) return;
+    const number = children[i - 1];
+    const before = lastText(number);
+    if (!number || !before || !(isSlot(number) ? ROMAN_ALONE : NUMBER).test(before.text)) return;
+    const parts = isSlot(number) ? [number, ending] : [ending];
+    if (parts.some(({ outer, inner }) => hasOwnUse(outer) || hasOwnUse(inner))) return;
+    const previous = isSlot(number) ? textBefore(i - 1) : undefined;
+    const next = textIn(children[i + 1])?.find(isText);
+    if (!touch(parent, previous, before) || !touch(parent, before, end) || !touch(parent, end, next)) return;
+    for (const part of parts) part.plain = true;
+  });
+}
+
+/**
+ * The same children, with each plain slot (see looksPlain and markOrdinals)
+ * that holds only a text node made part of the gaps next to it. The
+ * translation of a gap goes in one of its nodes, so a slot joins only text
+ * it touches in the page: a space, a line break, code or a picture in
+ * between would end up on the wrong side of the words.
  */
 function joinPlain(parent: Element, children: readonly (Gap | Slot)[]): (Gap | Slot)[] {
-  const touch = (a: Part | undefined, b: Part | undefined) =>
-    !a || !b || childHolding(parent, a.node)?.nextSibling === childHolding(parent, b.node);
   const gapOf = (child: Gap | Slot | undefined) => (child && !isSlot(child) ? child : undefined);
   const joined: (Gap | Slot)[] = [];
   children.forEach((child, i) => {
-    const gap = isSlot(child) && child.plain && onlyText(child.outer) ? gapOf(child.children[0]) : undefined;
+    const gap = isSlot(child) && child.plain ? textAlone(child) : undefined;
     const text = gap?.find(isText);
     const joins =
-      touch(gapOf(joined.at(-1))?.findLast(isText), text) && touch(text, gapOf(children[i + 1])?.find(isText));
+      touch(parent, gapOf(joined.at(-1))?.findLast(isText), text) &&
+      touch(parent, text, gapOf(children[i + 1])?.find(isText));
     append(joined, gap && joins ? gap : child);
   });
   return joined;
@@ -568,6 +622,7 @@ function tidy(slot: Slot): void {
     slot.plain &&= only.plain;
     slot.children = only.children;
   } else {
+    markOrdinals(slot.inner, children);
     slot.children = joinPlain(slot.inner, children);
   }
 }

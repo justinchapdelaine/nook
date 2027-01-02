@@ -163,6 +163,51 @@ describe("formatting", () => {
     ]);
   });
 
+  test("the parts of an ordinal get no tag of their own, so the model reads one word", () => {
+    const blocks = page(`
+      <style>.caps { font-variant: small-caps }</style>
+      <p>au <a href="#"><abbr title="21"><span class="caps">XXI</span><sup>e</sup></abbr> siècle <abbr>av. J.-C.</abbr></a> ici</p>
+      <p>le 1<sup>er</sup> mai, <b>I<sup>re</sup> République</b>, the 2<sup>nd</sup></p>
+      <p>Le <b>XXI</b><span style="vertical-align: super">e</span> siècle</p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      "au <a1><b2>XXIe</b2> siècle <b3>av. J.-C.</b3></a1> ici",
+      "le 1er mai, <b1>Ire République</b1>, the 2nd",
+      "Le XXIe siècle",
+    ]);
+  });
+
+  test("formatting that only looks like an ordinal's keeps its tag", () => {
+    const blocks = page(`
+      <p>Soit 2<sup>n</sup> et 5 km<sup>2</sup> et Nippur<sup>18</sup></p>
+      <p>La vitesse V<sub>e</sub> et la charge 2<i>e</i></p>
+      <p>Selon M<sup>e</sup> Dupont ou MAXI<sup>e</sup></p>
+      <p>en 199<sup><a href="#">e</a></sup> ou <a href="#">XXI</a><sup>e</sup></p>
+      <p>Le <b>roi du XVII</b><sup>e</sup> siècle</p>
+      <p>You are <span>3</span><sup>rd</sup> or <b title="20">XX</b><sup>th</sup></p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      "Soit 2<b1>n</b1> et 5 km<b2>2</b2> et Nippur<b3>18</b3>",
+      "La vitesse V<b1>e</b1> et la charge 2<b2>e</b2>",
+      "Selon M<b1>e</b1> Dupont ou MAXI<b2>e</b2>",
+      "en 199<a1>e</a1> ou <a2>XXI</a2><b3>e</b3>",
+      "Le <b1>roi du XVII</b1><b2>e</b2> siècle",
+      "You are <b1>3</b1><b2>rd</b2> or <b3>XX</b3><b4>th</b4>",
+    ]);
+  });
+
+  test("an ordinal whose parts can't both join the text around them keeps both tags", () => {
+    const blocks = page(`
+      <p>Le <b>XXI</b><sup>e</sup><code>x</code> siècle</p>
+      <p>Le <b>XXI</b> <sup>e</sup></p>
+      <p>du <b>XX</b><sup>e</sup> <b>XXI</b><sup>e</sup> siècle</p>
+      <p>Le <span>premier</span> <b>XXI</b><sup>e</sup> siècle</p>`);
+    expect(blocks.map(sourceOf)).toEqual([
+      "Le <b1>XXI</b1><b2>e</b2> siècle",
+      "Le <b1>XXI</b1> <b2>e</b2>",
+      "du XXe <b1>XXI</b1><b2>e</b2> siècle",
+      "Le premier <b1>XXI</b1><b2>e</b2> siècle",
+    ]);
+  });
+
   test("links that aren't next to each other in the page are told apart from links with a space between", () => {
     const link = (text: string) => `<a href="#">${text}</a>`;
     const blocks = page(`
