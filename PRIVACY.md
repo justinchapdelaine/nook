@@ -6,7 +6,7 @@ Nook is a browser extension with tab tools, translation and summaries that run o
 
 ## What Nook reads, and when
 
-- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Close duplicates and Undo last change also read the browser's list of recently closed tabs, so undo brings back only the tabs Nook closed. Grouping by topic gives the titles and addresses, those of tabs already in a group included, to the models running on your device.
+- **Your tabs' addresses and titles**, when you use a tab tool (Group tabs, Close duplicates, Undo last change), and only after you allow Nook to read your tabs. Nook uses them to find tabs showing the same page and to group tabs by site or by topic. Close duplicates and Undo last change also read the browser's list of recently closed tabs, so undo brings back only the tabs Nook closed. To group by topic, Nook gives the titles and addresses of your tabs, including tabs already in a group, to the models running on your device.
 - **The text you select, or the text of the page**, when you pick Translate selection, Translate page, Summarize selection or Summarize page, or press a shortcut, on that page. Nook translates or summarizes it on your device and shows the result on the page. Nook has no access to pages otherwise.
 
 None of this is sent anywhere.
