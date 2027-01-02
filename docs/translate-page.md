@@ -5,7 +5,8 @@ How Nook translates a whole page in place and puts it back. This is the current 
 | Step | Code |
 | --- | --- |
 | Run a translation: the queue, requests, the page's changes, Show original | `extension/features/translate/page.ts` |
-| Read the page's text as blocks and lines, and choose what gets a tag | `extension/features/translate/blocks.ts` |
+| Read the page's text as blocks and lines | `extension/features/translate/blocks.ts`, with `elements.ts` |
+| Choose what gets a tag | `extension/features/translate/formatting.ts` |
 | Detect the language | `extension/features/translate/detect-language.ts`, with `extension/core/tasks/language.ts` |
 | Cut blocks into the texts to send, and join them again | `extension/features/translate/segments.ts` |
 | Ask the model, and settle a reply of several lines | `extension/core/tasks/translate.ts`, with `lines.ts` |
@@ -125,7 +126,7 @@ The prompt has the tag rule only when a text has tags. It asks the model to tran
   - a span that holds anything besides text, such as a link or a line break;
   - a span with anything, even a space or a line break, between it and the text next to it;
   - a span that holds only a number, since a page's script may read a count back from it.
-- The two parts of an ordinal get no tag of their own (`joinPlain` in `blocks.ts`). Sites set "XXIe" as small capitals and a raised "e"; tagged, the model reads two words and translates both ("22nd" and "th"). The translation goes in as one piece, so the small capitals and the raised ending are gone until Show original. Formatting around the whole ordinal keeps its tag. These keep their tags too, as they may mean something else or would leave something behind:
+- The two parts of an ordinal get no tag of their own (`joinPlain` in `formatting.ts`). Sites set "XXIe" as small capitals and a raised "e"; tagged, the model reads two words and translates both ("22nd" and "th"). The translation goes in as one piece, so the small capitals and the raised ending are gone until Show original. Formatting around the whole ordinal keeps its tag. These keep their tags too, as they may mean something else or would leave something behind:
   - letters that aren't raised, as in a formula;
   - a number in digits in an element of its own, which may be a count;
   - a part with a tooltip, an action, padding or a border of its own, as a badge has;

@@ -5,8 +5,10 @@
 import type { TagNode, TagTree } from "../../core/tasks/tags";
 import { checkTags, plainOf, stripTags } from "../../core/tasks/tags";
 import { edges, spaceBetween } from "../../core/tasks/text";
-import type { Block, Emptied, Gap, Line, Part, Slot } from "./blocks";
-import { childHolding, isFixed, isSlot, isText, looseSpaces } from "./blocks";
+import type { Block, Emptied, Line } from "./blocks";
+import { childHolding } from "./elements";
+import type { Gap, Part, Slot } from "./formatting";
+import { isFixed, isSlot, isText, looseSpaces } from "./formatting";
 
 /**
  * Puts a translation in a block, one text for each of its lines. A line that
@@ -154,7 +156,7 @@ function inPlace(slot: Slot): boolean {
  * Settles a run of the page's spaces: keeps the first when one is `needed`,
  * and empties the rest, since no-break spaces don't collapse and would pile
  * up. At an end of the slot all of them stay, as they may indent a line, and
- * so do those around something that stays (see Fixed in blocks.ts). Returns whether one
+ * so do those around something that stays (see Fixed in formatting.ts). Returns whether one
  * was kept next to the words (`beside` is its place in the run), which then
  * stands for the translation's own.
  */
@@ -203,7 +205,7 @@ function fill(block: Block, line: Line, slot: Slot, translated: TagTree | TagNod
     let text = texts[i] ?? "";
     let held = "";
     const parts = gap.filter(isText);
-    // Text for several nodes goes in one directly in the slot, not in a plain span among them (see looksPlain in blocks.ts): one that
+    // Text for several nodes goes in one directly in the slot, not in a plain span among them (see looksPlain in elements.ts): one that
     // keeps its few words on one line would then hold them all. With none, a node is added before them.
     let first: Part | Text | undefined =
       parts.length > 1 ? parts.find((p) => p.node.parentNode === slot.inner) : parts[0];
