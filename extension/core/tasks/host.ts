@@ -1,7 +1,7 @@
 // What every task shares: one connection to the model host per context, one
 // way to stream a reply, to compare texts and to run several requests as one,
-// and host failures turned into reasons a feature can act on. Features see only the tasks and TaskError, never the host or its
-// protocol.
+// and host failures turned into reasons a feature can act on. Features see
+// only the tasks and TaskError, never the host or its protocol.
 import type { PendingRequest } from "../runtime/client";
 import { HostClient, HostRequestError } from "../runtime/client";
 import type { GenerateRequest, HostErrorCode } from "../runtime/protocol";
