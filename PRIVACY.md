@@ -2,7 +2,7 @@
 
 Last updated: 2027-01-01
 
-Nook is a browser extension with tab tools, translation and summaries that run on your own device. It does not collect, sell or share any data about you, and it has no accounts, analytics, advertising or error reporting.
+Nook is a browser extension with tab tools, translation and summaries that run on your own device. It reads your tabs and pages only on your device, to do what you ask, and never sends, sells or shares them. It has no accounts, analytics, advertising or error reporting.
 
 ## What Nook reads, and when
 

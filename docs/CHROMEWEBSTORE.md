@@ -45,7 +45,7 @@ Nook has no accounts, analytics or ads. Downloading the models is the only time 
 
 PERMISSIONS
 • "View and manage your tab groups": shown when you install Nook. Group tabs needs it to make and name tab groups.
-• "Read your browsing history": asked the first time you use a tab tool, to read the addresses and titles of your open tabs, and of tabs you closed recently so Undo can bring back the right ones. You can turn it off in Settings.
+• "Read your browsing history": asked the first time you use a tab tool, to read the addresses and titles of your open tabs, and of tabs you closed recently so Undo can bring back the right ones. The browser may then list it as "on all your signed-in devices", but Nook reads only the tabs on this one. You can turn it off in Settings.
 • Nook reads a page only when you pick Translate or Summarize on it.
 
 SUPPORT
@@ -58,7 +58,7 @@ Report a problem or ask a question at https://github.com/justinchapdelaine/nook/
 
 ## Permissions justification
 
-Installing Nook shows one warning, "View and manage your tab groups", from `tabGroups`. The first tab tool asks for `tabs`, which shows "Read your browsing history". The other permissions show nothing.
+Installing Nook shows one warning, "View and manage your tab groups", from `tabGroups`. The first tab tool asks for `tabs`, and that prompt says "Read your browsing history". Once it is granted, `tabs` and `sessions` together make the browser's page about the extension say "Read your browsing history on all your signed-in devices". Nook reads only this device's tabs. The other permissions show no warning.
 
 The manifest asks for no host permissions. Nook reads a web page only when the user picks *Translate selection*, *Translate page*, *Summarize selection* or *Summarize page* on it, through `activeTab`: the selected text, or the page's text.
 
