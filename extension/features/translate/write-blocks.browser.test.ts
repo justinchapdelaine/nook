@@ -30,6 +30,17 @@ describe("setTranslation and restoreOriginal", () => {
     expect(document.body.innerHTML).toBe(html);
   });
 
+  test("an ordinal's translation goes in one piece, and its small capitals and raised ending come back", () => {
+    const html = `<p>au <a href="#"><abbr><span style="font-variant: small-caps">XXI</span><sup>e</sup></abbr><span> </span>siècle</a> ici</p>`;
+    const [block] = page(html);
+    setTranslation(block as Block, "in the <a1><b2>21st</b2> century</a1> here");
+    expect(document.querySelector("p")?.textContent).toBe("in the 21st century here");
+    expect(document.querySelector("abbr")?.textContent).toBe("21st");
+    expect(document.querySelector("sup")?.textContent).toBe("");
+    restoreOriginal(block as Block);
+    expect(document.body.innerHTML).toBe(html);
+  });
+
   test("the space at the end of a block stays last when an earlier node is emptied", () => {
     const [block] = page(`<p><b>Prix</b> <span>dix</span> euros <button style="display: inline-block">ok</button></p>`);
     setTranslation(block as Block, "<b1>Price</b1> 10 euros");
