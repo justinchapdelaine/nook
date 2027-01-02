@@ -121,7 +121,7 @@ export async function storedSettings(serviceWorker: Worker): Promise<Partial<Set
 /** The settings page's status once the chosen model, and what comes with it, are downloaded. */
 export const READY = "The model is ready to use.";
 
-/** Opens the settings page, and waits until it shows the model's state and tab access. Tab tests use it as their window into the extension. */
+/** Opens the settings page, which the tab tests use as their window into the extension, and waits until it has filled in. */
 export async function openSettings(page: Page, extensionId: string) {
   await page.goto(`chrome-extension://${extensionId}/options.html`);
   await expect(page.locator("#access-button")).toBeVisible();

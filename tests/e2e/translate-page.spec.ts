@@ -462,7 +462,7 @@ test("a translation that copies Nook's prompt is made again without tags, and th
   await page.goto("http://example.com/article");
   await page.evaluate(() => document.querySelector("#formatted")?.append(" leak"));
   await pickTranslatePage(serviceWorker, page.url());
-  // The copied prompt streams until the reply's length limit, which takes a few seconds.
+  // The copied prompt streams until the reply's length limit, which can take a while.
   await expect.poll(() => finished(page), { timeout: 20_000 }).toBe("Translated from French.");
   expect(await text(page, "#formatted")).toBe("LE CHAT EST TRÈS FATIGUÉ, DIT LE VÉTÉRINAIRE DU QUARTIER. LEAK");
   // Its link then comes back, found in that translation.

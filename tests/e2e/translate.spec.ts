@@ -304,7 +304,7 @@ test("an open settings page doesn't keep the model loaded, and a new idle time a
   await expect.poll(async () => (await bubble(page))?.status).toBe("Translated from French");
   // The settings page stays open in another tab while the idle time is shortened.
   const options = await context.newPage();
-  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await openSettings(options, extensionId);
   await expect(options.locator("#model-status")).toHaveText(READY);
   expect(await serviceWorker.evaluate(() => chrome.offscreen.hasDocument())).toBe(true);
   // Set it the way the select does, with a time short enough for a test.
