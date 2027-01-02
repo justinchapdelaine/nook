@@ -73,7 +73,7 @@ export function createEngine(): Engine {
     isCached: (build) => hasModelInCache(build.id, config),
     load: (build, progress) => {
       const model = LANGUAGE_MODELS.find(({ builds }) => builds.some(({ id }) => id === build.id));
-      emptyThinkBlock = model?.emptyThinkBlock === true;
+      emptyThinkBlock = model?.emptyThinkBlock ?? false;
       return load(build.id, progress);
     },
     unload: () => engine.unload(),

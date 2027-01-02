@@ -116,7 +116,7 @@ export function createHost(host: HostName) {
         return null;
       case "generate":
         if (!engine || !loaded) throw new Error("No model loaded");
-        return generate(engine, request.request, progress, findModel(loaded.modelId).emptyThinkBlock !== false);
+        return generate(engine, request.request, progress, findModel(loaded.modelId).emptyThinkBlock);
       case "embedderLoad":
         return embedder.load(request.build, progress);
       case "embed":

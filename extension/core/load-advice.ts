@@ -1,4 +1,5 @@
-// What the user is told when the model can't load, with what to do next.
+// What the user is told when something fails, with what to do next when the
+// model can't load.
 // Shared by the setup and settings pages and the translator, so all say the same.
 import { lighterFamily, type ModelFamily } from "./models";
 import { HostRequestError } from "./runtime/client";
