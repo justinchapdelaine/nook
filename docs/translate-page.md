@@ -125,7 +125,11 @@ The prompt has the tag rule only when a text has tags. It asks the model to tran
   - a span that holds anything besides text, such as a link or a line break;
   - a span with anything, even a space or a line break, between it and the text next to it;
   - a span that holds only a number, since a page's script may read a count back from it.
-- The two parts of an ordinal get no tag of their own (`markOrdinals` in `blocks.ts`). Sites set "XXIe" as small capitals and a raised "e"; tagged, the model reads two words and translates both ("22nd" and "th"). The translation goes in as one piece, so the small capitals and the raised ending are gone until Show original. Formatting around the whole ordinal keeps its tag. So does anything that may mean something else: a letter that isn't raised (a formula), a number in digits in an element of its own (a count), or a part with a tooltip or an action.
+- The two parts of an ordinal get no tag of their own (`joinPlain` in `blocks.ts`). Sites set "XXIe" as small capitals and a raised "e"; tagged, the model reads two words and translates both ("22nd" and "th"). The translation goes in as one piece, so the small capitals and the raised ending are gone until Show original. Formatting around the whole ordinal keeps its tag. These keep their tags too, as they may mean something else or would leave something behind:
+  - letters that aren't raised, as in a formula;
+  - a number in digits in an element of its own, which may be a count;
+  - a part with a tooltip, an action, padding or a border of its own, as a badge has;
+  - a lone "e" after a year, a price or a decimal, or with no word after it, which may be a note's letter or an exponent.
 - A long block is never cut inside a tag. One whose formatting can't be cut around (a piece longer than one request takes) is sent without its tags.
 - A text whose own words look like tags, in Nook's spelling or as the model sees them, is sent without any. Other HTML written out as text (`<b>`, `<a href=…>`) doesn't count, so a page about HTML keeps its links.
 

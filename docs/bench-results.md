@@ -468,6 +468,7 @@ Run 2027-01-02, outside the bench, with the same file of Hy-MT3, French into Eng
 
 - **The model wrote them, because the tags split the number.** French Wikipedia sets "XXIIe" as small capitals and a raised "e", so it went out as two tagged pieces, and the model translated each: "22nd" and "th", or "21st" and "century".
 - **Sent as one word, the garbled dates are gone.** Of 140 texts with such numbers from five articles, 9 came back garbled before and none after. Century numbers left in Roman numerals with an English ending ("XVIIIth century") fell from 32 texts to 11, and ones with the French ending still on ("IIe millennium") from 12 to 7.
+- **Ordinary sentences gain too.** 18 made-up ones, as shops, news and property sites write them ("the 2nd floor", "July 31st", "21st century home", "2de verdieping"), from English, Dutch and French into five languages. Sent in pieces, five came back plainly wrong ("le 31 juilletème", "the 2floor", "On the 3day", "The 2th article", "Cette 21e siècle maison") and others odd ("12ième"). Sent whole, none did.
 - **Little else changed.** No text failed or got more than 15% shorter, 4 were sent twice against 7, and 354 of 386 links were kept against 348. One date got worse: "(c. 1920-1881 av. J.-C.)", whose "c." has a tag of its own, became "(BC 1920–1881 BCE)".
 - **"BC BC", seen once in Helium, did not come up** in either run. Its number was split the same way, so the fix may cover it, but that is not shown.
 

@@ -167,12 +167,14 @@ describe("formatting", () => {
     const blocks = page(`
       <style>.caps { font-variant: small-caps }</style>
       <p>au <a href="#"><abbr title="21"><span class="caps">XXI</span><sup>e</sup></abbr> siècle <abbr>av. J.-C.</abbr></a> ici</p>
-      <p>le 1<sup>er</sup> mai, <b>I<sup>re</sup> République</b>, the 2<sup>nd</sup></p>
-      <p>Le <b>XXI</b><span style="vertical-align: super">e</span> siècle</p>`);
+      <p>le <abbr>2<sup>e</sup></abbr>&nbsp;prix, le 3<sup>e</sup> jour, 1<sup>er</sup> mai, <b>I<sup>re</sup> République</b>, the 2<sup>nd</sup></p>
+      <p>Le <b>XXI</b><span style="vertical-align: super">e</span> siècle</p>
+      <p>the 1,000<sup>th</sup> visitor, $900 2<sup>nd</sup> floor, the 4<sup style="background: #fff"><u>th</u></sup></p>`);
     expect(blocks.map(sourceOf)).toEqual([
       "au <a1><b2>XXIe</b2> siècle <b3>av. J.-C.</b3></a1> ici",
-      "le 1er mai, <b1>Ire République</b1>, the 2nd",
+      "le <b1>2e</b1> prix, le 3e jour, 1er mai, <b2>Ire République</b2>, the 2nd",
       "Le XXIe siècle",
+      "the 1,000th visitor, $900 2nd floor, the 4th",
     ]);
   });
 
@@ -180,16 +182,20 @@ describe("formatting", () => {
     const blocks = page(`
       <p>Soit 2<sup>n</sup> et 5 km<sup>2</sup> et Nippur<sup>18</sup></p>
       <p>La vitesse V<sub>e</sub> et la charge 2<i>e</i></p>
-      <p>Selon M<sup>e</sup> Dupont ou MAXI<sup>e</sup></p>
+      <p>Selon M<sup>e</sup> Dupont ou MAXI<sup>e</sup>, $45<sup>e</sup>, 12.5<sup>e</sup></p>
       <p>en 199<sup><a href="#">e</a></sup> ou <a href="#">XXI</a><sup>e</sup></p>
       <p>Le <b>roi du XVII</b><sup>e</sup> siècle</p>
+      <p>au <span style="background: navy; padding: 2px">XX</span><sup>e</sup> siècle</p>
+      <p>e.g. 2<sup>e</sup>, in 1990<sup>e</sup> the price was $1 234<sup>e</sup> or so</p>
       <p>You are <span>3</span><sup>rd</sup> or <b title="20">XX</b><sup>th</sup></p>`);
     expect(blocks.map(sourceOf)).toEqual([
       "Soit 2<b1>n</b1> et 5 km<b2>2</b2> et Nippur<b3>18</b3>",
       "La vitesse V<b1>e</b1> et la charge 2<b2>e</b2>",
-      "Selon M<b1>e</b1> Dupont ou MAXI<b2>e</b2>",
+      "Selon M<b1>e</b1> Dupont ou MAXI<b2>e</b2>, $45<b3>e</b3>, 12.5<b4>e</b4>",
       "en 199<a1>e</a1> ou <a2>XXI</a2><b3>e</b3>",
       "Le <b1>roi du XVII</b1><b2>e</b2> siècle",
+      "au <b1>XX</b1><b2>e</b2> siècle",
+      "e.g. 2<b1>e</b1>, in 1990<b2>e</b2> the price was $1 234<b3>e</b3> or so",
       "You are <b1>3</b1><b2>rd</b2> or <b3>XX</b3><b4>th</b4>",
     ]);
   });
