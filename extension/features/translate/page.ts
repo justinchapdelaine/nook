@@ -15,6 +15,7 @@ import { reportFailure } from "../../core/panels/failure";
 import { getSettings } from "../../core/settings";
 import { detectReliably, SAMPLE_CHARS, sameLanguage } from "../../core/tasks/language";
 import { placeWords, wordsToPlace } from "../../core/tasks/link-phrases";
+import type { TranslateOptions } from "../../core/tasks/translate";
 import { translateBlock } from "../../core/tasks/translate";
 import type { Block } from "./blocks";
 import { collectBlocksPaced } from "./blocks";
@@ -59,8 +60,8 @@ interface LinkWork {
   line: number;
   source: string;
   from: string | undefined;
-  /** The words of those tags. */
-  words: string[];
+  /** The words of those tags, each with its key in the cache. */
+  words: { text: string; key: string }[];
 }
 
 interface Entry {
@@ -284,13 +285,6 @@ class PageSession {
     this.unpulse(entry);
   }
 
-  /** Lets go of a finished entry the page rewrote, so its block's new text is counted afresh. */
-  private unsettle(entry: Entry): void {
-    if (entry.state !== "skipped" && misses(entry)) this.failed--;
-    this.translated.delete(entry);
-    entry.state = "skipped";
-  }
-
   /** How far a block is from the viewport, in pixels: 0 when on screen, Infinity when not shown at all. */
   private static distance({ block }: Entry): number {
     if (!block.element.isConnected || !block.element.checkVisibility()) return Number.POSITIVE_INFINITY;
@@ -362,25 +356,36 @@ class PageSession {
   private send(entry: Entry, piece: Piece, from: string | undefined): void {
     piece.state = "sent";
     this.pulse(entry);
-    const request = translateBlock(piece.lines, {
-      priority: entry.distance === 0 ? "user" : "background",
-      from,
-      to: this.to,
-      onLoading: this.loading,
-    });
-    this.requests.add(request);
-    request.result.then(
+    this.request(
+      piece.lines,
+      { priority: entry.distance === 0 ? "user" : "background", from },
       (translations) => {
-        this.requests.delete(request);
-        if (this.stopped) return;
         this.answer(entry, piece, from, translations);
         this.keep(piece, from);
         this.finishIfDone(entry);
         void this.pump();
       },
+      (error) => this.fail(error),
+    );
+  }
+
+  /** Sends lines to be translated, one of the requests out until it is answered. Calls neither `done` nor `failed` once stopped. */
+  private request(
+    lines: readonly string[],
+    options: Pick<TranslateOptions, "priority" | "from">,
+    done: (translations: (string | undefined)[]) => void,
+    failed: (error: unknown) => void,
+  ): void {
+    const request = translateBlock(lines, { ...options, to: this.to, onLoading: this.loading });
+    this.requests.add(request);
+    request.result.then(
+      (translations) => {
+        this.requests.delete(request);
+        if (!this.stopped) done(translations);
+      },
       (error: unknown) => {
         this.requests.delete(request);
-        if (!this.stopped) this.fail(error);
+        if (!this.stopped) failed(error);
       },
     );
   }
@@ -427,34 +432,30 @@ class PageSession {
     if (this.requests.size > 0) return false;
     this.placeLinks();
     const next = this.linkWork
-      .flatMap(({ words, from }) => words.map((w) => ({ words: w, from, key: this.wordKey(w, from) })))
-      .find(({ key }) => !this.wordsSent.has(key) && !cache.has(key));
+      .flatMap(({ words, from }) => words.map((each) => ({ ...each, from })))
+      .find(({ key }) => !this.isAsked(key));
     if (next === undefined) return false;
-    const { words, from, key } = next;
+    const { text, from, key } = next;
     this.wordsSent.add(key);
-    const request = translateBlock([words], {
-      priority: "background",
-      from,
-      to: this.to,
-      onLoading: this.loading,
-    });
-    this.requests.add(request);
-    request.result.then(
+    this.request(
+      [text],
+      { priority: "background", from },
       ([translation]) => {
-        this.requests.delete(request);
-        if (this.stopped) return;
         if (translation !== undefined) remember(cache, key, [translation]);
         void this.pump();
       },
-      (error: unknown) => {
-        this.requests.delete(request);
-        if (this.stopped) return;
+      (error) => {
         // Links are a nicety: the text is already in, so a failure here only leaves this link out.
         console.warn("Nook: couldn't put a link back", error);
         void this.pump();
       },
     );
     return true;
+  }
+
+  /** Whether a tag's words, by their key, need no sending: they were sent, or their translation is known. */
+  private isAsked(key: string): boolean {
+    return this.wordsSent.has(key) || cache.has(key);
   }
 
   /** A text's language when detection on it is reliable, detected once per text. */
@@ -471,7 +472,8 @@ class PageSession {
   private queueLinks(entry: Entry, piece: Piece, from: string | undefined): void {
     for (const [line, source] of piece.lines.entries()) {
       const translation = piece.translations?.[line];
-      const words = translation === undefined ? [] : wordsToPlace(source, translation);
+      if (translation === undefined) continue;
+      const words = wordsToPlace(source, translation).map((text) => ({ text, key: this.wordKey(text, from) }));
       if (words.length > 0) this.linkWork.push({ entry, piece, line, source, from, words });
     }
   }
@@ -484,19 +486,21 @@ class PageSession {
   private placeLinks(): void {
     // The page's queued changes come first: one may have let go of a block here.
     this.flush();
-    const ready = ({ words, from }: LinkWork) =>
-      words.map((w) => this.wordKey(w, from)).every((key) => this.wordsSent.has(key) || cache.has(key));
-    const alive = this.linkWork.filter(({ entry }) => entry.state === "pending" || entry.state === "translated");
-    const work = alive.filter(ready);
-    this.linkWork = alive.filter((work) => !ready(work));
+    const work: LinkWork[] = [];
+    const waiting: LinkWork[] = [];
+    for (const each of this.linkWork) {
+      if (each.entry.state !== "pending" && each.entry.state !== "translated") continue;
+      (each.words.every(({ key }) => this.isAsked(key)) ? work : waiting).push(each);
+    }
+    this.linkWork = waiting;
     this.linksDone += work.length;
     const changed = new Set<Entry>();
     for (const { entry, piece, line, source, from, words } of work) {
       const translation = piece.translations?.[line];
       const alone = new Map(
-        words.flatMap((w) => {
-          const [words] = cache.get(this.wordKey(w, from)) ?? [];
-          return words === undefined ? [] : [[w, words] as const];
+        words.flatMap(({ text, key }) => {
+          const [translated] = cache.get(key) ?? [];
+          return translated === undefined ? [] : [[text, translated] as const];
         }),
       );
       const placed = translation === undefined ? undefined : placeWords(source, translation, alone);
@@ -690,11 +694,14 @@ class PageSession {
     this.update();
   }
 
+  /** Lets go of an entry the page rewrote, so its block's new text is counted afresh. `changed` holds the nodes the page wrote in. */
   private release(entry: Entry, changed: ReadonlySet<Text>): void {
     for (const node of entry.block.nodes) this.owner.delete(node);
     this.settle(entry, "skipped");
     if (entry.state === "translated") this.restore(entry, changed);
-    this.unsettle(entry);
+    if (entry.state !== "skipped" && misses(entry)) this.failed--;
+    this.translated.delete(entry);
+    entry.state = "skipped";
   }
 
   /** Puts back what Nook wrote into a translated block the page rewrote, keeping what the page wrote. */
