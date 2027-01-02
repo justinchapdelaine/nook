@@ -74,12 +74,42 @@ export async function inLanguage(
 const wordsOf = (text: string) => text.match(/\p{L}+/gu) ?? [];
 
 /**
+ * Least share of names and numbers in a reference. The good translations of
+ * references it was measured on had 43% or more; few sentences do
+ * (docs/bench-results.md, "References").
+ */
+const REFERENCE_SHARE = 0.4;
+/** A year from 1000 to 2099. Prices, opening hours and amounts rarely look like one. */
+const YEAR = /(?<!\p{N})(1\d|20)\d\d(?!\p{N})/u;
+
+/**
+ * Whether a text reads as references to books or articles: it has a year,
+ * and much of each line is numbers and names (a capital, then a small
+ * letter), so a sentence among them doesn't pass with them. Single letters,
+ * such as initials and the "p." of a page, don't count. A caption full of
+ * names and dates can read as one too. Text with letters that have no
+ * capitals (Japanese, Hindi, Arabic) never does, since names can't be told
+ * there.
+ */
+function likeReference(text: string): boolean {
+  // The ª and º of "nº 2" have no capitals either.
+  if (!YEAR.test(text) || /[\p{Lo}--[ªº]]/v.test(text)) return false;
+  return text.split("\n").every((line) => {
+    const parts = line.match(/\p{L}{2,}|\p{N}+/gu) ?? [];
+    const fixed = parts.filter((part) => /^(\p{Lu}\p{Ll}|\p{N})/u.test(part));
+    return fixed.length >= parts.length * REFERENCE_SHARE;
+  });
+}
+
+/**
  * Whether `translation` was translated at all. A small model sometimes hands
  * text back as it was, or with a word or two changed: most of its words are
  * the source's, written the same way, and it is still reliably in the
  * source language. Names, which stay the same in every language, aren't
- * reliably in any language, so they pass. `detectIn` is the detector, the
- * browser's unless a test or Nook Bench passes its own.
+ * reliably in any language, so they pass. So do references, which keep their
+ * titles and names when they are translated well (see likeReference).
+ * `detectIn` is the detector, the browser's unless a test or Nook Bench
+ * passes its own.
  */
 export async function translated(
   translation: string,
@@ -91,6 +121,7 @@ export async function translated(
   const words = wordsOf(translation);
   const source = new Set(wordsOf(text));
   if (words.filter((w) => source.has(w)).length <= words.length / 2) return true;
+  if (likeReference(translation)) return true;
   const lang = await detectIn(translation);
   return !lang || !sameLanguage(lang, from) || sameLanguage(lang, to);
 }

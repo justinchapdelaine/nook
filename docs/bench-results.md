@@ -450,3 +450,14 @@ Run 2026-12-29, outside the bench, with Tencent's own 4-bit file (Q4_K_M) of Hy-
 - **On a shop page** whose description is lists in plain newlines, run through Nook's own code, every line came back in its place: 12 requests, none sent twice.
 
 Small numbers, read by eye. How Nook uses it is in [translate-page.md](translate-page.md#lines-go-together).
+
+## References (cloud CPU)
+
+Run 2027-01-02, outside the bench, with the same file of Hy-MT3, French into English, through Nook's own code and Chromium's language detection. It asked why Translate page counts parts of a long Wikipedia article as not translated.
+
+- **The reference lists of "Sargon d'Akkad" gave 10 failures in 170 texts,** all book and article references. The model had translated nearly all of them well, and Nook's check took them for text handed back: the title and names stay, only "dans" becomes "in", and detection calls the whole still French or German. The second try never helped.
+- **On four articles the check turned down 50 of 302 replies,** 48 of them to references. These were texts whose language detection is sure of, the only ones it can turn down. None was a sentence handed back. Some references did come back unchanged, a few with a "dans" left in them.
+- **A year, names and numbers tell references apart.** Names and numbers make up 43% or more of each of the 50, and all but one have a year. So do none of 24 French sentences, 3 of 24 German ones, whose nouns have capitals too, and 62 of 1,623 other texts on the four articles, mostly captions and lists. With any number in place of a year it was 110 of those, and opening hours and recipes passed as well.
+- **With references let through,** one of the 302 is still turned down, the one with no year, and the 10 failures are gone, with 10 fewer requests.
+
+How Nook uses it is in [translate-page.md](translate-page.md#checking-a-reply).

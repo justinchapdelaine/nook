@@ -32,7 +32,7 @@ See [Before submitting](CHROMEWEBSTORE.md#before-submitting) in the store listin
 
 ## Translation speed
 
-- **Lists of references.** Each note is a request of its own, with the whole tag rule in its prompt for a few words. On a long French Wikipedia article the notes took about four times as many requests as the same amount of text in the article, and twice the characters with their tags. Many are names and page numbers that stay as they are, and one that comes back unchanged can be asked for again. In Helium, 11 book and journal references on that article were each asked for twice and still counted in "11 parts couldn't be translated", though they are mostly names and titles; they shouldn't count as failures. Sending several together, or leaving out those with nothing to translate, would save most of it. Time it on a real GPU first.
+- **Lists of references.** Each note is a request of its own, with the whole tag rule in its prompt for a few words. On a long French Wikipedia article the notes took about four times as many requests as the same amount of text in the article, and twice the characters with their tags. Many are only names and page numbers. Sending several together, or leaving those out, would save most of it. Time it on a real GPU first.
 - **Track what is on screen with an `IntersectionObserver`** rather than measuring every waiting block after each scroll. It would also let blocks far off screen wait until they come near. Measure on a long page (a big Wikipedia article) first: the measuring may already cost little next to a request.
 
 ## Model host
