@@ -21,8 +21,9 @@ export const wrap = ({ kind, id }: { kind: TagKind; id: number }, text: string) 
 /**
  * A space in a tagged text between links that don't sit next to each other in
  * the page, such as those on either side of a picture, which are never one
- * phrase (see onePhrase in link-phrases.ts). It is whitespace, sent as a plain space (see settleBlock), and
- * not "\n", where Intl.Segmenter would end a sentence.
+ * phrase (see onePhrase in link-phrases.ts). It is whitespace, sent as a
+ * plain space (see asSent in translate.ts), and not "\n", where
+ * Intl.Segmenter would end a sentence.
  */
 export const APART = "\v";
 

@@ -1,7 +1,7 @@
 // What every task shares: one connection to the model host per context, one
-// way to stream a reply and to compare texts, and host failures turned into reasons a feature can
-// act on. Features see only the tasks and TaskError, never the host or its
-// protocol.
+// way to stream a reply, to compare texts and to run several requests as one,
+// and host failures turned into reasons a feature can act on. Features see
+// only the tasks and TaskError, never the host or its protocol.
 import type { PendingRequest } from "../runtime/client";
 import { HostClient, HostRequestError } from "../runtime/client";
 import type { GenerateRequest, HostErrorCode } from "../runtime/protocol";
@@ -115,4 +115,30 @@ export function generate(request: GenerateRequest, handlers: ReplyHandlers = {})
     },
   );
   return { result, cancel: sent.cancel };
+}
+
+/** Starts one request of a task and gives its result. Rejects without starting it when the task was cancelled. */
+type Step = <T>(start: () => PendingRequest<T>) => Promise<T>;
+
+/**
+ * A task that sends several requests, one after another, as one request:
+ * `work` starts each through `step`, and a cancel stops the one under way
+ * and keeps the next from starting.
+ */
+export function inSteps<T>(work: (step: Step) => Promise<T>): PendingRequest<T> {
+  let cancelled = false;
+  let current: PendingRequest<unknown> | undefined;
+  const result = work(async (start) => {
+    if (cancelled) throw new TaskError("Cancelled", "cancelled");
+    const request = start();
+    current = request;
+    return request.result;
+  });
+  return {
+    result,
+    cancel: () => {
+      cancelled = true;
+      current?.cancel();
+    },
+  };
 }

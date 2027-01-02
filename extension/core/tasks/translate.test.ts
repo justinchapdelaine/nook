@@ -5,7 +5,6 @@ import {
   cleanerFor,
   copiesPrompt,
   MAX_INPUT_CHARS,
-  settleBlock,
   settleLines,
   TAG_RULE,
   translatePrompt,
@@ -57,9 +56,9 @@ function fakeModel(replies: Record<string, string>) {
 test("a translation keeps its tags, or goes in without them when the reply kept the words", async () => {
   const source = "The <b1>cat</b1> sleeps";
   const kept = fakeModel({ [source]: "Le <b1>chat</b1> dort" });
-  expect(await settleBlock(source, kept.send)).toMatchObject({ translation: "Le <b1>chat</b1> dort" });
+  expect(await settleLines([source], kept.send)).toEqual(["Le <b1>chat</b1> dort"]);
   const plain = fakeModel({ [source]: "Le chat dort" });
-  expect(await settleBlock(source, plain.send)).toMatchObject({ translation: "Le chat dort", retried: false });
+  expect(await settleLines([source], plain.send)).toEqual(["Le chat dort"]);
   expect(plain.sent).toHaveLength(1);
 });
 
@@ -70,17 +69,13 @@ test("a text goes again without tags when a dropped tag may have taken its words
     [GUIDE]: "Lisez <a1>le guide</a1>",
     "Read the guide (in French)": "Lisez le guide (en français)",
   });
-  expect(await settleBlock(GUIDE, send)).toEqual({
-    translation: "Lisez le guide (en français)",
-    reply: "Lisez <a1>le guide</a1>",
-    retried: true,
-  });
+  expect(await settleLines([GUIDE], send)).toEqual(["Lisez le guide (en français)"]);
   expect(sent).toEqual([GUIDE, "Read the guide (in French)"]);
 });
 
 test("a text sent again without tags fails rather than miss words when that reply fails too", async () => {
   const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>" });
-  expect((await settleBlock(GUIDE, send)).translation).toBeUndefined();
+  expect(await settleLines([GUIDE], send)).toEqual([undefined]);
 });
 
 /** Answers each text from a list, and keeps what was sent. */
@@ -210,13 +205,8 @@ test("a translation isn't taken for a copy of the prompt", () => {
 test("a text whose reply copied the prompt goes again without tags", async () => {
   const plain = "Des tablettes cunéiformes d'Adab";
   const { send, sent } = fakeModel({ [TABLETS]: LEAKED, [plain]: "Cuneiform tablets from Adab" });
-  expect(await settleBlock(TABLETS, send)).toEqual({
-    translation: "Cuneiform tablets from Adab",
-    reply: LEAKED,
-    retried: true,
-  });
-  expect(sent).toEqual([TABLETS, plain]);
   expect(await settleLines([TABLETS], send)).toEqual(["Cuneiform tablets from Adab"]);
+  expect(sent).toEqual([TABLETS, plain]);
 });
 
 test("lines whose reply copied the prompt go again together without tags", async () => {
@@ -240,5 +230,5 @@ test("a copy of the prompt is no reply to a text without tags, nor to one sent a
   const twice = answering({ [TABLETS]: LEAKED, "Des tablettes cunéiformes d'Adab": copy });
   expect(await settleLines([TABLETS], twice.send)).toEqual([undefined]);
   const { send } = fakeModel({ [GUIDE]: "Lisez <a1>le guide</a1>", "Read the guide (in French)": copy });
-  expect((await settleBlock(GUIDE, send)).translation).toBeUndefined();
+  expect(await settleLines([GUIDE], send)).toEqual([undefined]);
 });

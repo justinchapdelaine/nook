@@ -7,7 +7,7 @@ import type { PendingRequest } from "../runtime/client";
 import type { ChatMessage } from "../runtime/protocol";
 import { estimateTokens, oneLine, promptTokens, roomLeft } from "./budget";
 import { type CheckedOptions, type CheckedReply, checkedRequest, type Sender, usable } from "./checked";
-import { generate } from "./host";
+import { generate, inSteps } from "./host";
 import { inLanguage, languageName } from "./language";
 
 /** What is summarized: a selection or a whole page, which the prompt names. */
@@ -208,44 +208,39 @@ export interface Summary extends CheckedReply {
 
 export function summarize(text: string, options: SummarizeOptions, send: Sender = generate): PendingRequest<Summary> {
   const { kind, family, to, title } = options;
-  let current: PendingRequest<CheckedReply> | undefined;
-  let cancelled = false;
+  return inSteps(async (step) => {
+    /** One request, made from `source`, asked once more when its reply is empty, in the wrong language or loops. */
+    const ask = (
+      messages: ChatMessage[],
+      source: string,
+      reply: Pick<CheckedOptions, "clean" | "endAt" | "onText"> & { maxTokens: number },
+    ) => {
+      const { maxTokens, ...handlers } = reply;
+      return step(() =>
+        checkedRequest(
+          { family, priority: "user", messages, maxTokens },
+          source,
+          {
+            ...handlers,
+            // Greedy replies loop now and then; the warmer second try usually doesn't.
+            retryLoops: true,
+            checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
+            onLoading: options.onLoading,
+          },
+          send,
+        ),
+      );
+    };
+    const summaryOf = (joined: string, fromNotes: boolean) =>
+      ask(summaryPrompt(joined, { kind, to, title, fromNotes }), joined, {
+        maxTokens: SUMMARY_TOKENS,
+        clean: cleanSummary,
+        endAt: pastLastPoint,
+        onText: options.onText,
+      });
+    /** Room left in prompt `prompt` beside a reply of `maxTokens`: for the text, when the prompt is made around an empty one. */
+    const room = (prompt: ChatMessage[], maxTokens: number) => roomLeft(promptTokens(prompt), maxTokens);
 
-  /** One request, made from `source`, asked once more when its reply is empty, in the wrong language or loops. */
-  const ask = (
-    messages: ChatMessage[],
-    source: string,
-    reply: Pick<CheckedOptions, "clean" | "endAt" | "onText"> & { maxTokens: number },
-  ) => {
-    const { maxTokens, ...handlers } = reply;
-    const pending = checkedRequest(
-      { family, priority: "user", messages, maxTokens },
-      source,
-      {
-        ...handlers,
-        // Greedy replies loop now and then; the warmer second try usually doesn't.
-        retryLoops: true,
-        checksOut: async (text) => usable(text, source, to) && (await inLanguage(text, to, options.detectIn)),
-        onLoading: options.onLoading,
-      },
-      send,
-    );
-    current = pending;
-    // A cancel between two requests stops the next one too.
-    if (cancelled) pending.cancel();
-    return pending.result;
-  };
-  const summaryOf = (joined: string, fromNotes: boolean) =>
-    ask(summaryPrompt(joined, { kind, to, title, fromNotes }), joined, {
-      maxTokens: SUMMARY_TOKENS,
-      clean: cleanSummary,
-      endAt: pastLastPoint,
-      onText: options.onText,
-    });
-  /** Room left in prompt `prompt` beside a reply of `maxTokens`: for the text, when the prompt is made around an empty one. */
-  const room = (prompt: ChatMessage[], maxTokens: number) => roomLeft(promptTokens(prompt), maxTokens);
-
-  const result = (async (): Promise<Summary> => {
     if (room(summaryPrompt(text, { kind, to, title }), SUMMARY_TOKENS) >= 0) return summaryOf(text, false);
 
     // Cut to fit the notes prompt of the last part, the longest one.
@@ -286,12 +281,5 @@ export function summarize(text: string, options: SummarizeOptions, send: Sender 
       unsure: summary.unsure || unsure || undefined,
       partial: parts.length > MAX_PARTS || !fit || undefined,
     };
-  })();
-  return {
-    result,
-    cancel: () => {
-      cancelled = true;
-      current?.cancel();
-    },
-  };
+  });
 }
