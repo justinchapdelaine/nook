@@ -1,9 +1,7 @@
 import { defineConfig } from "wxt";
+import { BUILD, EXTENSION_PAGES_CSP, MINIMUM_CHROME } from "../build/shared.ts";
 import { patchWebLLM } from "../build/webllm-patches.ts";
 import { PRELOAD_FLAG } from "./lib/protocol.ts";
-
-// Kept in step with MINIMUM_CHROME in extension/wxt.config.ts.
-const MINIMUM_CHROME = "153";
 
 // Nook Bench: a test harness, not the Nook extension. It measures what
 // docs/discovery.md left open (experiments E1 to E12) on real hardware.
@@ -12,12 +10,7 @@ export default defineConfig({
   vite: () => ({
     // Nook's patches. The one for the first-reply freeze is behind a flag the host sets per load, so E10 can compare.
     ...patchWebLLM(PRELOAD_FLAG),
-    build: {
-      // WebLLM is about 6 MB and is bundled whole into each host.
-      chunkSizeWarningLimit: 8000,
-      // As in the extension: build CSS for the minimum Chrome, so light-dark() isn't rewritten.
-      cssTarget: `chrome${MINIMUM_CHROME}`,
-    },
+    build: BUILD,
   }),
   zip: { artifactTemplate: "nook-bench-{{version}}-chrome.zip" },
   manifest: {
@@ -39,9 +32,6 @@ export default defineConfig({
     ],
     optional_permissions: ["tabs"],
     action: { default_title: "Open Nook Bench" },
-    content_security_policy: {
-      // WebLLM compiles its model library (WebAssembly) at runtime.
-      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
-    },
+    content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   },
 });

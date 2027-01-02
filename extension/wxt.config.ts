@@ -1,10 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "wxt";
+import { BUILD, EXTENSION_PAGES_CSP, MINIMUM_CHROME } from "../build/shared.ts";
 import { patchWebLLM } from "../build/webllm-patches.ts";
 import pkg from "../package.json" with { type: "json" };
 import type { TabAction } from "./core/messages";
-
-const MINIMUM_CHROME = "153";
 
 type Command = { suggested_key: { default: string }; description: string };
 
@@ -32,15 +31,7 @@ export default defineConfig({
     // Keeps the first reply after a browser restart from freezing the browser, and long pages from
     // losing the GPU (see the file).
     ...patchWebLLM(),
-    build: {
-      // WebLLM is about 6 MB and is bundled whole into the engine worker.
-      chunkSizeWarningLimit: 8000,
-      // The same browser floor as minimum_chrome_version below. Vite's older
-      // default made the CSS minifier rewrite light-dark() into variables
-      // that only its own rewrite of color-scheme sets, which the in-page
-      // panels' styles (a JS string) never get, so their colours vanished.
-      cssTarget: `chrome${MINIMUM_CHROME}`,
-    },
+    build: BUILD,
     resolve: {
       alias:
         mode === "e2e"
@@ -88,10 +79,7 @@ export default defineConfig({
         "translate-page": { description: "Translate the page, or show the original" },
         summarize: { description: "Summarize the selected text, or the page" },
       },
-      content_security_policy: {
-        // WebLLM compiles its model library, WebAssembly, at runtime.
-        extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
-      },
+      content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
     };
   },
 });

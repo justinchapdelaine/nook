@@ -39,10 +39,10 @@ interface RunTabActionMessage {
 }
 
 /**
- * From the service worker to the translator it just injected into a frame:
- * translate the frame's selected text. `selectionText` is the browser's copy
- * of it, from a context menu click, used when the frame's own selection is
- * gone. No reply.
+ * From the service worker to the in-page script it just injected into a
+ * frame: translate the frame's selected text. `selectionText` is the
+ * browser's copy of it, from a context menu click, used when the frame's own
+ * selection is gone. No reply.
  */
 interface TranslateSelectionMessage {
   type: "translate:selection";
@@ -50,7 +50,7 @@ interface TranslateSelectionMessage {
 }
 
 /**
- * From the service worker to the translator it just injected into the top
+ * From the service worker to the in-page script it just injected into the top
  * frame: translate the page, or, when it is translated or being translated,
  * put the original back. No reply.
  */

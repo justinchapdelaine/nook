@@ -21,7 +21,7 @@ export function findDuplicates(tabs: readonly DuplicateCandidate[]): number[] {
   const close: number[] = [];
   for (const list of byPage.values()) {
     if (list.length < 2) continue;
-    const keep = [...list].sort(
+    const keep = list.toSorted(
       (a, b) => Number(b.active) - Number(a.active) || Number(b.pinned) - Number(a.pinned) || a.id - b.id,
     )[0];
     for (const tab of list) {

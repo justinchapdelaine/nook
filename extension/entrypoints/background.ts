@@ -11,6 +11,7 @@ import { clearBadge, flashBadge, showBadge } from "../core/badge";
 import type { InPageMessage, NookMessage, SummarizeTarget, TabAction, TabActionResult } from "../core/messages";
 import { isTabAction } from "../core/messages";
 import { closeOffscreen, ensureOffscreen } from "../core/offscreen";
+import { oneAtATime } from "../core/one-at-a-time";
 import { TABS_PERMISSION } from "../core/permissions";
 import type { EnsureResult, OffscreenMessage } from "../core/runtime/protocol";
 import { getSettings, isExcluded } from "../core/settings";
@@ -44,7 +45,7 @@ const RUN: Record<TabAction, (windowId: number) => Promise<Omit<TabActionResult,
 // changes or save the wrong undo record. A queue in memory is enough: most
 // actions take well under a second, and grouping by topic a few seconds,
 // during which the model host's messages keep the worker awake.
-let queue: Promise<unknown> = Promise.resolve();
+const inTurn = oneAtATime();
 
 /**
  * Runs a tab action. Call it synchronously from the click, shortcut or
@@ -54,44 +55,33 @@ let queue: Promise<unknown> = Promise.resolve();
  */
 function runTabAction(action: TabAction, windowId: number | undefined): Promise<TabActionResult> {
   const granted = chrome.permissions.request(TABS_PERMISSION);
-  // runAfter handles a refusal, maybe only after an earlier action finishes;
+  // A refusal is handled below, maybe only after an earlier action finishes;
   // mark it handled now so the worker doesn't log it as uncaught meanwhile.
   granted.catch(() => {});
   // The window is the one in front now, not when an earlier action finishes.
   const target = (async () => windowId ?? (await chrome.windows.getLastFocused()).id)();
   target.catch(() => {});
-  const previous = queue;
-  const result = runAfter(previous, action, target, granted);
-  queue = result;
-  return result;
-}
-
-async function runAfter(
-  previous: Promise<unknown>,
-  action: TabAction,
-  windowId: Promise<number | undefined>,
-  granted: Promise<boolean>,
-): Promise<TabActionResult> {
-  await previous;
-  let result: TabActionResult;
-  try {
-    if (!(await granted)) {
-      result = { action, count: 0, error: "no-permission" };
-    } else {
-      const target = await windowId;
-      if (target === undefined) throw new Error("No browser window is open");
-      result = { action, ...(await RUN[action](target)) };
+  return inTurn(async () => {
+    let result: TabActionResult;
+    try {
+      if (!(await granted)) {
+        result = { action, count: 0, error: "no-permission" };
+      } else {
+        const id = await target;
+        if (id === undefined) throw new Error("No browser window is open");
+        result = { action, ...(await RUN[action](id)) };
+      }
+    } catch (error) {
+      console.error(`Nook: ${action} failed`, error);
+      result = { action, count: 0, error: error instanceof Error ? error.message : String(error) };
     }
-  } catch (error) {
-    console.error(`Nook: ${action} failed`, error);
-    result = { action, count: 0, error: error instanceof Error ? error.message : String(error) };
-  }
-  try {
-    await report(result);
-  } catch (error) {
-    console.error("Nook: badge update failed", error);
-  }
-  return result;
+    try {
+      await report(result);
+    } catch (error) {
+      console.error("Nook: badge update failed", error);
+    }
+    return result;
+  });
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

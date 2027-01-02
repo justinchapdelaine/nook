@@ -21,7 +21,7 @@ extension/        Nook, the extension (a WXT root)
   assets/         the icon source
   public/         the rendered icons (model libraries are fetched here at build time)
 bench/            Nook Bench, the benchmark harness (a WXT root); see bench/README.md
-build/            Build steps shared by Nook and the bench: the patches to WebLLM (compile every GPU program while loading, reuse bind groups)
+build/            What Nook and the bench share when they are built: the browser floor and build options, and the patches to WebLLM (compile every GPU program while loading, reuse bind groups)
 models/           models.json, the model list Nook ships, also read by the bench; harrier/, the converter that makes the tab grouping model; hy-mt3/, the one that makes the translation model
 scripts/          Node scripts: fetch the model libraries, render the icons, make the FLORES fixture
 tests/e2e/        Playwright tests of both built extensions, with a fake model

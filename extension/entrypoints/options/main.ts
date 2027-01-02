@@ -21,9 +21,6 @@ import { getSettings, parseSites, updateSettings } from "../../core/settings";
 
 const $ = <T extends Element>(selector: string) => document.querySelector(selector) as T;
 const logError = (what: string) => (error: unknown) => console.error(`Nook: ${what} failed`, error);
-/** "`what` failed: why", for a status line. */
-const failed = (what: string, error: unknown) =>
-  `${what} failed: ${error instanceof Error ? error.message : String(error)}`;
 
 const client = new HostClient();
 
@@ -67,7 +64,7 @@ async function showTranslation(): Promise<void> {
         await updateSettings({ excludedSites });
       } catch (error) {
         if (stored === list) stored = before;
-        saved.textContent = failed("Saving the sites", error);
+        saved.textContent = explainFailure("Saving the sites", error);
         return undefined;
       }
     }
@@ -132,7 +129,7 @@ async function showModels(): Promise<void> {
         await updateSettings({ model: family.id });
       } catch (error) {
         // This also shows the model still chosen, so the buttons and the radios agree.
-        await refreshModel(failed("Saving the model choice", error));
+        await refreshModel(explainFailure("Saving the model choice", error));
         return;
       }
       lastFailure = undefined;
